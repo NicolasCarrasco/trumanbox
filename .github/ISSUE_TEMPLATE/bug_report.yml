@@ -1,0 +1,103 @@
+name: Bug report
+description: Something does not work the way the docs say it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Please remove tokens, passwords and private URLs from anything you paste.
+        Security problems go to a private advisory instead (see SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence that shows it. A failing case is gold.
+      placeholder: |
+        1. docker run ...
+        2. Create a box named "qa"
+        3. Ask the agent to ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: KittyBox version
+      description: First line of `docker exec kittybox kittybox status`, or the image tag or commit.
+      placeholder: "kittybox 0.1.0  setup done  sandbox off"
+    validations:
+      required: true
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      options:
+        - Linux
+        - Linux VPS
+        - macOS (Docker Desktop)
+        - Windows (Docker Desktop)
+        - Windows (WSL2)
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: arch
+    attributes:
+      label: Architecture
+      options:
+        - amd64 (x86_64)
+        - arm64 (Apple Silicon, ARM server)
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: docker
+    attributes:
+      label: Docker version
+      description: Output of `docker version --format '{{.Server.Version}}'`
+    validations:
+      required: false
+  - type: input
+    id: client
+    attributes:
+      label: MCP client and version
+      description: For example "Claude Code 2.1.341 with the plugin", "Cursor 1.x", or "none, panel only".
+    validations:
+      required: false
+  - type: dropdown
+    id: door
+    attributes:
+      label: Where does it show up
+      multiple: true
+      options:
+        - Install or start-up
+        - Setup wizard or panel
+        - Web viewer
+        - RDP
+        - MCP (agent tools)
+        - Claude Code plugin
+        - kittybox CLI
+        - Docs
+  - type: textarea
+    id: status
+    attributes:
+      label: Status and logs
+      description: |
+        Output of `docker exec kittybox kittybox status` and the relevant part of `docker logs --tail 100 kittybox`.
+        Per-box logs are in `/data/boxes/<box>/state/logs/`.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: How you reach KittyBox (localhost, SSH tunnel, private network, reverse proxy), changed environment variables, screenshots.
+    validations:
+      required: false

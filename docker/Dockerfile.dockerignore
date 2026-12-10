@@ -1,0 +1,10 @@
+# Build context filter for docker/Dockerfile (BuildKit picks this file up by name; the classic builder
+# reads the .dockerignore at the repository root, which must stay the same as this one).
+*
+!package.json
+!package-lock.json
+!pyproject.toml
+!kittybox
+!docker/entrypoint.sh
+**/__pycache__
+**/*.pyc

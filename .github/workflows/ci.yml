@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Unit tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test]"
+          npm ci --no-audit --no-fund
+      # test_cdp_filter.py drives a real browser on Xvfb: the runner ships Chrome, the screen tools are added
+      # here. Without them those tests skip.
+      - name: Screen tools for the browser tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xdotool x11-apps x11-utils
+      # No Docker needed. The larger browser suite and the live-container suites are run by hand
+      # (see CONTRIBUTING.md).
+      - name: Test
+        run: >
+          python -m pytest
+          tests/test_api.py tests/test_cli.py tests/test_runtime.py tests/test_windows.py
+          tests/test_mcp_http.py tests/test_mcp_hub.py tests/test_cdp_filter.py tests/test_idle.py
+          tests/test_plugin_files.py
+
+  installers:
+    name: Installers parse
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      # The runner ships shellcheck and PowerShell. Running them for real needs Docker and a published
+      # image: that is done by hand before a release (CONTRIBUTING.md).
+      - name: install.sh
+        run: |
+          sh -n install.sh
+          shellcheck -s sh install.sh
+      - name: install.ps1
+        shell: pwsh
+        run: |
+          $errors = $null; $tokens = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/install.ps1", [ref]$tokens, [ref]$errors)
+          if ($errors.Count) { $errors | ForEach-Object { $_.ToString() }; exit 1 }
+          if ((Get-Content install.ps1 -Raw) -match '[^\x00-\x7F]') { 'install.ps1 must stay ASCII (Windows PowerShell 5.1)'; exit 1 }
+
+  plugin:
+    name: Plugin manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Manifests are valid JSON and agree on the version
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re, sys, tomllib
+          plugin = json.loads(pathlib.Path("plugin/.claude-plugin/plugin.json").read_text())
+          market = json.loads(pathlib.Path(".claude-plugin/marketplace.json").read_text())
+          json.loads(pathlib.Path("plugin/hooks/hooks.json").read_text())
+          project = tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]
+          # pyproject.toml takes its version from kittybox/__init__.py, the one place it is written.
+          package = re.search(r'^__version__ = "([^"]+)"', pathlib.Path("kittybox/__init__.py").read_text(), re.M).group(1)
+          errors = []
+          if plugin["name"] != "kittybox":
+              errors.append("plugin.json: name must be kittybox")
+          if "version" in project and project["version"] != package:
+              errors.append(f"pyproject.toml version {project['version']} != kittybox {package}")
+          if plugin.get("version") != package:
+              errors.append(f"plugin.json version {plugin.get('version')} != kittybox {package}")
+          entries = {p["name"]: p for p in market["plugins"]}
+          if entries.get("kittybox", {}).get("source") != "./plugin":
+              errors.append("marketplace.json: the kittybox plugin must point at ./plugin")
+          for skill in sorted(p for p in pathlib.Path("plugin/skills").iterdir() if p.is_dir()):
+              text = (skill / "SKILL.md").read_text()
+              if not text.startswith("---\n") or "\ndescription:" not in text.split("\n---", 1)[0]:
+                  errors.append(f"{skill}/SKILL.md: front matter needs a description")
+          print("\n".join(errors) or "plugin manifests look right")
+          sys.exit(1 if errors else 0)
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The full validator ships with the Claude Code CLI. It is advisory here: the job above is the gate.
+      - name: claude plugin validate (advisory)
+        continue-on-error: true
+        run: |
+          npm install --global @anthropic-ai/claude-code
+          claude plugin validate ./plugin

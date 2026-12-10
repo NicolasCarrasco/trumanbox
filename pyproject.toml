@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kittybox"
+dynamic = ["version"]
+description = "Give every AI agent its own computer: real Chromium boxes over MCP, with a web viewer and RDP for people."
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+dependencies = ["aiohttp>=3.9,<4"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "pytest-asyncio>=0.24"]
+
+[project.scripts]
+kittybox = "kittybox.cli:main"
+kittyboxd = "kittybox.daemon:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "kittybox.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["kittybox*"]
+
+[tool.setuptools.package-data]
+kittybox = ["web/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_default_fixture_loop_scope = "function"

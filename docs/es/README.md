@@ -1,0 +1,30 @@
+# Documentación de KittyBox
+
+Páginas cortas, pensadas para hacer cosas. Parte por arriba y detente cuando tu agente ya esté trabajando.
+
+| Página | Cuándo la necesitas |
+|---|---|
+| [Inicio rápido](quickstart.md) | Instalar (con un prompt a tu agente, o a mano), iniciar sesión y darle la primera tarea a tu agente |
+| [Instalar con tu agente](../install-with-your-agent.md) | La página que sigue tu agente cuando pegas el prompt de instalación. Escrita para el agente, en inglés; tú también puedes leerla |
+| [Conecta tu agente](connect-your-agent.md) | La configuración para Claude Code y Codex CLI, el bloque genérico y lo que viene |
+| [Instrucciones para tu agente](agent-instructions.md) | Por qué no necesitas ninguna, y un bloque opcional para `AGENTS.md` o `CLAUDE.md` |
+| [Iniciar sesión en los sitios](logging-in.md) | Entrar a tus cuentas dentro de una box, y qué queda guardado |
+| [RDP](rdp.md) | Abrir la pantalla de una box con un cliente de escritorio remoto |
+| [Boxes](boxes.md) | Crear, detener, borrar y respaldar; autonomía y dormir; dónde viven los datos |
+| [Actualizar](updating.md) | Actualizar (tu agente puede hacerlo), fijar una versión, volver atrás |
+| [Acceso remoto](remote-access.md) | Llegar a KittyBox desde otra máquina sin exponerlo |
+| [Solución de problemas](troubleshooting.md) | Algo está caído o no conecta |
+| [Preguntas frecuentes](faq.md) | Respuestas cortas |
+
+Referencia, para quienes contribuyen o tienen curiosidad (en inglés):
+
+| Página | Qué es |
+|---|---|
+| [Arquitectura](../ARCHITECTURE.md) | El contrato entre las partes: procesos, puertos, datos, rutas HTTP, herramientas MCP y modelo de seguridad |
+| [Pasarela MCP](../MCP.md) | Sesiones, revisiones del protocolo y errores |
+| [Plugin de Claude Code](../../plugin/README.md) | Comandos, opciones y el panel lateral |
+
+In English: [docs/](../README.md).
+
+Nota: el panel de KittyBox está en español y en inglés. Estas páginas citan los botones con su nombre en
+español (**Abrir visor**, **Conectar**).

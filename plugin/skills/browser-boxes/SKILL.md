@@ -1,0 +1,53 @@
+---
+name: browser-boxes
+description: How to work in KittyBox browser boxes (tools named mcp__kittybox__*). Read before the first browser or screen call on a box, when choosing or creating a box, and when a login, 2FA prompt, captcha, a stuck page or a dead browser gets in the way.
+user-invocable: false
+---
+
+A box is a real Chromium on its own screen, with a profile that stays logged in. One MCP server, `kittybox`, reaches every box: each `browser_*`, `screen_*` and `box_*` tool takes the box's name as its `box` argument. People watch and drive the same screen through a viewer link or RDP.
+
+## When to use a box
+
+If the service has its own API, CLI or MCP server available to you, use that first: it is faster and more reliable. Use a box for what those can't reach: sites and internal tools with no API, steps that only exist in the web UI, checking what a person actually sees, downloads behind a login, and anything that needs the signed-in session.
+
+## Pick the box, or make one
+
+- Each box is a different identity. Call `boxes_list` and choose by `purpose`, so each account does its own work. It also gives each box's autonomy, state, who is using it and the viewer link, and it wakes nothing.
+- If no box fits, create one with `box_create` (`name`, `purpose`): it works at once, in this same session. Ask first when it is unclear whose accounts would go there. The person signs in to their sites through the box's `viewer_url`.
+- `box_update` changes a box's purpose, autonomy or idle limit (autonomy only when the person asked), `box_sleep` and `box_wake` stop and start its browser. There is no tool to delete a box or read a password: deleting destroys saved logins, so that stays with the person, in the KittyBox panel.
+- A box nobody has used for a while is asleep (a new one too, until its first use): its browser is stopped, its logins and open pages are kept. Your first `browser_*` or `screen_*` call there wakes it and takes a moment longer. `box_info` gives the paths for downloads and output.
+
+## Share it
+
+- You work in your own windows and see only your own tabs. Other sessions use the box at the same time in theirs.
+- When the task is done, call `box_release` (with `box`, or without it for every box you used): it closes your windows and leaves the browser running and logged in for everyone else.
+- `box_exclusive` blocks every other session of that box. It is for a site that breaks when the same account is open in two windows; release it as soon as that part is done.
+
+## browser_* or screen_*
+
+- Default to `browser_*` (the page's structure): `browser_snapshot` to read, then click and type by reference. It is exact and needs no screen.
+- Use `screen_*` (real mouse and keyboard, pixel coordinates from `screen_capture`) for what the page structure cannot reach: browser dialogs and permission bubbles, file pickers, canvas or embedded viewers, a page that ignores synthetic input, or a browser that stopped answering `browser_*`.
+- Each `screen_*` call puts your window on top and takes the screen just for that call, so several sessions can use the screen in turns. For a run of calls that must not be interleaved, hold it with `box_focus` `acquire` and `release` it after. `focus_held` means a person or another session is holding it for longer: carry on with `browser_*`, or try again shortly.
+
+## Logins, 2FA and captchas
+
+They are part of the work. Work them with the tools you have: `browser_*` for forms, `screen_*` when a step wants a real mouse and keyboard.
+
+If you are stuck, or a step needs a secret only the person has (a password, a code sent to their phone, a hardware key):
+
+1. Call `box_view`. It puts your window on the screen and returns the viewer link.
+2. Give the person that link and say what you need from them, in one line.
+3. Wait for them to say it is done, then continue with a fresh `browser_snapshot`.
+
+## When something is down
+
+- A tool error that says the browser, display or connection is gone: call `box_revive` once, then retry.
+- Retry reads freely. After an error on a click, a submit or anything else that changes state, take a snapshot first to see whether it already took effect.
+- Errors are JSON with a stable `code` (`unknown_box` lists the boxes that exist).
+
+## Autonomy
+
+Each box has its own autonomy setting, chosen by the person and reported by `boxes_list` and `box_info`. Follow the rule of the box you are acting in:
+
+- `ask` (the default): before anything that sends, pays, publishes or deletes on their accounts, name the exact action and target and wait for their yes. Reading, searching, navigating and filling a draft need no confirmation.
+- `full`: carry the task through on your own, those actions included, and report what you did.

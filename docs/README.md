@@ -1,0 +1,27 @@
+# KittyBox documentation
+
+Short, task-first pages. Start at the top; stop when your agent is working.
+
+| Page | When you need it |
+|---|---|
+| [Quick start](quickstart.md) | Install (one prompt to your agent, or by hand), sign in, give your agent its first task |
+| [Install with your agent](install-with-your-agent.md) | The page your agent follows when you paste the install prompt. Written for the agent; readable by you |
+| [Connect your agent](connect-your-agent.md) | Snippets for Claude Code and Codex CLI, the generic one, and what is coming |
+| [Instructions for your agent](agent-instructions.md) | Why you need none, and an optional block for `AGENTS.md` or `CLAUDE.md` |
+| [Logging in to sites](logging-in.md) | Sign in to your accounts inside a box, and what is kept |
+| [RDP](rdp.md) | Open a box's screen with a remote desktop client |
+| [Boxes](boxes.md) | Create, stop, delete, back up; autonomy and sleep; where the data lives |
+| [Updating](updating.md) | Update (your agent can do it), pin a version, go back |
+| [Remote access](remote-access.md) | Reach KittyBox from another machine without exposing it |
+| [Troubleshooting](troubleshooting.md) | Something is down or refuses to connect |
+| [FAQ](faq.md) | Short answers |
+
+Reference, for contributors and the curious:
+
+| Page | What |
+|---|---|
+| [Architecture](ARCHITECTURE.md) | The contract between the parts: processes, ports, data layout, HTTP surface, MCP tools, security model |
+| [MCP gateway](MCP.md) | Sessions, protocol revisions, errors |
+| [Claude Code plugin](../plugin/README.md) | Commands, options and the side panel |
+
+En español: [docs/es/](es/README.md).

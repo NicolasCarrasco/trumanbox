@@ -1,0 +1,51 @@
+# KittyBox with Docker Compose.
+#
+#   docker compose -f docker/compose.yaml up -d
+#   open http://localhost:6900   (the first visit runs the setup wizard)
+#
+# The same thing as one command:
+#
+#   docker run -d --name kittybox --restart unless-stopped \
+#     --shm-size=1g --stop-timeout 30 \
+#     -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 \
+#     -v kittybox-data:/data ghcr.io/nicolascarrasco/kittybox
+#
+# Ports are published on 127.0.0.1 only. To reach KittyBox from another machine use a private network
+# (Tailscale, WireGuard), an SSH tunnel, or a reverse proxy with TLS. Do not publish them to the internet:
+# a box's screen password is 8 characters, and a box is logged in to your accounts.
+
+services:
+  kittybox:
+    image: ghcr.io/nicolascarrasco/kittybox
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: kittybox
+    restart: unless-stopped
+    init: false               # the image already runs tini as PID 1
+    shm_size: 1g              # Chromium keeps its shared memory in /dev/shm
+    stop_grace_period: 30s    # browsers get time to write their cookies
+    ports:
+      - "127.0.0.1:6900:6900"            # web panel, viewer and MCP
+      - "127.0.0.1:3390-3399:3390-3399"  # RDP: box 1 is 3390, box 2 is 3391, ...
+    volumes:
+      - kittybox-data:/data               # config, secrets and every box's browser profile
+    environment:
+      # Change these when the ports above are published elsewhere, so links and commands in the panel match.
+      KITTYBOX_PUBLIC_HOST: localhost     # name or address people and agents use to reach this host
+      KITTYBOX_PUBLIC_PORT: "6900"        # host port of the panel
+      KITTYBOX_PUBLIC_RDP_BASE: "3389"    # host port of box N is this + N
+      # KITTYBOX_PUBLIC_SCHEME: https     # when a TLS proxy stands in front of the panel
+      # KITTYBOX_SCREEN: 1600x1000        # size of every box's screen
+      # KITTYBOX_IDLE_SLEEP_MINUTES: "30" # a box nobody uses stops its browser after this long; 0 = never
+      # TZ: Europe/Madrid
+    # Chromium's own sandbox needs unprivileged user namespaces, which Docker's default seccomp profile
+    # blocks. This profile is Docker's default plus the three system calls that create namespaces; KittyBox
+    # notices at start-up and runs Chromium sandboxed. Remove the two lines and it still works: Chromium
+    # then starts with --no-sandbox, and each box is isolated by its own Linux user and the container only
+    # (docs/ARCHITECTURE.md, "Security model").
+    security_opt:
+      - seccomp=./seccomp.json
+
+volumes:
+  kittybox-data:

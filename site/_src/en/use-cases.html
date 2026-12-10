@@ -1,0 +1,211 @@
+<!--meta {"title": "KittyBox use cases — one box per profile", "description": "What people run in a box: a work profile, an inbox that stays open, one box per client, QA, portals without an API. And how KittyBox compares with a cloud browser."} -->
+
+<section class="hero sub">
+  <div class="wrap">
+    <p class="eyebrow">What you can run in a box</p>
+    <h1>One box per profile.</h1>
+    <p class="lede">A box is like a browser profile that never closes. If you already keep separate browser profiles (work, personal, one for a client), you already know how to organise boxes. It is the same split, except each one lives in its own box: a small computer inside yours that stays on and that your agents can use. Today the one program a box runs is a real Chromium browser. Nothing is imported: you sign in once, inside the box.</p>
+    <ul class="chips profiles" aria-label="Example boxes, one per profile"><li>Client A</li><li>Client B</li><li>Company</li><li>Personal</li><li>University</li></ul>
+    <p class="note-line">Your WhatsApp Web, your Gmail, your dashboards and back-office tools: signed in once, available to your agent whenever it needs them.</p>
+  </div>
+</section>
+
+<section id="examples">
+  <div class="wrap">
+    <p class="cgroup">The three the author runs every day</p>
+    <div class="cases">
+
+      <article class="case">
+        <figure class="kbox ubox" role="img" aria-label="The screen of the work box: a mail inbox with an invoice message selected and its PDF being saved to Downloads.">
+          <div class="kbox-bar"><b>work</b><span class="meta">a box</span><span class="pill">agent driving</span></div>
+          <div class="rscr" aria-hidden="true"><div class="rwin">
+            <div class="rtabs"><span class="rtab act"><i></i>Inbox (14) · Hillmail</span><span class="rtab"><i></i>November report</span></div>
+            <div class="rurl"><span class="rbar"><svg><use href="{{assets}}icons.svg#i-lock"/></svg>hillmail.example/inbox</span></div>
+            <div class="rpage mailp">
+              <div class="rside">
+                <b class="rlogo"><i></i>Hillmail</b>
+                <span class="rbtn">Compose</span>
+                <span class="on">Inbox <em>14</em></span><span>Starred</span><span>Sent</span><span>Invoices <em>3</em></span><span>Archive</span>
+              </div>
+              <div class="rmain">
+                <div class="rsearch">Search mail</div>
+                <ul class="mlist">
+                  <li><span class="av a1">MR</span><b>Marta Ruiz</b><span class="sub">Re: Delivery window for next week</span><time>09:42</time></li>
+                  <li class="sel"><span class="av a2">AS</span><b>Alder Supply Co.</b><span class="sub">Invoice 2041 · November<span class="att"><svg><use href="{{assets}}icons.svg#i-clip"/></svg>invoice-2041.pdf</span></span><time>09:15</time></li>
+                  <li><span class="av a3">TO</span><b>Tom Okafor</b><span class="sub">Notes from Tuesday's planning call</span><time>Mon</time></li>
+                  <li><span class="av a4">PP</span><b>Pinecrest Print</b><span class="sub">Invoice 0388 · November<span class="att"><svg><use href="{{assets}}icons.svg#i-clip"/></svg>invoice-0388.pdf</span></span><time>Mon</time></li>
+                  <li><span class="av a5">LW</span><b>Lin Wei</b><span class="sub">Budget sheet, updated</span><time>Fri</time></li>
+                  <li><span class="av a1">SM</span><b>Sofía Marín</b><span class="sub">Team lunch on Thursday?</span><time>Fri</time></li>
+                </ul>
+                <div class="dl"><b>Downloads</b><span class="dlrow"><svg><use href="{{assets}}icons.svg#i-ok"/></svg>invoice-2041.pdf<em>184 KB · saved</em></span><span class="dlrow run"><svg><use href="{{assets}}icons.svg#i-folder"/></svg>invoice-0388.pdf<em>saving…</em><i class="bar"><i style="width:62%"></i></i></span></div>
+                <span class="cur cur-a" style="--x:47;--y:37"><svg viewBox="0 0 16 20"><path d="M1 1v15l4-3.6 2.7 6.1 2.4-1.1-2.7-6 5.4-.3z"/></svg><span>agent</span></span>
+              </div>
+            </div>
+          </div></div>
+        </figure>
+        <div class="case-copy">
+          <p class="mini-name">work</p>
+          <h3>Your work profile</h3>
+          <p>Company mail, calendar, docs and the internal tools that have no API stay signed in. Agents triage the inbox, pull this month's invoices into the downloads folder and fill in the reports.</p>
+        </div>
+      </article>
+
+      <article class="case">
+        <figure class="kbox ubox" role="img" aria-label="The screen of the inbox box: a chat app with a list of conversations, an open conversation with a supplier and a reply drafted by the agent, waiting in the message field.">
+          <div class="kbox-bar"><b>inbox</b><span class="meta">a box</span><span class="pill ask">ask first</span></div>
+          <div class="rscr" aria-hidden="true"><div class="rwin">
+            <div class="rtabs"><span class="rtab act"><i></i>Tincan · Chats</span><span class="rtab"><i></i>Hillmail</span></div>
+            <div class="rurl"><span class="rbar"><svg><use href="{{assets}}icons.svg#i-lock"/></svg>tincan.example/chats</span></div>
+            <div class="rpage chatp">
+              <div class="clist">
+                <b class="rlogo"><i></i>Tincan</b>
+                <div class="crow on"><span class="av a2">MR</span><span><b>Marta · Alder Supply</b><small>Can you confirm the payment date?</small></span><time>10:02</time></div>
+                <div class="crow"><span class="av a3">TO</span><span><b>Tom Okafor</b><small>Sounds good, see you at 4</small></span><time>09:30</time></div>
+                <div class="crow"><span class="av a5">LW</span><span><b>Family</b><small>Lin: photos from Sunday</small></span><time>Mon</time></div>
+                <div class="crow"><span class="av a4">PP</span><span><b>Pinecrest Print</b><small>Your order is ready</small></span><time>Mon</time></div>
+                <div class="crow"><span class="av a1">SM</span><span><b>Sofía Marín</b><small>Thanks!</small></span><time>Fri</time></div>
+              </div>
+              <div class="conv">
+                <div class="chead"><span class="av a2">MR</span><b>Marta · Alder Supply</b><small>online</small></div>
+                <div class="msgs">
+                  <p class="in">Hi! Invoice 2041 from November is still open on our side.<time>09:58</time></p>
+                  <p class="in">Can you confirm the payment date?<time>10:02</time></p>
+                </div>
+                <div class="composer"><span class="draft"><b>Drafted by the agent · waiting for your yes</b>Hi Marta, sorry for the delay. Invoice 2041 is scheduled for payment this Friday. I'll send you the receipt as soon as it goes out.</span><span class="send"><svg><use href="{{assets}}icons.svg#i-send"/></svg></span></div>
+              </div>
+            </div>
+          </div></div>
+        </figure>
+        <div class="case-copy">
+          <p class="mini-name">inbox</p>
+          <h3>Your messaging and inbox, always open</h3>
+          <p>WhatsApp Web, your mail and your conversations stay open in a box, like on a second computer. Link WhatsApp Web once with the QR code, as you would any other device, and an agent can read, draft and reply. On "ask first" it is told to wait for your yes before sending; on "full", to send on its own.</p>
+          <p class="mini-fine">WhatsApp treats the box as one more linked device, and its terms apply. The screen shown here is a generic chat app.</p>
+        </div>
+      </article>
+
+      <article class="case">
+        <figure class="kbox ubox" role="img" aria-label="The screen of the client-a box: an ads dashboard with spend figures, a monthly budget bar and four campaigns, one of them paused after going over its budget.">
+          <div class="kbox-bar"><b>client-a</b><span class="meta">a box</span><span class="pill">agent driving</span></div>
+          <div class="rscr" aria-hidden="true"><div class="rwin">
+            <div class="rtabs"><span class="rtab act"><i></i>Campaigns · Campaign Desk</span><span class="rtab"><i></i>Site analytics</span></div>
+            <div class="rurl"><span class="rbar"><svg><use href="{{assets}}icons.svg#i-lock"/></svg>campaigndesk.example/harbor-coffee/campaigns</span></div>
+            <div class="rpage adsp">
+              <div class="rside">
+                <b class="rlogo"><i></i>Campaign Desk</b>
+                <span class="on">Campaigns</span><span>Audiences</span><span>Creatives</span><span>Reports</span><span>Billing</span>
+              </div>
+              <div class="rmain">
+                <div class="ahead"><b>Harbor Coffee</b><small>Campaigns · last 7 days</small><span class="rbtn">New campaign</span></div>
+                <div class="akpis"><div><small>Spend</small><b>$1,284</b></div><div><small>Clicks</small><b>9,412</b></div><div><small>Cost per order</small><b>$4.10</b></div></div>
+                <div class="abudget"><small>Monthly budget</small><i class="bar"><i style="width:86%"></i></i><b>$1,284 of $1,500</b></div>
+                <div class="arows">
+                  <div class="arow hd"><span>Campaign</span><span>Status</span><span>Budget used</span><span class="num">Spend</span></div>
+                  <div class="arow hot"><b>Spring launch</b><span class="stt off">Paused</span><i class="bar over"><i style="width:100%"></i></i><span class="num">$452 / $400</span></div>
+                  <div class="arow"><b>Brand search</b><span class="stt">Active</span><i class="bar"><i style="width:62%"></i></i><span class="num">$310 / $500</span></div>
+                  <div class="arow"><b>Weekend promo</b><span class="stt">Active</span><i class="bar"><i style="width:76%"></i></i><span class="num">$340 / $450</span></div>
+                  <div class="arow"><b>Retargeting</b><span class="stt">Active</span><i class="bar"><i style="width:61%"></i></i><span class="num">$182 / $300</span></div>
+                </div>
+                <span class="cur cur-a" style="--x:44;--y:60"><svg viewBox="0 0 16 20"><path d="M1 1v15l4-3.6 2.7 6.1 2.4-1.1-2.7-6 5.4-.3z"/></svg><span>agent</span></span>
+              </div>
+            </div>
+          </div></div>
+        </figure>
+        <div class="case-copy">
+          <p class="mini-name">client-a</p>
+          <h3>One profile per client or brand</h3>
+          <p>Ad accounts, a client's CMS, social dashboards: each identity in its own box, so each account does its own work. Several agents can work in the same box at once, each in its own windows.</p>
+        </div>
+      </article>
+    </div>
+
+    <p class="cgroup">Also good for</p>
+    <ul class="also">
+      <li><b>qa</b><strong>A clean box for QA</strong>No logins. Click through the staging checkout after every deploy and read the console for errors.</li>
+      <li><b>backoffice</b><strong>Portals without an API</strong>Supplier, utility and government portals: sign in once, then let the agent fetch each month's statements.</li>
+      <li><b>tracker</b><strong>Several agents, one session</strong>Several sessions share the box signed in to your project tracker. Each one works in its own windows.</li>
+    </ul>
+    <p class="cgroup">API + box in one task</p>
+    <ol class="ask-steps">
+      <li><strong>Through the API.</strong> The agent pulls last week's ad spend and orders. Fast and exact.</li>
+      <li><strong>In the box.</strong> It opens the same dashboard, signed in as you, and checks that what a person sees matches those numbers.</li>
+      <li><strong>Still in the box.</strong> It finishes the step that only exists in the web interface, such as pausing the campaign that overspent, and tells you what it did.</li>
+    </ol>
+    <p class="note-line">These are examples of use, not customer stories: the screens are drawn, and the apps, people and companies in them are invented. A box does whatever the account signed in there can do.</p>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Compare</p>
+      <h2>KittyBox vs. a cloud browser</h2>
+      <p class="lede">If you have tried giving an agent a browser, you probably rented one by the hour. Here is the honest difference, including where renting wins.</p>
+    </div>
+    <div class="tbl-wrap">
+      <table class="cmp cmp2 stack">
+        <thead>
+          <tr>
+            <th scope="col"><span class="vh">Feature</span></th>
+            <th scope="col" class="us">KittyBox</th>
+            <th scope="col">A cloud browser</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Where it runs</th>
+            <td class="us" data-l="KittyBox"><b>Your machine</b><small>One container on a laptop, a spare PC or a VPS.</small></td>
+            <td data-l="A cloud browser"><b>The vendor's cloud</b><small>A few vendors publish an open-source core you can host yourself.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Where your logins live</th>
+            <td class="us" data-l="KittyBox"><b>On your disk</b><span class="edge">Edge</span><small>A Chromium profile per box, in a data volume you control.</small></td>
+            <td data-l="A cloud browser"><b>With the vendor</b><small>Saved profiles or contexts, stored on their side.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Price</th>
+            <td class="us" data-l="KittyBox"><b>Free</b><span class="edge">Edge</span><small>Apache-2.0, no per-hour fee. You pay for the machine, which you may already have.</small></td>
+            <td data-l="A cloud browser"><b>Metered</b><small>Per browser-hour or by plan, usually with a free tier.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Several isolated agents on one login</th>
+            <td class="us" data-l="KittyBox"><span class="y">Yes</span><span class="edge">Edge</span><small>Each session works in its own windows; popups follow whoever opened them.</small></td>
+            <td data-l="A cloud browser"><span class="p">Varies</span><small>Usually one live session per profile. Some vendors now share one login across parallel browsers.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">RDP into the agent's screen</th>
+            <td class="us" data-l="KittyBox"><span class="y">Yes</span><span class="edge">Edge</span><small>One port and one password per box, with the remote desktop client you already have.</small></td>
+            <td data-l="A cloud browser"><span class="n">No</span><small>A live view in a web page instead.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Human takeover</th>
+            <td class="us" data-l="KittyBox"><span class="y">Yes</span><small>Web viewer or RDP, on the same screen the agent uses.</small></td>
+            <td data-l="A cloud browser"><span class="y">Yes</span><small>Live-view links, often embeddable in your own app. They do this well.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Setup</th>
+            <td class="us" data-l="KittyBox"><b>One prompt to your agent</b><small>Or one command and a wizard. Then it is your machine to keep running and updated.</small></td>
+            <td data-l="A cloud browser"><b>Zero setup</b><span class="edge">Edge</span><small>An API key and you are running. Nothing to maintain.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Scale</th>
+            <td class="us" data-l="KittyBox"><b>As far as your RAM goes</b><small>Up to ten boxes per installation.</small></td>
+            <td data-l="A cloud browser"><b>Elastic</b><span class="edge">Edge</span><small>Hundreds of browsers on demand, gone when you are done.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Proxies and regions</th>
+            <td class="us" data-l="KittyBox"><b>Your own network</b><small>Nothing managed. A box goes out through the connection its host has.</small></td>
+            <td data-l="A cloud browser"><b>Managed</b><span class="edge">Edge</span><small>Proxy pools and a choice of regions, run for you.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Pick it when</th>
+            <td class="us" data-l="KittyBox"><small style="margin:0">Your agents work every day on accounts you own, and you want them on your hardware.</small></td>
+            <td data-l="A cloud browser"><small style="margin:0">You need many browsers for a short time and no server to look after.</small></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="cmp-note">"A cloud browser" is a category, not a product: vendors differ and change fast, so check their docs before deciding. None of the ideas in KittyBox is new on its own. It puts them in one self-hosted system and adds RDP into the agent's own screen.</p>
+  </div>
+</section>
+

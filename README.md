@@ -1,0 +1,418 @@
+<p align="center">
+  <img src="site/assets/mascot.svg" alt="KittyBox mascot: a robot cat in a box" width="180">
+</p>
+
+<h1 align="center">KittyBox</h1>
+
+<p align="center"><strong>Give every AI agent its own computer.</strong><br>
+A real Chromium, logins that stay, and you one click away. Self-hosted, open source.</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <a href="#quick-start"><img alt="Runs with Docker" src="https://img.shields.io/badge/runs%20with-Docker-2496ED?logo=docker&logoColor=white"></a>
+  <a href="docs/connect-your-agent.md"><img alt="Speaks MCP over HTTP" src="https://img.shields.io/badge/speaks-MCP%20over%20HTTP-6f42c1"></a>
+  <img alt="Runs on Chromium" src="https://img.shields.io/badge/runs%20on-Chromium-4285F4">
+</p>
+
+<p align="center">
+  <a href="README.es.md">Español</a> ·
+  <a href="docs/quickstart.md">Quick start</a> ·
+  <a href="docs/README.md">Docs</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="https://nicolascarrasco.github.io/kittybox/">Website</a>
+</p>
+
+<p align="center"><img src="docs/media/demo.gif" alt="Animated walkthrough: one ask in a terminal, two boxes working at the same time, a person typing a verification code on the same screen, and the boxes going back to sleep" width="820"></p>
+<p align="center"><sub>An animated walkthrough, not a screen recording (the apps in it are invented). <a href="https://nicolascarrasco.github.io/kittybox/demo/">Watch it full size</a> · <a href="https://nicolascarrasco.github.io/kittybox/demo/?lang=es">en español</a></sub></p>
+
+A **box** is a small, real computer on your own machine: a screen, a real keyboard and mouse, a real Chromium,
+saved logins and a downloads folder. Agents drive it over [MCP](https://modelcontextprotocol.io). You watch the
+same screen, or take it, through a web viewer or a normal remote desktop client.
+
+Cats love boxes. So do agents.
+
+## What you get
+
+- **A real computer per agent.** Each box has its own screen, browser profile, downloads folder and Linux user.
+  Many boxes live in one container.
+- **Logins that stay.** Sign in to a site once inside a box, the way you would on a new laptop. The session is
+  saved on your disk and is still there next week.
+- **Two ways to drive.** Fast page-level control with the Playwright tools (`browser_*`), or a real mouse and
+  keyboard on the screen (`screen_*`) for everything the page structure cannot reach.
+- **A person one click away.** When a step needs you (a password, a code on your phone, a captcha the agent
+  cannot pass), it hands you the screen. You step in through the web viewer or RDP, and it carries on.
+- **Many agents per box, without collisions.** Each agent session works in its own windows and cannot see or
+  touch another session's tabs. Popups belong to whoever opened them.
+- **Always on, light when idle.** Boxes are supervised and revive themselves. A box nobody has used for
+  30 minutes goes to sleep (about 440 MB down to about 15 MB) and wakes in about half a second on the next use.
+- **Yours, and private.** One container on your own computer or server. Your logins and files stay there:
+  KittyBox itself sends nothing out. Localhost only by default, no cloud account, no telemetry, and every line
+  is open to read.
+
+## One box per profile
+
+A box is like a browser profile that never closes. If you already keep separate browser profiles (work,
+personal, one for a client), you already know how to organise boxes: the same split, except each one lives on
+its own always-on computer that your agents can use. Nothing is imported; you sign in once, inside the box.
+
+- **Your work profile.** Company mail, calendar, docs and the internal tools that have no API stay signed in.
+  Agents triage the inbox, pull this month's invoices into the downloads folder and fill in the reports.
+- **Your messaging and inbox, always open.** WhatsApp Web, your mail and your conversations stay open in a box,
+  like on a second computer. Link WhatsApp Web once with the QR code, as you would any other device, and an
+  agent can read, draft and reply: on *ask first* it is told to wait for your yes before sending; on *full*, to
+  send on its own. WhatsApp treats the box as one more linked device, and its terms apply.
+- **One profile per client or brand.** Ad accounts, a client's CMS, social dashboards: each identity in its own
+  box, with several agents working in the same box at once, each in its own windows.
+
+Also good for: a clean `qa` box with no logins for testing a staging site, back-office portals that have no API,
+and several agents sharing one signed-in session.
+
+**What the API can't do, the box does.** The agent pulls the numbers through the API, then opens the dashboard
+in a box to check what a person actually sees, or to finish the step that only exists in the web interface.
+
+## Quick start
+
+Three ways in; pick one. The first two do the same thing, because the assistant runs the same installer.
+
+**1. Ask your assistant.** Paste this into Claude Code (terminal or desktop app) or Codex CLI. About a minute
+later it shows you an address and a password:
+
+```text
+Install KittyBox on this machine by following https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/docs/install-with-your-agent.md step by step. Use the defaults and don't ask me questions unless something fails.
+```
+
+**2. One line in the terminal.**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.sh | sh      # macOS, Linux
+```
+
+```powershell
+irm https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.ps1 | iex           # Windows
+```
+
+The installer checks Docker (and asks once before installing it), starts the container on this machine only,
+creates the boxes `work` and `personal`, connects Claude Code and Codex CLI if they are installed, and prints
+the panel address and the admin password it generated (once: save it). Run it again to update; your data
+stays. Options: `--yes`, `--port N`, `--uninstall`. Read it first if you like: [`install.sh`](install.sh),
+[`install.ps1`](install.ps1).
+
+**3. Docker by hand.** The reference:
+
+```bash
+docker run -d --name kittybox --restart unless-stopped --shm-size=1g -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v kittybox-data:/data ghcr.io/nicolascarrasco/kittybox:latest
+```
+
+Then open <http://kittybox.localhost:6900>: a wizard asks for an admin password and your first boxes, and the
+panel shows the command that connects your agent.
+
+**Whichever way you chose**, three things are left:
+
+1. Open <http://kittybox.localhost:6900> and sign in. (`kittybox.localhost` is this machine: browsers resolve
+   every `*.localhost` name by themselves, and plain `localhost:6900` works too.)
+2. Open each box once and sign in to its sites by hand, the way you would on a new laptop. The box stays
+   signed in.
+3. Start a new agent session so the KittyBox tools load, and ask for something: *"List my boxes"*, or *"In the
+   work box, open my inbox and list today's unread subjects."* Need another box? Just ask: *"create a box called
+   shopping for my store accounts"*. No new MCP server, no restart.
+
+What each flag does, the sandbox option and day-to-day commands: [docs/quickstart.md](docs/quickstart.md).
+Updating is running the installer again, and your agent can do it: [docs/updating.md](docs/updating.md).
+
+## Works with
+
+KittyBox is a standard MCP server over HTTP (Streamable HTTP) with a bearer token: one server, `kittybox`,
+that reaches every box and lets the agent list, create and manage them.
+
+| Client | How |
+|---|---|
+| **Claude Code**, in the terminal and in the desktop app | The installer connects it. Tested end to end. An optional plugin adds a side panel |
+| **Codex CLI** | The installer connects it (`~/.codex/config.toml`). Tested end to end |
+| Any other MCP client | The generic JSON: [docs/connect-your-agent.md](docs/connect-your-agent.md#any-other-client). Not tested by the project yet |
+| ChatGPT | Needs a public address: coming with a managed tunnel (see the [roadmap](#roadmap)) |
+
+The panel shows these under **Connect your agent** with your token already filled in. Here `kb_...` stands
+for the agent token (also printed by `docker exec kittybox kittybox token`). The server is named `kittybox`,
+so tools read `mcp__kittybox__browser_navigate`.
+
+<details open>
+<summary><strong>Claude Code</strong></summary>
+
+```bash
+claude mcp add --transport http -s user kittybox http://localhost:6900/mcp --header "Authorization: Bearer kb_..."
+```
+
+`-s user` makes KittyBox available in every project.
+
+Non-interactive runs (`claude -p`) cannot ask for permission, so allow its tools:
+`--allowedTools "mcp__kittybox"`.
+
+Optional plugin, for a side panel with every box next to the conversation ([plugin/README.md](plugin/README.md)):
+
+```bash
+claude plugin marketplace add NicolasCarrasco/kittybox
+claude plugin install kittybox@kittybox
+```
+</details>
+
+<details open>
+<summary><strong>Codex CLI</strong></summary>
+
+`~/.codex/config.toml`:
+
+```toml
+[mcp_servers.kittybox]
+url = "http://localhost:6900/mcp"
+bearer_token_env_var = "KITTYBOX_TOKEN"
+```
+
+The token stays out of the file. Put it in the shell that starts Codex, or in your shell profile:
+
+```bash
+export KITTYBOX_TOKEN=kb_...
+```
+
+Codex asks before each tool call. `codex exec` cannot ask, so for unattended runs add
+`default_tools_approval_mode = "approve"` to the same table.
+</details>
+
+<details>
+<summary><strong>Any other client (JSON)</strong></summary>
+
+```json
+{"mcpServers": {"kittybox": {"type": "http", "url": "http://localhost:6900/mcp", "headers": {"Authorization": "Bearer kb_..."}}}}
+```
+</details>
+
+You do not have to teach your agent how to use a box: the server sends its own instructions to whichever client
+connects. To pin house rules in a project anyway (which box is for what), there is a paste-ready block for
+`AGENTS.md` or `CLAUDE.md` in [docs/agent-instructions.md](docs/agent-instructions.md).
+
+## Three doors into one screen
+
+Every box has one display. Agents and people reach that same display, each through their own door.
+
+| Door | For | Address | Signs in with |
+|---|---|---|---|
+| **MCP** | Agents | `http://localhost:6900/mcp` (every tool takes a `box`) | The agent token |
+| **Web viewer** | People | `http://localhost:6900/viewer/<box>` | The panel's admin password |
+| **RDP** | People | `localhost:3390` for the first box, `3391` for the second… | Username: the box name. Password: the box's own |
+
+Nothing restarts when you walk in. You see the agent's windows exactly as they are. Entering by the web viewer
+or by RDP takes the screen for you, for as long as you stay; meanwhile every agent session keeps working in its
+own windows with the `browser_*` tools, which go through DevTools and do not need the screen. When the last
+person leaves, the screen goes back to the agents.
+
+**RDP in 20 seconds.** The address and password of each box are in the panel, under **Connect**.
+
+- **Windows:** press <kbd>Win</kbd>+<kbd>R</kbd>, run `mstsc /v:localhost:3390`, enter the box name and its password.
+- **macOS:** install Microsoft's free **Windows App**, choose **Add PC**, set the PC name to `localhost:3390`,
+  and connect with the box name and its password.
+- **Linux:** Remmina, or `xfreerdp /v:localhost:3390 /u:work /p:<password> /cert:tofu`.
+
+The first connection asks you to accept a certificate: it is self-signed, generated on your machine the first time
+KittyBox starts. RDP is tested with FreeRDP on Linux; the `mstsc` and Windows App steps are the standard ones
+for those clients, and tested guides for them are coming soon. More in [docs/rdp.md](docs/rdp.md).
+
+## What agents can do
+
+The `kittybox` server gives an agent the full [Playwright MCP](https://github.com/microsoft/playwright-mcp) tool
+set in every box, filtered so a session only sees its own tabs, plus tools of its own. Each per-box tool takes a
+`box` argument.
+
+| Tools | What they do |
+|---|---|
+| `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_fill_form`, `browser_tabs`, `browser_take_screenshot`, `browser_file_upload`, `browser_pdf_save`, … | Page-level control through Playwright: read the page's structure, click and type by reference, handle tabs, dialogs, uploads, console and network |
+| `screen_capture`, `screen_click`, `screen_type`, `screen_key`, `screen_scroll` | A real mouse and keyboard on the box's screen. Reaches browser dialogs, file pickers, canvases, and keeps working when the DevTools connection does not. Two agents on one box take turns automatically |
+| `boxes_list` | Every box: name, purpose, autonomy, state (running, asleep, stopped), memory, who is using it, viewer link, RDP address. Never wakes a box |
+| `box_create`, `box_update`, `box_sleep`, `box_wake` | Create a box and use it in the same session, change its purpose or settings, stop or start its browser. There is no tool to delete a box or read a password: that stays in the panel |
+| `box_info` | The box's name, purpose and autonomy setting, where downloads and output go, the viewer link, the RDP address, who else is using it |
+| `box_view` | Hand over to a person: brings the agent's window to the front, holds the screen and returns the viewer link and RDP address |
+| `box_focus`, `box_exclusive` | Hold or give back the screen; in rare cases, lock the box for one session |
+| `box_revive` | Check the screen and the browser and restart only what is down, keeping the profile |
+| `box_release` | Close this session's windows when the work is done, in one box or in all of them |
+
+After a crash, only read-only or idempotent calls are retried. A click is never repeated blindly.
+
+## How it works
+
+One container. Inside, every box is a Linux user with a screen.
+
+```
+            you                                     your agents
+   browser tab    RDP client                     any MCP client
+        │             │                                │
+  :6900 /viewer   :3390, :3391…                  :6900 /mcp      
+────────┼─────────────┼────────────────────────────────┼──────────  127.0.0.1 only
+        │             │                                │
+        │           xrdp                 one Playwright MCP per session
+        │             │                                │
+        │             │                      DevTools filter: a session
+        │             │                      only sees its own tabs
+        ▼             ▼                                ▼
+   ┌─────────── box "work" (its own Linux user) ───────────┐
+   │   screen (Xvnc)  ◄────────  Chromium + saved profile  │
+   └───────────────────────────────────────────────────────┘
+   box "qa", box "ads" …                  everything on the /data volume
+```
+
+No magic and nothing proprietary: Chromium, a virtual display, the Playwright MCP server behind a filter, and
+xrdp. A small Python daemon serves the panel, the viewer and MCP on one port and keeps the boxes alive.
+The full contract is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the MCP details are in
+[docs/MCP.md](docs/MCP.md).
+
+## Requirements
+
+| | |
+|---|---|
+| **Memory** | Rule of thumb: 2 GB for the first box, plus 1 GB for each extra box |
+| **CPU** | 2 vCPU are enough for three or four boxes |
+| **Docker** | Any recent Docker Engine. The commands above already set `--shm-size=1g` |
+| **Boxes** | Up to 10 per container |
+
+Measured on the system KittyBox grew out of: an idle box uses 110–360 MB of memory; one with several sessions
+and heavy tabs uses 1–2 GB. A sleeping box keeps only its screen: in one measurement, a box with three tabs went
+from about 440 MB awake to about 15 MB asleep, and woke in about half a second.
+
+### Where it runs
+
+**Tested on Linux (amd64) and on Windows 11 with Docker Desktop.** macOS: coming soon.
+
+| Where | How | Status |
+|---|---|---|
+| Linux amd64 (laptop, server, VPS) | Docker Engine | Tested. RDP tested with FreeRDP |
+| macOS | Docker Desktop; RDP with Windows App | Coming soon |
+| Windows 11 | Docker Desktop with WSL2 | Tested: install, panel, viewer and agents. RDP with `mstsc`: coming soon |
+| Linux arm64, Apple Silicon | Docker Engine or Docker Desktop | Coming soon: every dependency has an arm64 build, and the first published image will carry one |
+| From another device | Tailscale, an SSH tunnel, or a TLS reverse proxy you control | [docs/remote-access.md](docs/remote-access.md) |
+
+If you try one of the "coming soon" rows early, tell us how it went: that report is worth a lot right now.
+
+## Security in plain words
+
+- **Cookies are credentials.** A box's profile folder is as sensitive as every password signed in there. Anyone
+  who copies it is logged in, with no password and no second factor.
+- **Localhost only by default.** Every published port binds to `127.0.0.1`. From another machine, use
+  Tailscale, an SSH tunnel, or a reverse proxy with TLS. Do not publish the ports to the internet.
+  See [docs/remote-access.md](docs/remote-access.md).
+- **A token is required.** Agents authenticate with a bearer token; the panel and the viewer with the admin
+  password. There is no anonymous mode.
+- **One identity per box.** Every session in a box acts as the same person. Separate identities get separate
+  boxes; each box runs as its own Linux user and one box cannot read another's profile.
+- **An agent in a box can do whatever that account can do.** Each box has an autonomy setting: *ask first* (the
+  default) tells the agent to check with you before it sends, pays, publishes or deletes; *full* tells it to
+  carry on and report. It is an instruction the agent reads, not a lock KittyBox enforces. The firm control is
+  which accounts you sign in to in which box.
+- **The RDP password is 8 characters.** That is the limit of the VNC protocol underneath. It is random, and it is
+  one more reason to keep RDP off public networks.
+- **Cookies are not encrypted at rest.** Inside the container Chromium has no system keychain, so the profile is
+  protected by file permissions only. Use an encrypted disk on laptops and VPSs.
+- **Chromium's sandbox depends on how you start the container.** With the plain `docker run`, Docker's default
+  seccomp profile blocks the user namespaces the sandbox needs, so Chromium runs without it, and KittyBox hides
+  the warning bar Chromium would show. What then stands between a hostile page and a box's profile is Chromium's
+  renderer, the box's unprivileged Linux user and the container. With the recommended command, or Compose, the
+  shipped [`docker/seccomp.json`](docker/seccomp.json) lets the sandbox run. `kittybox status` says which:
+  `sandbox on` or `sandbox off`.
+- **No stealth, no captcha solver.** The browser is an unmodified Chromium and KittyBox does not hide
+  automation. When a captcha stops the agent, a person takes the screen.
+
+Found a vulnerability? Please report it privately: [SECURITY.md](SECURITY.md).
+
+## Comparison
+
+None of the individual ideas here is new: shared profiles, live views and human takeover all exist elsewhere.
+KittyBox puts them in one self-hosted container and adds RDP into the agent's own screen.
+
+| | KittyBox | Cloud browsers | Playwright MCP on its own | Your own Chrome + an extension |
+|---|---|---|---|---|
+| Self-hosted | Yes, one container | Mostly no; a few publish an open-source core | Yes | Yes, it is your daily browser |
+| Logins that persist | Yes, profile on your disk | Yes, stored with the vendor | Yes, with a user data dir | Yes, your real sessions |
+| Several isolated agents on one profile | Yes, each in its own windows | Varies by vendor | No, clients sharing a profile collide | Partly, in the browser you are using too |
+| Human takeover | Viewer or RDP | Live-view links; they do this well | Only if the window is in front of you | You are already there |
+| RDP into the same screen | Yes | No | No | Not applicable |
+| Price | Free; you pay for the machine | Metered, usually with a free tier | Free | Free or bundled |
+| Pick it when | You run agents daily against accounts you own, on your hardware | You need hundreds of browsers on demand and no server to look after | One agent, one browser, your machine (KittyBox uses it under the hood) | You want help in the browser you already have open |
+
+These are categories, not products: individual tools differ and change fast. If a cell is out of date, open an
+issue.
+
+## FAQ
+
+**Is this a browser in the cloud?**
+No. It runs on your machine or your server, and KittyBox itself contacts nobody: no account to create, no
+telemetry. What an agent reads in a box goes to that agent's model, like anything else it reads.
+
+**Chromium or Chrome?**
+Chromium by default: Debian's `chromium` package, an ordinary build. Google Chrome is optional (add it to the
+image and set `KITTYBOX_BROWSER=chrome`). You sign in to sites, not to the browser.
+
+**How do I log in to my accounts inside a box?**
+Open the box in the viewer or over RDP and sign in by hand, once. The session is saved in the box's profile.
+See [docs/logging-in.md](docs/logging-in.md).
+
+**Can two agents use the same box at once?**
+Yes. Each session gets its own windows and sees only its own tabs. They share the box's logins, so they act as
+the same person. Use different boxes for different identities.
+
+**What happens to a box nobody is using?**
+After 30 minutes it goes to sleep: its browser exits and its memory is freed, logins stay on disk. The next
+agent call, viewer visit or RDP connection wakes it in about half a second. Its tabs come back reloaded, so a
+half-filled form is not kept. The limit is a setting, per box or for the whole installation.
+
+**What happens when a site asks for a password, a 2FA code or a captcha?**
+When the agent is stuck, or needs something only you have, it calls `box_view`, gives you the viewer link and
+waits. You do that step by hand and the agent continues from the same page.
+
+**Does it get around bot detection?**
+No. It is an unmodified Chromium with your normal session, and each site's terms apply to you.
+
+**Can I reach it from my phone or another computer?**
+Yes, through a private network such as Tailscale, an SSH tunnel, or a TLS reverse proxy. Never by opening the
+ports. See [docs/remote-access.md](docs/remote-access.md).
+
+**Where is my data, and how do I back it up?**
+In the `kittybox-data` Docker volume: configuration, secrets and every box's profile. Backing up that volume
+backs up everything. See [docs/boxes.md](docs/boxes.md#back-up-and-restore).
+
+More in [docs/faq.md](docs/faq.md).
+
+## Roadmap
+
+- **A full desktop per box.** Files, a terminal, any app, not only the browser.
+- **Per-user RDP accounts.** A real user and password per box instead of the 8-character one.
+- **A managed tunnel** for remote access, and with it ChatGPT and other cloud-side clients.
+- **Box templates.** Start a box from a known setup.
+- **Memory per box.** Notes a box keeps about its own accounts and habits, for whichever agent uses it next.
+
+## Standing on open source
+
+Nothing inside a box is exotic. KittyBox wires well-known open-source projects together:
+
+| Project | What it does here |
+|---|---|
+| [Chromium](https://www.chromium.org/) | The browser in every box, unmodified (Debian's `chromium` package) |
+| [Playwright](https://playwright.dev/) and [Playwright MCP](https://github.com/microsoft/playwright-mcp), by Microsoft | The `browser_*` tools agents call; one Playwright MCP process per agent session, driving Chromium over DevTools |
+| [noVNC](https://novnc.com/) | The web viewer: a box's screen in a browser tab |
+| [TigerVNC](https://tigervnc.org/) | The screen itself: one virtual display (Xvnc) per box |
+| [xrdp](https://www.xrdp.org/) | The RDP door into that same screen |
+| [Docker](https://www.docker.com/) | One container and one volume hold everything |
+
+What KittyBox adds on top: the boxes, isolation between agent sessions, screen focus and handoff to a person,
+self-healing, sleep, the panel and the Claude Code plugin. Licences are listed in [NOTICE](NOTICE).
+
+## Contributing
+
+Bug reports with a failing case are gold. So are reports from the platforms marked "coming soon" (arm64, macOS,
+`mstsc`, Windows App) and working setups for MCP clients beyond Claude Code and Codex CLI. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md); the architecture file is the contract between the parts.
+
+## License
+
+[Apache-2.0](LICENSE). Chromium and Chrome are trademarks of Google LLC; Windows is a trademark of the Microsoft
+group of companies. All trademarks and logos belong to their respective owners. KittyBox is an independent
+open-source project, not affiliated with or endorsed by them.
+
+---
+
+Created by [Nicolás Carrasco](https://nicocarrasco.dev), from the daily work of running a team of agents that
+each needed a computer of their own.

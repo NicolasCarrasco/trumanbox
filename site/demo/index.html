@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KittyBox — animated walkthrough</title>
+<meta name="description" content="A 40-second animated walkthrough of KittyBox: one ask, two boxes working at the same time, and a person stepping in on the same screen.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0a0a0a">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<!--
+  KittyBox animated walkthrough. No dependencies, no network calls beyond this folder's siblings (fonts, mark).
+  It is a drawn animation, not a screen recording: the apps, people and companies in the screens are invented.
+
+  The whole animation is a pure function of ONE clock (seconds). Nothing uses CSS transitions or CSS animations,
+  so any moment can be rendered exactly:
+
+    ?lang=es        Spanish
+    ?autoplay=0     start paused
+    ?scene=N        freeze on scene N (1-6)
+    ?t=12.5         freeze at that second
+    ?chrome=0       hide the controls (used when exporting frames)
+    ?motion=1       play even when the system asks for reduced motion
+    window.kbDemo.seek(seconds)   from a script
+
+  Facts on screen (sleep after 30 minutes, about 440 MB awake, about 15 MB asleep) come from
+  docs/ARCHITECTURE.md. If they are measured again, change MEM below.
+-->
+<style>
+@font-face { font-family: "Geist"; src: url("../assets/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Geist Mono"; src: url("../assets/fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+:root {
+  --bg: #0a0a0a; --panel: #0f0f0f; --panel2: #141414; --line: #262626; --line2: #3a3a3a; --text: #ededed; --mute: #8f8f8f;
+  --accent: #c8f03c; --human: #ff8a3d;
+  --sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+body { overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+ul { list-style: none; }
+[hidden] { display: none !important; }
+
+/* ---------- player shell (real pixels) ---------- */
+.player { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.view { position: relative; overflow: hidden; flex: none; background: var(--bg); }
+.view > .st { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.out-cap { display: none; width: 100%; padding: 10px 14px 4px; text-align: center; font: 600 16px/1.25 var(--sans); letter-spacing: -.02em; min-height: 54px; text-wrap: balance; }
+.out-cap em, .cap em { font-style: normal; color: var(--accent); }
+.ctl { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 999px; background: rgba(15, 15, 15, .82); border: 1px solid var(--line); z-index: 5; }
+.ctl button { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; color: var(--mute); }
+.ctl button:hover, .ctl button:focus-visible { color: var(--text); background: #1c1c1c; outline: none; }
+.ctl svg { width: 14px; height: 14px; }
+.dots { display: flex; gap: 2px; padding: 0 4px; }
+.dots button { width: 16px; height: 28px; border-radius: 4px; }
+.dots i { display: block; width: 6px; height: 6px; border-radius: 50%; background: #4a4a4a; }
+.dots button[aria-current="true"] i { background: var(--accent); }
+.bar { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; cursor: pointer; z-index: 4; }
+.bar::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #1c1c1c; }
+.bar i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); }
+.big-play { position: absolute; inset: 0; display: none; place-items: center; background: rgba(10, 10, 10, .45); z-index: 3; }
+.big-play span { width: 76px; height: 76px; border-radius: 50%; background: var(--accent); color: #0a0a0a; display: grid; place-items: center; }
+.big-play svg { width: 28px; height: 28px; margin-left: 4px; }
+.player.idle .big-play { display: grid; }
+.player.compact .out-cap { display: block; }
+.player.compact .ctl { position: static; margin: 2px 0 6px; background: none; border: 0; }
+.player.compact .st .cap { display: none; }
+.player.nochrome .ctl, .player.nochrome .bar, .player.nochrome .big-play { display: none; }
+
+/* ---------- the stage: 1920 x 1080, everything inside is in stage pixels ---------- */
+.st { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--sans); }
+.st::before { content: ""; position: absolute; inset: 0; opacity: .38;
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 72px, linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 72px 100%;
+  -webkit-mask-image: radial-gradient(90% 80% at 50% 30%, #000 0%, transparent 75%); mask-image: radial-gradient(90% 80% at 50% 30%, #000 0%, transparent 75%); }
+.st [data-k] { will-change: auto; }
+.st svg { display: block; }
+.abs { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.gpu { will-change: transform, opacity; }
+
+.brand { position: absolute; left: 56px; top: 44px; display: flex; align-items: center; gap: 14px; font: 700 28px/1 var(--sans); letter-spacing: -.03em; }
+.brand img { width: 40px; height: 40px; }
+.cap { position: absolute; left: 0; right: 0; bottom: 62px; text-align: center; font: 600 50px/1.1 var(--sans); letter-spacing: -.035em; }
+
+/* big prompt (scene 1) and terminal */
+.win-h { display: flex; align-items: center; gap: 12px; padding: 0 22px; border-bottom: 1px solid var(--line); color: var(--mute); font: 500 20px/1 var(--mono); }
+.win-h .lights { display: inline-flex; gap: 8px; margin-right: 8px; }
+.win-h .lights i { width: 13px; height: 13px; border-radius: 50%; background: #2e2e2e; }
+.win-h svg { width: 22px; height: 22px; color: var(--text); }
+.ask { left: 330px; top: 300px; width: 1260px; background: var(--bg); border: 1px solid var(--line); border-radius: 18px; font-family: var(--mono); }
+.ask .win-h { height: 64px; }
+.ask-b { margin: 34px; padding: 30px 34px; min-height: 196px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; font: 500 38px/1.42 var(--mono); color: #fff; }
+.pr { color: var(--accent); margin-right: 16px; }
+.caret { display: inline-block; width: .55em; height: 1.05em; background: var(--accent); vertical-align: -0.18em; margin-left: 3px; }
+
+.term { left: 50px; top: 170px; width: 610px; height: 660px; background: var(--bg); border: 1px solid var(--line); border-radius: 16px; font: 400 20px/1.5 var(--mono); display: flex; flex-direction: column; }
+.term .win-h { height: 54px; flex: none; }
+.term-b { flex: 1; padding: 20px 20px 0; min-height: 0; }
+.term .q { color: #fff; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 13px 15px; margin-bottom: 14px; font-size: 20px; }
+.term .q .pr { margin-right: 9px; }
+.tl { margin-top: 11px; overflow-wrap: anywhere; }
+.tl::before { content: "●"; color: var(--accent); margin-right: 9px; }
+.tl b { color: #fff; font-weight: 700; }
+.tl i, .tr { font-style: normal; color: var(--mute); }
+.tr { padding-left: 23px; }
+.tr::before { content: "⎿ "; }
+.tr.h { color: var(--human); }
+.tok { margin-top: 16px; color: var(--accent); font-weight: 600; }
+.term-f { position: relative; flex: none; margin: 14px; height: 46px; border: 1px solid var(--line); border-radius: 10px; color: var(--mute); font-size: 18px; }
+.term-f span { position: absolute; left: 14px; top: 9px; white-space: nowrap; }
+.term-f .done { color: var(--accent); }
+
+/* rack */
+.rack { left: 760px; top: 150px; width: 1090px; height: 720px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; font-family: var(--mono); }
+.rack-h { height: 58px; display: flex; align-items: center; gap: 14px; padding: 0 22px; border-bottom: 1px solid var(--line); color: var(--mute); font-size: 19px; white-space: nowrap; }
+.rack-h b { color: var(--text); font-weight: 600; }
+.rack-h .sp { margin-left: auto; position: relative; height: 32px; width: 520px; }
+.rack-h .sp > span { position: absolute; right: 0; top: 0; height: 32px; display: inline-flex; align-items: center; gap: 9px; }
+.chip-idle { padding: 0 12px; border-radius: 999px; background: rgba(200, 240, 60, .14); color: var(--accent); font-weight: 600; }
+.chip-idle svg { width: 17px; height: 17px; }
+.rows { padding: 20px; display: grid; gap: 16px; }
+.mrow { position: relative; height: 196px; }
+.mrow-in { position: absolute; inset: 0; display: grid; grid-template-columns: 262px minmax(0, 1fr) 232px; gap: 24px; align-items: center; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
+.mrow .edge { position: absolute; inset: 0; border-radius: 14px; border: 2px solid var(--accent); box-shadow: 0 0 0 5px rgba(200, 240, 60, .13); pointer-events: none; }
+.mrow .ring { position: absolute; inset: -4px; border-radius: 18px; border: 3px solid var(--accent); pointer-events: none; }
+.thumb { position: relative; width: 262px; height: 164px; border-radius: 9px; overflow: hidden; background: #1c1c1c; padding: 9px 9px 0; }
+.thumb .pg { height: 100%; background: #f4f4f2; border-radius: 6px 6px 0 0; padding: 22px 10px 0; display: grid; gap: 7px; align-content: start; position: relative; }
+.thumb .pg::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 14px; background: #d4d4d1; border-radius: 6px 6px 0 0; }
+.thumb .pg i { display: block; height: 9px; border-radius: 5px; background: #dddddb; }
+.thumb .pg i.d { background: #b9b9b5; }
+.thumb .pg i.a { background: #b7d54a; }
+.thumb .pg i.o { background: #f0a56b; }
+.thumb .pg .r2 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.thumb .pg .r2 i { height: 26px; border-radius: 5px; }
+.thumb .bub { width: 62%; height: 20px; border-radius: 9px; }
+.thumb .bub.me { justify-self: end; background: #cfe68a; }
+.sleep { position: absolute; inset: 0; background: rgba(10, 10, 10, .9); display: grid; place-items: center; color: #5c5c5c; }
+.sleep svg { width: 46px; height: 46px; }
+.minfo b { display: block; font: 700 31px/1.1 var(--mono); letter-spacing: -.01em; }
+.minfo b span { font: 500 18px/1 var(--mono); color: var(--mute); margin-left: 12px; }
+.minfo q { display: block; margin-top: 10px; font: 400 22px/1.3 var(--sans); color: var(--mute); quotes: "“" "”"; }
+.mstat { position: relative; height: 130px; }
+.mstat > * { position: absolute; right: 0; white-space: nowrap; }
+.mem { top: 6px; font: 600 30px/1 var(--mono); letter-spacing: -.02em; }
+.sta { top: 50px; font: 600 16px/1 var(--mono); text-transform: uppercase; letter-spacing: .06em; display: inline-flex; align-items: center; gap: 8px; }
+.sta::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.sta.on { color: var(--accent); } .sta.off { color: #6a6a6a; }
+.tag { top: 88px; font: 600 15px/1 var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--line2); color: var(--mute); }
+.tag.on { border-color: rgba(200, 240, 60, .55); color: var(--accent); }
+.lines { position: absolute; inset: 0; width: 1920px; height: 1080px; pointer-events: none; }
+.lines path { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
+.lines path.no { stroke: #4a4a4a; stroke-width: 2; stroke-dasharray: 6 9; }
+
+/* a box, big */
+.big { width: 1180px; height: 722px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); overflow: hidden; font-family: var(--mono); box-shadow: 0 30px 80px rgba(0, 0, 0, .55); }
+.kbar { position: relative; height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 18px; border-bottom: 1px solid var(--line); font-size: 20px; white-space: nowrap; }
+.kbar b { font-weight: 700; }
+.kbar .meta { color: var(--mute); }
+.kbar .pill { position: absolute; right: 16px; top: 11px; font: 700 16px/1 var(--mono); padding: 7px 12px; border-radius: 999px; background: rgba(200, 240, 60, .14); color: var(--accent); display: inline-flex; align-items: center; gap: 8px; }
+.kbar .pill.hu { background: rgba(255, 138, 61, .16); color: var(--human); }
+.kbar .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.scr { position: relative; width: 1180px; height: 670px; background: #1c1c1c; padding: 16px 16px 0; overflow: hidden; }
+.rwin { position: relative; height: 654px; background: #f7f7f5; color: #1c1c1a; border-radius: 12px 12px 0 0; overflow: hidden; font: 400 17px/1.35 var(--sans); }
+.rtabs { display: flex; gap: 5px; height: 42px; padding: 8px 12px 0; background: #d9d9d6; }
+.rtab { display: inline-flex; align-items: center; gap: 9px; padding: 0 16px; border-radius: 9px 9px 0 0; font-size: 15px; color: #55554f; white-space: nowrap; }
+.rtab i { width: 12px; height: 12px; border-radius: 4px; background: #9a9a94; }
+.rtab.act { background: #f7f7f5; color: #1c1c1a; } .rtab.act i { background: #1c1c1a; }
+.rurl { height: 46px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border-bottom: 1px solid #e2e2de; }
+.rurl::before { content: "‹  ›"; color: #9a9a94; font: 600 19px/1 var(--mono); white-space: pre; }
+.rbar { flex: 1; display: flex; align-items: center; gap: 8px; background: #ecece9; border-radius: 999px; padding: 6px 14px; font: 400 15px/1.3 var(--mono); color: #55554f; }
+.rbar svg { width: 13px; height: 13px; }
+.rpage { display: grid; grid-template-columns: 196px minmax(0, 1fr); height: 566px; }
+.rside { border-right: 1px solid #e2e2de; padding: 16px 12px; display: grid; gap: 3px; align-content: start; background: #f1f1ee; }
+.rlogo { display: flex; align-items: center; gap: 9px; font: 700 19px/1 var(--sans); margin: 2px 6px 14px; letter-spacing: -.01em; white-space: nowrap; }
+.rlogo i { width: 19px; height: 19px; border-radius: 5px; background: #1c1c1a; }
+.rside > span { padding: 7px 11px; border-radius: 8px; color: #55554f; display: flex; justify-content: space-between; white-space: nowrap; }
+.rside > span.on { background: #e3e3df; color: #1c1c1a; font-weight: 600; }
+.rside em { font-style: normal; font-size: 14px; color: #6b6b68; }
+.rbtn { display: inline-flex; align-items: center; justify-content: center; background: #1c1c1a; color: #fff; border-radius: 8px; padding: 8px 16px; font-weight: 600; font-size: 15px; white-space: nowrap; }
+.rside > .rbtn { color: #fff; margin-bottom: 10px; justify-content: center; }
+.rmain { position: relative; min-width: 0; }
+.layer { position: absolute; inset: 16px 22px 0; }
+.av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 700 13px/1 var(--sans); color: #fff; flex: none; }
+.a1 { background: #6f66d9; } .a2 { background: #2f8f6b; } .a3 { background: #c2662d; } .a4 { background: #3f7fc4; } .a5 { background: #a8487e; }
+
+/* mail */
+.rsearch { background: #ecece9; border-radius: 9px; padding: 9px 14px; color: #8a8a84; margin-bottom: 8px; }
+.mlist li { position: relative; display: grid; grid-template-columns: 34px 190px minmax(0, 1fr) auto; gap: 14px; align-items: center; height: 58px; padding: 0 10px; border-bottom: 1px solid #ecece9; }
+.mlist li > * { position: relative; }
+.mlist .selbg { position: absolute; inset: 0; background: #e3f0b0; border-radius: 8px; }
+.mlist b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mlist .sub { color: #55554f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mlist li.new b, .mlist li.new .sub { color: #1c1c1a; font-weight: 700; }
+.mlist time { color: #8a8a84; font-size: 14px; }
+.att { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #c9c9c4; background: #fff; border-radius: 999px; padding: 3px 11px; font: 500 14px/1.5 var(--mono); color: #1c1c1a; white-space: nowrap; }
+.att svg { width: 13px; height: 13px; }
+.mlist .att { margin-left: 10px; font-weight: 500; }
+.back { color: #6b6b68; font-size: 15px; display: inline-block; padding: 2px 0 10px; }
+.msg h3 { font: 700 27px/1.15 var(--sans); letter-spacing: -.02em; margin-bottom: 14px; }
+.from { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.from b { font-weight: 600; } .from small { color: #6b6b68; font-size: 14px; } .from time { margin-left: auto; color: #8a8a84; font-size: 14px; }
+.msg p { color: #33332f; max-width: 780px; margin-bottom: 14px; font-size: 18px; line-height: 1.45; }
+.acts { position: relative; height: 180px; margin-top: 18px; }
+.acts > * { position: absolute; left: 0; top: 0; }
+.comp { width: 100%; border: 2px solid #9cbd1f; background: #fff; border-radius: 12px; padding: 12px 16px; box-shadow: 0 0 0 4px rgba(200, 240, 60, .3); }
+.comp small { display: block; font: 600 13px/1.5 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: #3f6100; margin-bottom: 4px; }
+.comp .txt { min-height: 76px; font-size: 18px; line-height: 1.45; }
+.comp .caret { background: #1c1c1a; width: 2px; }
+.comp .rbtn { margin-top: 6px; }
+.sent { display: inline-flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 12px; background: #e3f0b0; color: #2d4400; font-weight: 600; }
+.sent svg { width: 18px; height: 18px; }
+.dl { position: absolute; right: 18px; top: 10px; width: 330px; background: #fff; border: 1px solid #d4d4d0; border-radius: 12px; box-shadow: 0 12px 34px rgba(0, 0, 0, .22); padding: 14px 16px; z-index: 2; }
+.dl > b { display: block; font: 600 13px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: #8a8a84; margin-bottom: 11px; }
+.dlrow { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 10px; font: 500 16px/1.3 var(--mono); }
+.dlrow svg { width: 19px; height: 19px; color: #3d5a00; grid-row: 1 / span 2; align-self: center; }
+.dlrow .stt2 { position: relative; height: 20px; font: 400 14px/1.4 var(--sans); color: #6b6b68; }
+.dlrow .stt2 span { position: absolute; left: 0; top: 0; white-space: nowrap; }
+.pbar { display: block; height: 6px; border-radius: 6px; background: #e4e4e0; overflow: hidden; position: relative; }
+.pbar > i { position: absolute; inset: 0; background: #5c8a00; border-radius: 6px; transform-origin: 0 50%; }
+.pbar > i.ov { background: #e0701f; }
+.pbar > i.gr { background: #a9a9a4; }
+.dl .pbar { grid-column: 2; margin-top: 6px; }
+.veil { position: absolute; inset: 0; background: rgba(20, 20, 18, .55); z-index: 3; }
+.modal { position: absolute; left: 50%; top: 50%; width: 470px; margin: -168px 0 0 -235px; background: #fff; border-radius: 16px; padding: 28px 30px 26px; text-align: center; z-index: 4; box-shadow: 0 24px 70px rgba(0, 0, 0, .4); }
+.modal .lock { width: 48px; height: 48px; border-radius: 50%; background: #fff1e6; color: #c2570f; display: inline-grid; place-items: center; margin-bottom: 12px; }
+.modal .lock svg { width: 22px; height: 22px; }
+.modal strong { display: block; font: 700 24px/1.2 var(--sans); letter-spacing: -.02em; }
+.modal p { color: #6b6b68; font-size: 16px; margin: 6px 0 18px; }
+.cells { display: flex; justify-content: center; gap: 9px; margin-bottom: 18px; }
+.cells span { position: relative; width: 50px; height: 60px; border: 2px solid #d4d4d0; border-radius: 10px; display: grid; place-items: center; font: 700 28px/1 var(--mono); }
+.cells .foc { position: absolute; inset: -2px; border: 2px solid var(--human); border-radius: 10px; box-shadow: 0 0 0 4px rgba(255, 138, 61, .25); }
+.modal .rbtn { width: 100%; padding: 12px; font-size: 17px; }
+
+/* ads */
+.ahead { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.ahead b { font-size: 23px; letter-spacing: -.02em; }
+.ahead small { color: #6b6b68; font-size: 15px; }
+.ahead .rbtn { margin-left: auto; }
+.akpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+.akpis div { border: 1px solid #e2e2de; border-radius: 11px; background: #fff; padding: 11px 15px; }
+.akpis small { display: block; color: #6b6b68; font-size: 14px; }
+.akpis b { font: 700 25px/1.2 var(--sans); letter-spacing: -.02em; }
+.abud { display: grid; grid-template-columns: auto minmax(0, 1fr) 190px; gap: 16px; align-items: center; border: 1px solid #e2e2de; border-radius: 11px; background: #fff; padding: 13px 15px; margin-bottom: 14px; }
+.abud small { color: #6b6b68; font-size: 14px; }
+.abud b { font: 600 15px/1 var(--mono); text-align: right; }
+.arows { border: 1px solid #e2e2de; border-radius: 11px; background: #fff; overflow: hidden; }
+.arow { position: relative; display: grid; grid-template-columns: minmax(0, 1.2fr) 150px minmax(0, 1fr) 130px; gap: 16px; align-items: center; height: 54px; padding: 0 15px; border-bottom: 1px solid #ecece9; }
+.arow:last-child { border-bottom: 0; }
+.arow > * { position: relative; }
+.arow.hd { height: 38px; font: 600 13px/1.3 var(--mono); text-transform: uppercase; letter-spacing: .05em; color: #8a8a84; background: #f4f4f1; }
+.arow b { font-weight: 600; white-space: nowrap; }
+.arow .hot { position: absolute; inset: 0; background: #fff1e4; }
+.sw { display: flex; align-items: center; gap: 10px; }
+.tog { position: relative; width: 44px; height: 24px; border-radius: 24px; background: #b3b3ae; flex: none; }
+.tog .on { position: absolute; inset: 0; border-radius: 24px; background: #5c8a00; }
+.tog .kn { position: absolute; top: 3px; left: 23px; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
+.stw { position: relative; width: 84px; height: 22px; }
+.stt { position: absolute; left: 0; top: 0; font: 700 12.5px/1 var(--mono); text-transform: uppercase; padding: 5px 7px; border-radius: 5px; background: #e3f0b0; color: #3d5a00; white-space: nowrap; }
+.stt.off { background: #e8e8e4; color: #55554f; }
+.arow .num { text-align: right; font: 500 15px/1.2 var(--mono); color: #55554f; white-space: nowrap; }
+.toast { position: absolute; left: 50%; bottom: 22px; margin-left: -190px; width: 380px; text-align: center; background: #1c1c1a; color: #fff; border-radius: 11px; padding: 13px 16px; font-weight: 600; font-size: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; z-index: 2; }
+.toast svg { width: 17px; height: 17px; color: var(--accent); }
+
+/* cursors */
+.cur { position: absolute; left: 0; top: 0; width: 28px; height: 35px; z-index: 6; pointer-events: none; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .35)); }
+.cur svg { width: 100%; height: 100%; overflow: visible; }
+.cur path { fill: var(--accent); stroke: #0a0a0a; stroke-width: 1.4; stroke-linejoin: round; }
+.cur b { position: absolute; left: 24px; top: 30px; font: 700 15px/1 var(--mono); padding: 5px 8px; border-radius: 6px; background: var(--accent); color: #0a0a0a; white-space: nowrap; }
+.cur.hu path { fill: var(--human); } .cur.hu b { background: var(--human); }
+.rip { position: absolute; left: -22px; top: -22px; width: 46px; height: 46px; border-radius: 50%; border: 3px solid var(--accent); }
+.cur.hu .rip { border-color: var(--human); }
+
+/* the person's device (scene 5) */
+.upill { left: 1100px; top: 132px; height: 56px; display: inline-flex; align-items: center; gap: 12px; padding: 0 22px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--human); font: 600 23px/1 var(--mono); color: #fff; box-shadow: 0 0 0 5px rgba(255, 138, 61, .14); white-space: nowrap; }
+.upill svg { width: 22px; height: 22px; color: var(--human); }
+.dev { left: 1100px; top: 222px; width: 790px; }
+.dev-f { border: 2px solid #3a3a3a; border-radius: 22px; background: #111; padding: 10px; box-shadow: 0 30px 80px rgba(0, 0, 0, .55); }
+.dev-u { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 16px; background: #1c1c1c; border-radius: 12px 12px 0 0; font: 500 17px/1 var(--mono); color: #cfcfcf; }
+.dev-u svg { width: 15px; height: 15px; color: var(--human); }
+.dev-u em { margin-left: auto; font-style: normal; color: var(--human); font-weight: 600; display: inline-flex; align-items: center; gap: 7px; }
+.dev-u em::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.mirror { width: 766px; height: 435px; overflow: hidden; border-radius: 0 0 12px 12px; }
+.mirror > .scr { transform: scale(.6492); transform-origin: 0 0; }
+.dev-n { margin-top: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; font: 500 21px/1 var(--sans); color: var(--mute); }
+.dev-n svg { width: 20px; height: 20px; color: var(--human); }
+
+/* end card */
+.end { position: absolute; inset: 0; display: grid; justify-items: center; align-content: center; text-align: center; }
+.end img { width: 132px; height: 132px; }
+.end h2 { font: 700 92px/1 var(--sans); letter-spacing: -.05em; margin-top: 26px; }
+.end .tagl { font: 500 44px/1.15 var(--sans); letter-spacing: -.03em; color: var(--text); margin-top: 18px; }
+.end .tagl em { font-style: normal; color: var(--accent); }
+.inst { margin-top: 48px; width: 1240px; text-align: left; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+.inst small { display: flex; align-items: center; gap: 10px; padding: 14px 22px; border-bottom: 1px solid var(--line); font: 500 19px/1 var(--mono); color: var(--mute); }
+.inst small svg { width: 20px; height: 20px; color: var(--text); }
+.inst code { display: block; padding: 20px 22px; font: 400 22px/1.5 var(--mono); color: var(--text); overflow-wrap: anywhere; }
+.inst code u { text-decoration: none; color: var(--accent); }
+.end .lic { margin-top: 34px; font: 500 22px/1 var(--mono); color: var(--mute); letter-spacing: .02em; }
+
+/* ---------- reduced motion: a static storyboard ---------- */
+body.story { overflow: auto; }
+.board { max-width: 1500px; margin: 0 auto; padding: 22px 18px 34px; }
+.board > h1 { font: 700 22px/1.2 var(--sans); letter-spacing: -.02em; display: flex; align-items: center; gap: 10px; }
+.board > h1 img { width: 28px; height: 28px; }
+.board > p { color: var(--mute); font-size: 14.5px; margin: 6px 0 18px; }
+.board > p button { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.board ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); gap: 16px; list-style: none; }
+.board li { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel); }
+.board .shot { position: relative; aspect-ratio: 16 / 9; overflow: hidden; }
+.board .shot .st { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.board .shot .st .cap { display: none; }
+.board li p { padding: 10px 14px 12px; font: 600 15.5px/1.3 var(--sans); letter-spacing: -.01em; display: flex; gap: 10px; }
+.board li p span { font: 600 12px/1.6 var(--mono); color: var(--accent); }
+.board .fin { margin-top: 18px; color: var(--mute); font-size: 14.5px; }
+.board .fin code { font: 400 13px/1.5 var(--mono); color: var(--text); overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-ok" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></g></symbol>
+  <symbol id="i-moonz" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 14.5A7.5 7.5 0 0 1 9.5 5 7.5 7.5 0 1 0 19 14.5ZM15 4h4l-4 4h4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 11v4m-2-2 2 2 2-2"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.700 4.700l-8.500 8.400a1.700 1.700 0 0 1-2.400-2.400L14.500 7"/></symbol>
+  <symbol id="i-browser" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M6.5 6.5h.01M9.500 6.500h.01"/></g></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.500v15a1 1 0 0 0 1.500.900l12.500-7.500a1 1 0 0 0 0-1.800L8.500 3.600A1 1 0 0 0 7 4.500Z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4h4v16H6zM14 4h4v16h-4z"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.300-5.600"/><path d="M4 4v5h5"/></g></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/></g></symbol>
+  <!-- Claude mark, next to the product name only. Source and licence: ../assets/ICONS.md -->
+  <symbol id="b-claude" viewBox="0 0 24 24"><path fill="currentColor" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></symbol>
+</svg>
+
+<div class="player" id="player" hidden>
+  <div class="view" id="view" role="img" aria-label="">
+    <button class="big-play" id="bigplay" type="button" aria-label="Play"><span><svg aria-hidden="true"><use href="#i-play"/></svg></span></button>
+    <div class="bar" id="bar" aria-hidden="true"><i id="barfill"></i></div>
+  </div>
+  <p class="out-cap" id="outcap" aria-live="off"></p>
+  <div class="ctl" id="ctl">
+    <button type="button" id="b-play" aria-label="Pause"><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
+    <button type="button" id="b-replay" aria-label="Replay"><svg aria-hidden="true"><use href="#i-replay"/></svg></button>
+    <div class="dots" id="dots"></div>
+  </div>
+</div>
+<main class="board" id="board" hidden></main>
+
+<script>
+(function () {
+'use strict';
+
+/* ---------- facts and text ---------- */
+var MEM = { awake: 440, asleep: 15 };   /* MB, one measurement of a box with three tabs (docs/ARCHITECTURE.md) */
+var T = 43;                              /* total seconds */
+var SCENES = [0, 5, 10.5, 17.5, 22.5, 31.5];          /* where each scene starts */
+var HERO = [4.2, 9.6, 15.2, 20.6, 26.6, 36.6];        /* the frame that best shows each scene */
+
+var TEXT = {
+  en: {
+    title: 'KittyBox — animated walkthrough',
+    aria: 'Animated walkthrough of KittyBox. A person asks an agent in a terminal to reply to a supplier and pause a campaign. Three boxes appear; two are asleep and wake up. The agent opens the supplier mail in the work box, saves the invoice and writes a reply, while the campaign is paused in the ads box. The mail site asks for a verification code: a person opens the same screen from another device, types the code, and the agent continues. The boxes go back to sleep.',
+    caps: ['One ask. <em>Two accounts.</em>', 'Three boxes. Idle ones <em>sleep.</em>', 'The agent picks its boxes. <em>They wake.</em>', 'A real browser, <em>already signed in.</em>', 'Two boxes at work. <em>Same time.</em>', 'Same screen. Watch live, or <em>take the wheel.</em>', 'Done. Idle boxes <em>go back to sleep.</em>'],
+    prompt: 'Reply to the supplier about the late invoice, and pause the campaign that overspent.',
+    rackSub: 'one Docker container', rackNote: 'asleep ≈ ' + MEM.asleep + ' MB · awake ≈ ' + MEM.awake + ' MB', idle: '30 min idle',
+    pWork: 'Work mail, calendar and docs', pMsg: 'Chats with customers', pAds: 'Harbor Coffee: ads and analytics',
+    awake: 'awake', asleep: 'asleep', picked: 'picked', notNeeded: 'not needed',
+    t1: 'reads what each box is for', t2: '"Invoice 2041 is overdue"', t2r: 'invoice-2041.pdf saved to Downloads', t3: '"Hi Dana, sorry…"',
+    t3r: 'code needed · a person stepped in · sent', t4: '"Pause campaign"', t4r: 'Spring launch paused · spend stopped', tok: '✓ Done · 2 boxes · 1 handoff to a person',
+    run: 'working in 2 boxes…', fin: '✓ finished',
+    agentDriving: 'agent driving', needsPerson: 'needs a person', personDriving: 'a person is driving',
+    agent: 'agent', you: 'you',
+    mailTab: 'Inbox (14) · Hillmail', mailTab2: 'November report', compose: 'Compose', inbox: 'Inbox', starred: 'Starred', sentF: 'Sent', invoices: 'Invoices', archive: 'Archive', search: 'Search mail',
+    m1: 'Re: Delivery window for next week', m2: 'Invoice 2041 is overdue', m3: 'Notes from Tuesday\'s planning call', m4: 'Invoice 0388 · November', m5: 'Budget sheet, updated', m6: 'Team lunch on Thursday?', mon: 'Mon', fri: 'Fri',
+    back: '‹ Inbox', body1: 'Hi, invoice 2041 was due on November 28 and we have not received the payment yet.', body2: 'Could you tell us when it will go out? Thanks, Dana.',
+    reply: 'Reply', replyTo: 'Reply to Alder Supply Co.', replyText: 'Hi Dana, sorry for the delay. Invoice 2041 is in today\'s payment run. I will send the receipt as soon as it clears.', send: 'Send', sentOk: 'Reply sent to Alder Supply Co.',
+    dl: 'Downloads', saving: 'saving…', saved: '184 KB · saved',
+    vTitle: 'Confirm it\'s you', vText: 'Enter the 6-digit code from your phone to send.', verify: 'Verify',
+    adsTab: 'Campaigns · Campaign Desk', adsTab2: 'Site analytics', camps: 'Campaigns', aud: 'Audiences', crea: 'Creatives', reps: 'Reports', bill: 'Billing', last7: 'Campaigns · last 7 days', newCamp: 'New campaign',
+    spend: 'Spend', clicks: 'Clicks', cpo: 'Cost per order', monthly: 'Monthly budget', of: 'of', hCamp: 'Campaign', hStatus: 'Status', hUsed: 'Budget used', hSpend: 'Spend',
+    c1: 'Spring launch', c2: 'Brand search', c3: 'Weekend promo', c4: 'Retargeting', active: 'Active', paused: 'Paused', toast: 'Spring launch paused',
+    devNote: 'You, from any browser: phone or laptop', live: 'live',
+    tagline: 'Real computers for <em>your AI agents</em>', paste: 'Paste this into Claude Code',
+    inst: 'Install KittyBox on this machine by following <u>https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/docs/install-with-your-agent.md</u> step by step. Use the defaults and don\'t ask me questions unless something fails.',
+    lic: 'Open source · Apache-2.0',
+    play: 'Play', pause: 'Pause', replay: 'Replay', scene: 'Scene',
+    sbTitle: 'KittyBox walkthrough, in six frames', sbNote: 'Your system asks for reduced motion, so this is the storyboard.', sbPlay: 'Play the animation anyway',
+    sbFin: 'Paste this into Claude Code to install it:'
+  },
+  es: {
+    title: 'KittyBox — recorrido animado',
+    aria: 'Recorrido animado de KittyBox. Una persona le pide a un agente, en un terminal, que le responda a un proveedor y pause una campaña. Aparecen tres boxes; dos duermen y despiertan. El agente abre el correo del proveedor en la box work, guarda la factura y escribe la respuesta, mientras la campaña se pausa en la box ads. El correo pide un código de verificación: una persona abre la misma pantalla desde otro dispositivo, escribe el código y el agente sigue. Las boxes vuelven a dormir.',
+    caps: ['Un pedido. <em>Dos cuentas.</em>', 'Tres boxes. Las que no se usan <em>duermen.</em>', 'El agente elige sus boxes. <em>Y despiertan.</em>', 'Un navegador real, <em>con la sesión iniciada.</em>', 'Dos boxes trabajando <em>a la vez.</em>', 'La misma pantalla. Mira en vivo o <em>toma el control.</em>', 'Listo. Las boxes sin uso <em>vuelven a dormir.</em>'],
+    prompt: 'Respóndele al proveedor por la factura atrasada y pausa la campaña que se pasó del presupuesto.',
+    rackSub: 'un contenedor Docker', rackNote: 'dormida ≈ ' + MEM.asleep + ' MB · despierta ≈ ' + MEM.awake + ' MB', idle: '30 min sin uso',
+    pWork: 'Correo, calendario y documentos del trabajo', pMsg: 'Chats con clientes', pAds: 'Harbor Coffee: anuncios y analítica',
+    awake: 'despierta', asleep: 'dormida', picked: 'elegida', notNeeded: 'no hace falta',
+    t1: 'lee para qué es cada box', t2: '"Factura 2041 vencida"', t2r: 'invoice-2041.pdf guardada en Descargas', t3: '"Hola Dana, disculpa…"',
+    t3r: 'pidió código · entró una persona · enviado', t4: '"Pausar campaña"', t4r: 'Lanzamiento de primavera en pausa', tok: '✓ Listo · 2 boxes · 1 traspaso a una persona',
+    run: 'trabajando en 2 boxes…', fin: '✓ terminado',
+    agentDriving: 'maneja el agente', needsPerson: 'necesita a una persona', personDriving: 'maneja una persona',
+    agent: 'agente', you: 'tú',
+    mailTab: 'Entrada (14) · Hillmail', mailTab2: 'Informe de noviembre', compose: 'Redactar', inbox: 'Entrada', starred: 'Destacados', sentF: 'Enviados', invoices: 'Facturas', archive: 'Archivo', search: 'Buscar en el correo',
+    m1: 'Re: Horario de entrega de la próxima semana', m2: 'Factura 2041 vencida', m3: 'Notas de la reunión del martes', m4: 'Factura 0388 · noviembre', m5: 'Planilla de presupuesto, actualizada', m6: '¿Almuerzo de equipo el jueves?', mon: 'lun', fri: 'vie',
+    back: '‹ Entrada', body1: 'Hola, la factura 2041 venció el 28 de noviembre y todavía no recibimos el pago.', body2: '¿Nos puedes decir cuándo saldrá? Gracias, Dana.',
+    reply: 'Responder', replyTo: 'Respuesta a Alder Supply Co.', replyText: 'Hola Dana, disculpa la demora. La factura 2041 va en la nómina de pagos de hoy. Te mando el comprobante apenas salga.', send: 'Enviar', sentOk: 'Respuesta enviada a Alder Supply Co.',
+    dl: 'Descargas', saving: 'guardando…', saved: '184 KB · guardada',
+    vTitle: 'Confirma que eres tú', vText: 'Escribe el código de 6 dígitos de tu teléfono para enviar.', verify: 'Verificar',
+    adsTab: 'Campañas · Campaign Desk', adsTab2: 'Analítica del sitio', camps: 'Campañas', aud: 'Audiencias', crea: 'Creatividades', reps: 'Informes', bill: 'Facturación', last7: 'Campañas · últimos 7 días', newCamp: 'Nueva campaña',
+    spend: 'Gasto', clicks: 'Clics', cpo: 'Costo por pedido', monthly: 'Presupuesto mensual', of: 'de', hCamp: 'Campaña', hStatus: 'Estado', hUsed: 'Presupuesto usado', hSpend: 'Gasto',
+    c1: 'Lanzamiento de primavera', c2: 'Búsqueda de marca', c3: 'Promo de fin de semana', c4: 'Retargeting', active: 'Activa', paused: 'En pausa', toast: 'Campaña en pausa',
+    devNote: 'Tú, desde cualquier navegador: teléfono o laptop', live: 'en vivo',
+    tagline: 'Computadores reales para <em>tus agentes de IA</em>', paste: 'Pega esto en Claude Code',
+    inst: 'Instala KittyBox en este computador siguiendo paso a paso <u>https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/docs/install-with-your-agent.md</u>. Usa los valores por defecto y no me preguntes nada, salvo que algo falle.',
+    lic: 'Código abierto · Apache-2.0',
+    play: 'Reproducir', pause: 'Pausar', replay: 'Repetir', scene: 'Escena',
+    sbTitle: 'Recorrido de KittyBox, en seis cuadros', sbNote: 'Tu sistema pide reducir el movimiento, así que este es el guion gráfico.', sbPlay: 'Reproducir la animación de todos modos',
+    sbFin: 'Pega esto en Claude Code para instalarlo:'
+  }
+};
+
+/* ---------- helpers: every value on screen is K(time, keyframes) ---------- */
+var EASE = {
+  io: function (p) { return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; },
+  io2: function (p) { return p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; },
+  out: function (p) { return 1 - Math.pow(1 - p, 3); },
+  lin: function (p) { return p; }
+};
+function K(t, pts) {
+  var n = pts.length;
+  if (t <= pts[0][0]) return pts[0][1];
+  if (t >= pts[n - 1][0]) return pts[n - 1][1];
+  for (var i = 1; i < n; i++) {
+    if (t < pts[i][0]) {
+      var a = pts[i - 1], b = pts[i], d = b[0] - a[0];
+      if (d <= 0) return b[1];
+      return a[1] + (b[1] - a[1]) * EASE[b[2] || 'io']((t - a[0]) / d);
+    }
+  }
+  return pts[n - 1][1];
+}
+function vis(a, b, din, dout) { din = din || .4; dout = dout || .3; return [[a, 0], [a + din, 1], [b - dout, 1], [b, 0]]; }
+function inAt(a, d) { return [[a, 0], [a + (d || .35), 1]]; }
+function rise(a, px, d) { return [[a, px || 12], [a + (d || .35), 0, 'out']]; }
+var CUR = '<svg viewBox="0 0 16 20"><path d="M1 1v15l4-3.6 2.7 6.1 2.4-1.1-2.7-6 5.400-.300z"/></svg>';
+function ic(id) { return '<svg aria-hidden="true"><use href="#' + id + '"/></svg>'; }
+
+/* ---------- markup ---------- */
+function mailScreen(L) {
+  var row = function (k, av, cls, who, sub, time, extra) {
+    return '<li' + (extra ? ' class="new" data-k="rowSup"' : '') + '>' + (extra ? '<i class="selbg" data-k="selbg"></i>' : '') + '<span class="av ' + cls + '">' + av + '</span><b>' + who + '</b><span class="sub">' + sub + (extra || '') + '</span><time>' + time + '</time></li>';
+  };
+  return '<div class="scr"><div class="rwin">' +
+    '<div class="rtabs"><span class="rtab act"><i></i>' + L.mailTab + '</span><span class="rtab"><i></i>' + L.mailTab2 + '</span></div>' +
+    '<div class="rurl"><span class="rbar">' + ic('i-lock') + 'hillmail.example/inbox</span></div>' +
+    '<div class="rpage"><div class="rside"><b class="rlogo"><i></i>Hillmail</b><span class="rbtn">' + L.compose + '</span><span class="on">' + L.inbox + ' <em>14</em></span><span>' + L.starred + '</span><span>' + L.sentF + '</span><span>' + L.invoices + ' <em>3</em></span><span>' + L.archive + '</span></div>' +
+    '<div class="rmain">' +
+      '<div class="layer" data-k="mailA"><div class="rsearch">' + L.search + '</div><ul class="mlist">' +
+        row('', 'MR', 'a1', 'Marta Ruiz', L.m1, '09:42') +
+        row('', 'AS', 'a2', 'Alder Supply Co.', L.m2, '09:15', '<span class="att">' + ic('i-clip') + 'invoice-2041.pdf</span>') +
+        row('', 'TO', 'a3', 'Tom Okafor', L.m3, L.mon) +
+        row('', 'PP', 'a4', 'Pinecrest Print', L.m4, L.mon) +
+        row('', 'LW', 'a5', 'Lin Wei', L.m5, L.fri) +
+        row('', 'SM', 'a1', 'Sofía Marín', L.m6, L.fri) +
+      '</ul></div>' +
+      '<div class="layer msg" data-k="mailB"><span class="back" data-k="backLnk">' + L.back + '</span><h3>' + L.m2 + '</h3>' +
+        '<div class="from"><span class="av a2">AS</span><span><b>Alder Supply Co.</b> <small>billing@aldersupply.example</small></span><time>09:15</time></div>' +
+        '<p>' + L.body1 + '<br>' + L.body2 + '</p>' +
+        '<span class="att" data-k="att">' + ic('i-clip') + 'invoice-2041.pdf · 184 KB</span>' +
+        '<div class="acts"><span class="rbtn" data-k="replyBtn">' + L.reply + '</span>' +
+          '<div class="comp" data-k="comp"><small>' + L.replyTo + '</small><div class="txt"><span data-k="replyTxt"></span><i class="caret" data-k="replyCaret"></i></div><span class="rbtn" data-k="sendBtn">' + L.send + '</span></div>' +
+          '<span class="sent" data-k="sentOk">' + ic('i-ok') + L.sentOk + '</span></div>' +
+      '</div>' +
+      '<div class="dl" data-k="dl"><b>' + L.dl + '</b><span class="dlrow">' + ic('i-folder') + 'invoice-2041.pdf<span class="stt2"><span data-k="dlRun">' + L.saving + '</span><span data-k="dlOk">' + L.saved + '</span></span><i class="pbar" data-k="dlBarW"><i data-k="dlBar"></i></i></span></div>' +
+      '<div class="veil" data-k="veil"></div>' +
+      '<div class="modal" data-k="modal"><span class="lock">' + ic('i-lock') + '</span><strong>' + L.vTitle + '</strong><p>' + L.vText + '</p>' +
+        '<div class="cells">' + [4, 8, 2, 9, 1, 5].map(function (d, i) { return '<span' + (i === 0 ? ' data-k="cell0"' : '') + '><i class="foc" data-k="foc' + i + '"></i><i data-k="dg' + i + '" style="font-style:normal">' + d + '</i></span>'; }).join('') + '</div>' +
+        '<span class="rbtn" data-k="verifyBtn">' + L.verify + '</span></div>' +
+    '</div></div></div>' +
+    '<span class="cur" data-k="curW">' + CUR + '<b>' + L.agent + '</b><i class="rip" data-k="ripW"></i></span>' +
+    '<span class="cur hu" data-k="curH">' + CUR + '<b>' + L.you + '</b><i class="rip" data-k="ripH"></i></span>' +
+  '</div>';
+}
+function adsScreen(L) {
+  var arow = function (name, pct, num) { return '<div class="arow"><b>' + name + '</b><span class="sw"><span class="tog"><i class="on"></i><i class="kn"></i></span><span class="stw"><span class="stt">' + L.active + '</span></span></span><i class="pbar"><i style="transform:scaleX(' + pct + ')"></i></i><span class="num">' + num + '</span></div>'; };
+  return '<div class="scr"><div class="rwin">' +
+    '<div class="rtabs"><span class="rtab act"><i></i>' + L.adsTab + '</span><span class="rtab"><i></i>' + L.adsTab2 + '</span></div>' +
+    '<div class="rurl"><span class="rbar">' + ic('i-lock') + 'campaigndesk.example/harbor-coffee/campaigns</span></div>' +
+    '<div class="rpage"><div class="rside"><b class="rlogo"><i></i>Campaign Desk</b><span class="on">' + L.camps + '</span><span>' + L.aud + '</span><span>' + L.crea + '</span><span>' + L.reps + '</span><span>' + L.bill + '</span></div>' +
+    '<div class="rmain"><div class="layer">' +
+      '<div class="ahead"><b>Harbor Coffee</b><small>' + L.last7 + '</small><span class="rbtn">' + L.newCamp + '</span></div>' +
+      '<div class="akpis"><div><small>' + L.spend + '</small><b data-k="kSpend"></b></div><div><small>' + L.clicks + '</small><b>9,412</b></div><div><small>' + L.cpo + '</small><b>$4.10</b></div></div>' +
+      '<div class="abud"><small>' + L.monthly + '</small><i class="pbar"><i data-k="budBar"></i></i><b data-k="budTxt"></b></div>' +
+      '<div class="arows"><div class="arow hd"><span>' + L.hCamp + '</span><span>' + L.hStatus + '</span><span>' + L.hUsed + '</span><span class="num">' + L.hSpend + '</span></div>' +
+        '<div class="arow"><i class="hot" data-k="hot"></i><b>' + L.c1 + '</b><span class="sw"><span class="tog" data-k="tog"><i class="on" data-k="togOn"></i><i class="kn" data-k="togKn"></i></span><span class="stw"><span class="stt" data-k="stOn">' + L.active + '</span><span class="stt off" data-k="stOff">' + L.paused + '</span></span></span><i class="pbar"><i class="ov" data-k="ovBar"></i><i class="gr" data-k="grBar"></i></i><span class="num" data-k="rowSpend"></span></div>' +
+        arow(L.c2, .62, '$310 / $500') + arow(L.c3, .76, '$340 / $450') + arow(L.c4, .61, '$182 / $300') +
+      '</div></div>' +
+      '<div class="toast" data-k="toastA">' + ic('i-ok') + L.toast + '</div>' +
+    '</div></div></div>' +
+    '<span class="cur" data-k="curA">' + CUR + '<b>' + L.agent + '</b><i class="rip" data-k="ripA"></i></span>' +
+  '</div>';
+}
+function rackRow(k, name, purpose, pg) {
+  return '<div class="mrow" data-k="row' + k + '"><div class="mrow-in">' +
+    '<div class="thumb"><div class="pg">' + pg + '</div><div class="sleep" data-k="sl' + k + '">' + ic('i-moonz') + '</div></div>' +
+    '<div class="minfo"><b>' + name + '</b><q>' + purpose + '</q></div>' +
+    '<div class="mstat"><span class="mem" data-k="mem' + k + '"></span><span class="sta on" data-k="on' + k + '"></span><span class="sta off" data-k="off' + k + '"></span><span class="tag' + (k === 'M' ? '' : ' on') + '" data-k="tg' + k + '"></span></div>' +
+    '</div><i class="edge" data-k="pk' + k + '"></i><i class="ring" data-k="rg' + k + '"></i></div>';
+}
+function stageHTML(L) {
+  var pgMail = '<i class="d" style="width:40%"></i><i></i><i class="a"></i><i></i><i></i><i></i>';
+  var pgChat = '<i class="bub"></i><i class="bub me"></i><i class="bub" style="width:46%"></i><i class="bub me" style="width:52%"></i>';
+  var pgAds = '<div class="r2"><i></i><i></i><i></i></div><i class="d" style="width:86%"></i><i class="o"></i><i></i><i></i>';
+  return '<div class="st">' +
+    '<div class="brand" data-k="brand"><img src="../assets/mark.svg" alt="">KittyBox</div>' +
+
+    '<div class="abs ask gpu" data-k="ask"><div class="win-h"><span class="lights"><i></i><i></i><i></i></span>' + ic('b-claude') + 'Claude Code</div>' +
+      '<div class="ask-b"><span class="pr">&gt;</span><span data-k="askTxt"></span><i class="caret" data-k="askCaret"></i></div></div>' +
+
+    '<div class="abs term gpu" data-k="term"><div class="win-h"><span class="lights"><i></i><i></i><i></i></span>' + ic('b-claude') + 'Claude Code</div>' +
+      '<div class="term-b"><p class="q"><span class="pr">&gt;</span>' + L.prompt + '</p>' +
+        '<p class="tl" data-k="l1">box_info <i>× 3</i></p><p class="tr" data-k="l1r">' + L.t1 + '</p>' +
+        '<p class="tl" data-k="l2"><b>work</b> browser_click <i>' + L.t2 + '</i></p><p class="tr" data-k="l2r">' + L.t2r + '</p>' +
+        '<p class="tl" data-k="l3"><b>work</b> browser_type <i>' + L.t3 + '</i></p><p class="tr h" data-k="l3r">' + L.t3r + '</p>' +
+        '<p class="tl" data-k="l4"><b>ads</b> browser_click <i>' + L.t4 + '</i></p><p class="tr" data-k="l4r">' + L.t4r + '</p>' +
+        '<p class="tok" data-k="lok">' + L.tok + '</p></div>' +
+      '<div class="term-f"><span data-k="fRun">' + L.run + '</span><span class="done" data-k="fDone">' + L.fin + '</span></div></div>' +
+
+    '<svg class="lines" data-k="lines" viewBox="0 0 1920 1080" aria-hidden="true">' +
+      '<path class="no" data-k="lnM" d="M662 500 C 715 500 707 541 760 541"/>' +
+      '<path data-k="lnW" pathLength="1" stroke-dasharray="1" d="M662 500 C 720 500 702 328 760 328"/>' +
+      '<path data-k="lnA" pathLength="1" stroke-dasharray="1" d="M662 500 C 720 500 702 753 760 753"/></svg>' +
+
+    '<div class="abs rack gpu" data-k="rack"><div class="rack-h"><b>kittybox</b> · kittybox.localhost:6900 · ' + L.rackSub +
+        '<span class="sp"><span data-k="rackNote">' + L.rackNote + '</span><span class="chip-idle" data-k="idle">' + ic('i-clock') + L.idle + '</span></span></div>' +
+      '<div class="rows">' + rackRow('W', 'work', L.pWork, pgMail) + rackRow('M', 'messages', L.pMsg, pgChat) + rackRow('A', 'ads', L.pAds, pgAds) + '</div></div>' +
+
+    '<div class="abs big gpu" data-k="bigAds"><div class="kbar"><b>ads</b><span class="meta">/viewer/ads</span><span class="pill">' + L.agentDriving + '</span></div>' + adsScreen(L) + '</div>' +
+    '<div class="abs big gpu" data-k="bigWork"><div class="kbar"><b>work</b><span class="meta">/viewer/work</span>' +
+      '<span class="pill" data-k="pA">' + L.agentDriving + '</span><span class="pill hu" data-k="pN">' + L.needsPerson + '</span><span class="pill hu" data-k="pH">' + L.personDriving + '</span></div>' + mailScreen(L) + '</div>' +
+
+    '<div class="abs upill" data-k="upill">' + ic('i-browser') + 'kittybox.localhost:6900/viewer/work</div>' +
+    '<div class="abs dev gpu" data-k="dev"><div class="dev-f"><div class="dev-u">' + ic('i-lock') + 'kittybox.localhost:6900/viewer/work<em>' + L.live + '</em></div><div class="mirror">' + mailScreen(L) + '</div></div>' +
+      '<p class="dev-n">' + ic('i-user') + L.devNote + '</p></div>' +
+
+    '<div class="end" data-k="end"><img src="../assets/mark.svg" alt="" data-k="eMark"><h2 data-k="eName">KittyBox</h2><p class="tagl" data-k="eTag">' + L.tagline + '</p>' +
+      '<div class="inst" data-k="eInst"><small>' + ic('b-claude') + L.paste + '</small><code>' + L.inst + '</code></div><p class="lic" data-k="eLic">' + L.lic + '</p></div>' +
+
+    L.caps.map(function (c, i) { return '<p class="cap" data-k="cap' + i + '">' + c + '</p>'; }).join('') +
+  '</div>';
+}
+
+/* when each caption is on screen */
+var CAPS = [[.4, 4.6], [5.2, 7.3], [7.5, 10.4], [10.9, 17.4], [17.9, 22.3], [23.2, 31.3], [32, 37.3]];
+function capAt(t) { for (var i = 0; i < CAPS.length; i++) if (t >= CAPS[i][0] && t < CAPS[i][1]) return i; return -1; }
+
+/* ---------- one stage = markup + a render(t) function ---------- */
+function build(host, L) {
+  host.insertAdjacentHTML('afterbegin', stageHTML(L));
+  var root = host.firstElementChild;
+  var q = function (k) { return Array.prototype.slice.call(root.querySelectorAll('[data-k="' + k + '"]')); };
+  var anims = [], fns = [];
+  function A(k, props) { var els = q(k); if (els.length) anims.push({ els: els, p: props, last: null }); }
+  function F(k, fn) { var els = q(k); var last = null; fns.push(function (t) { var v = fn(t); if (v !== last) { last = v; for (var i = 0; i < els.length; i++) els[i].textContent = v; } }); }
+  function typed(k, text, t0, cps) { F(k, function (t) { return text.slice(0, Math.max(0, Math.min(text.length, Math.floor((t - t0) * cps)))); }); }
+  function blink(k, a, b) { A(k, { o: [[a, 0], [a + .01, 1], [b, 1], [b + .01, 0]] }); var els = q(k); fns.push(function (t) { var on = (t * 1.6) % 1 < .55; for (var i = 0; i < els.length; i++) els[i].style.background = on ? '' : 'transparent'; }); }
+  /* centre of a target inside its screen, in screen pixels (layout only, transforms do not count) */
+  var scrW = root.querySelector('[data-k="bigWork"] .scr'), scrA = root.querySelector('[data-k="bigAds"] .scr');
+  function at(scr, k, fx, fy) {
+    var el = scr.querySelector('[data-k="' + k + '"]'), x = 0, y = 0, n = el;
+    while (n && n !== scr) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
+    return [x + el.offsetWidth * (fx == null ? .5 : fx), y + el.offsetHeight * (fy == null ? .5 : fy)];
+  }
+  /* cursor path: start point, then [arriveAt, [x, y], travelSeconds] */
+  function path(k, start, wps) {
+    var xs = [[0, start[0]]], ys = [[0, start[1]]], p = start;
+    wps.forEach(function (w) { var d = w[2] || .85; xs.push([w[0] - d, p[0]], [w[0], w[1][0], 'io']); ys.push([w[0] - d, p[1]], [w[0], w[1][1], 'io2']); p = w[1]; });
+    return { x: xs, y: ys };
+  }
+  function clicks(k, times) {
+    var o = [[0, 0]], s = [[0, .2]];
+    times.forEach(function (c) { o.push([c - .001, 0], [c, 1], [c + .5, 0, 'out']); s.push([c - .001, .2], [c, .2], [c + .5, 1.5, 'out']); });
+    A(k, { o: o, s: s });
+  }
+  function ln(k, t) { A(k, { o: inAt(t, .3), y: rise(t, 8, .3) }); }
+
+  /* ----- scene 1: the ask ----- */
+  A('brand', { o: [[0, 0], [.5, 1], [37.2, 1], [37.8, 0]] });
+  A('ask', { o: [[0, 0], [.5, 1], [4.55, 1], [5.05, 0]], x: [[4.4, 0], [5.1, -250]], y: [[0, 26], [.6, 0, 'out'], [4.4, 0], [5.1, -40]], s: [[4.4, 1], [5.1, .72]] });
+  typed('askTxt', L.prompt, .8, L.prompt.length / 3.1);
+  blink('askCaret', 0, 5.1);
+  for (var i = 0; i < CAPS.length; i++) A('cap' + i, { o: vis(CAPS[i][0], CAPS[i][1]), y: rise(CAPS[i][0], 16, .45) });
+
+  /* ----- terminal ----- */
+  A('term', { o: [[4.7, 0], [5.2, 1], [17.2, 1], [17.7, 0], [31.5, 0], [32, 1], [37.2, 1], [37.8, 0]], x: [[4.7, 40], [5.3, 0, 'out'], [17.2, 0], [17.7, -30], [31.4, -30], [31.5, 0]] });
+  ln('l1', 6); ln('l1r', 6.6); ln('l2', 12.1); ln('l2r', 14.7); ln('l3', 15.8); ln('l3r', 28.3); ln('l4', 19.7); ln('l4r', 20); ln('lok', 32.6);
+  A('fRun', { o: [[32.5, 1], [32.7, 0]] }); A('fDone', { o: [[32.6, 0], [32.8, 1]] });
+
+  /* ----- scene 2: the rack ----- */
+  A('rack', { o: [[5, 0], [5.5, 1], [10.3, 1], [10.8, 0], [31.6, 0], [32.2, 1], [37.2, 1], [37.8, 0]], y: [[5, 26], [5.6, 0, 'out'], [31.5, 0], [31.6, 20], [32.2, 0, 'out']] });
+  ['W', 'M', 'A'].forEach(function (k, n) { A('row' + k, { o: inAt(5.25 + n * .15, .4), x: rise(5.25 + n * .15, 34, .45) }); });
+  A('rackNote', { o: [[33.3, 1], [33.6, 0]] }); A('idle', { o: [[33.5, 0], [33.9, 1]], y: rise(33.5, 8) });
+  /* [wake, sleep] per box; messages is awake from the start */
+  var W = { W: [8, 34.2], M: [-9, 34.5], A: [8.35, 34.8] };
+  Object.keys(W).forEach(function (k) {
+    var w = W[k][0], z = W[k][1];
+    A('sl' + k, { o: [[w, 1], [w + .5, 0], [z, 0], [z + .6, 1]] });
+    A('on' + k, { o: [[w + .2, 0], [w + .4, 1], [z + .2, 1], [z + .4, 0]] });
+    A('off' + k, { o: [[w + .2, 1], [w + .4, 0], [z + .2, 0], [z + .4, 1]] });
+    F('mem' + k, function (t) { return '≈ ' + Math.round(K(t, [[w, MEM.asleep], [w + .9, MEM.awake, 'out'], [z, MEM.awake], [z + 1.1, MEM.asleep, 'out']])) + ' MB'; });
+    F('on' + k, function () { return L.awake; }); F('off' + k, function () { return L.asleep; });
+    q('mem' + k).forEach(function (el) { fns.push(function (t) { el.style.color = (t >= w + .3 && t < z + .5) ? '' : '#6a6a6a'; }); });
+    if (w > 0) {
+      A('rg' + k, { o: [[w - .001, 0], [w, .9], [w + .8, 0, 'out']], s: [[w, 1], [w + .8, 1.035, 'out']] });
+      A('pk' + k, { o: [[w - .15, 0], [w + .15, 1], [10.8, 1], [10.9, 0]] });
+      A('tg' + k, { o: [[w - .15, 0], [w + .15, 1], [10.8, 1], [10.9, 0]] }); F('tg' + k, function () { return L.picked; });
+    } else { A('rg' + k, { o: [[0, 0]] }); A('pk' + k, { o: [[0, 0]] }); A('tg' + k, { o: [[7.7, 0], [8, 1], [10.8, 1], [10.9, 0]] }); F('tg' + k, function () { return L.notNeeded; }); }
+  });
+  ['W', 'A'].forEach(function (k) { q('rg' + k).forEach(function (el) { el.style.transformOrigin = '50% 50%'; }); });
+  A('lines', { o: [[7.2, 0], [7.25, 1], [10.2, 1], [10.6, 0]] });
+  A('lnM', { o: [[7.3, 0], [7.9, 1]] });
+  [['lnW', 7.3], ['lnA', 7.65]].forEach(function (d) { var els = q(d[0]); fns.push(function (t) { var v = (1 - K(t, [[d[1], 0], [d[1] + .7, 1]])).toFixed(4); for (var i = 0; i < els.length; i++) els[i].style.strokeDashoffset = v; }); });
+
+  /* ----- scenes 3 to 5: the work box ----- */
+  A('bigWork', { o: [[10.6, 0], [11.2, 1], [31.2, 1], [31.8, 0]],
+    x: [[17.3, 690], [18.1, 22], [22.3, 22], [23.1, 44]], y: [[17.3, 150], [18.1, 232], [22.3, 232], [23.1, 160]],
+    s: [[10.6, .95], [11.3, 1, 'out'], [17.3, 1], [18.1, .79], [22.3, .79], [23.1, .86]] });
+  var pStart = [820, 600], pRow = at(scrW, 'rowSup', .32, .55), pAtt = at(scrW, 'att', .4, .55), pReply = at(scrW, 'replyBtn'), pTxt = at(scrW, 'comp', .7, .55), pSend = at(scrW, 'sendBtn'), pBack = at(scrW, 'backLnk', .5, .5);
+  var pCell = at(scrW, 'cell0', .72, .88), pVer = at(scrW, 'verifyBtn');
+  var cw = path('curW', pStart, [[12, pRow, .8], [13.5, pAtt, .9], [15.4, pReply, .8], [16.3, pTxt, .6], [21.3, pSend, .9], [30, pBack, 1]]);
+  A('curW', { o: [[11, 0], [11.3, 1], [22, 1], [22.4, 0], [28.8, 0], [29.1, 1]], x: cw.x, y: cw.y, s: [[12.02, 1], [12.08, .86], [12.2, 1], [13.52, 1], [13.58, .86], [13.7, 1], [15.42, 1], [15.48, .86], [15.6, 1], [21.32, 1], [21.38, .86], [21.5, 1]] });
+  clicks('ripW', [12.05, 13.55, 15.45, 21.35]);
+  A('selbg', { o: [[12.05, 0], [12.2, 1]] });
+  A('mailA', { o: [[12.35, 1], [12.6, 0]] });
+  A('mailB', { o: [[12.45, 0], [12.8, 1]], y: rise(12.45, 14, .4) });
+  A('dl', { o: [[13.65, 0], [13.95, 1], [17.6, 1], [18, 0]], y: rise(13.65, -12, .35) });
+  A('dlBar', { sx: [[13.9, 0], [14.6, 1, 'io2']] }); A('dlBarW', { o: [[14.6, 1], [14.85, 0]] });
+  A('dlRun', { o: [[14.6, 1], [14.75, 0]] }); A('dlOk', { o: [[14.65, 0], [14.85, 1]] });
+  A('replyBtn', { o: [[15.5, 1], [15.65, 0]] });
+  A('comp', { o: [[15.6, 0], [15.9, 1], [28.1, 1], [28.35, 0]], y: rise(15.6, 12) });
+  typed('replyTxt', L.replyText, 16.2, L.replyText.length / 4.1);
+  blink('replyCaret', 15.9, 21.3);
+  A('sentOk', { o: [[28.3, 0], [28.6, 1]], y: rise(28.3, 10) });
+  A('veil', { o: [[21.8, 0], [22.15, 1], [27.95, 1], [28.25, 0]] });
+  A('modal', { o: [[21.85, 0], [22.2, 1], [27.9, 1], [28.2, 0]], y: rise(21.85, 18, .4) });
+  A('pA', { o: [[21.9, 1], [22.1, 0], [28.3, 0], [28.5, 1]] });
+  A('pN', { o: [[21.95, 0], [22.15, 1], [25.3, 1], [25.45, 0]] });
+  A('pH', { o: [[25.35, 0], [25.5, 1], [28.25, 1], [28.4, 0]] });
+
+  /* ----- scene 4: the ads box ----- */
+  A('bigAds', { o: [[17.6, 0], [18.2, 1], [22.2, 1], [22.8, 0]], x: [[17.6, 1046], [18.3, 966, 'out'], [22.2, 966], [22.8, 1040]], y: [[0, 232]], s: [[0, .79]] });
+  var pTog = at(scrA, 'tog'), ca = path('curA', [880, 150], [[19.6, pTog, 1], [21.4, [pTog[0] + 330, pTog[1] + 150], 1]]);
+  A('curA', { o: inAt(18.3, .3), x: ca.x, y: ca.y, s: [[19.62, 1], [19.68, .86], [19.8, 1]] });
+  clicks('ripA', [19.65]);
+  A('togOn', { o: [[19.65, 1], [19.9, 0]] }); A('togKn', { x: [[19.65, 0], [19.9, -20, 'out']] });
+  A('stOn', { o: [[19.7, 1], [19.85, 0]] }); A('stOff', { o: [[19.75, 0], [19.9, 1]] });
+  A('hot', { o: [[19.7, 1], [20.3, 0]] });
+  A('ovBar', { o: [[19.7, 1], [20.2, 0]] }); A('grBar', { o: [[19.7, 0], [20.2, 1]] });
+  A('budBar', { sx: [[17.6, .852], [19.65, .856, 'lin']] });
+  var spent = function (t) { return Math.round(K(t, [[17.6, 446], [19.65, 452, 'lin']])); };
+  F('rowSpend', function (t) { return '$' + spent(t) + ' / $400'; });
+  F('kSpend', function (t) { return '$1,' + (spent(t) - 452 + 284); });
+  F('budTxt', function (t) { return '$1,' + (spent(t) - 452 + 284) + ' ' + L.of + ' $1,500'; });
+  A('toastA', { o: [[19.95, 0], [20.25, 1]], y: rise(19.95, 14) });
+
+  /* ----- scene 5: a person steps in, on the same screen ----- */
+  A('upill', { o: [[23, 0], [23.4, 1], [31.2, 1], [31.7, 0]], y: rise(23, 14) });
+  A('dev', { o: [[23.3, 0], [23.9, 1], [31.2, 1], [31.8, 0]], x: [[23.3, 60], [24, 0, 'out']] });
+  var ch = path('curH', [1040, 610], [[25.3, pCell, 1], [27.65, pVer, .55]]);
+  A('curH', { o: [[24.2, 0], [24.5, 1], [28.3, 1], [28.7, 0]], x: ch.x, y: ch.y, s: [[25.32, 1], [25.38, .86], [25.5, 1], [27.67, 1], [27.73, .86], [27.85, 1]] });
+  clicks('ripH', [25.35, 27.7]);
+  for (var d = 0; d < 6; d++) {
+    var td = 25.7 + d * .28;
+    A('dg' + d, { o: [[td, 0], [td + .01, 1]] });
+    A('foc' + d, { o: [[(d ? td - .28 : 25.35), 0], [(d ? td - .28 : 25.35) + .01, 1], [td, 1], [td + .01, 0]] });
+  }
+
+  /* ----- end card ----- */
+  A('end', { o: [[37.8, 0], [37.85, 1], [42.3, 1], [43, 0]] });
+  A('eMark', { o: inAt(37.9, .5), s: [[37.9, .8], [38.5, 1, 'out']] });
+  A('eName', { o: inAt(38.1, .5), y: rise(38.1, 18, .5) });
+  A('eTag', { o: inAt(38.4, .5), y: rise(38.4, 18, .5) });
+  A('eInst', { o: inAt(38.9, .5), y: rise(38.9, 18, .5) });
+  A('eLic', { o: inAt(39.3, .5) });
+  q('eMark').forEach(function (el) { el.style.transformOrigin = '50% 50%'; });
+
+  function render(t) {
+    for (var i = 0; i < anims.length; i++) {
+      var a = anims[i], p = a.p, o = p.o ? K(t, p.o) : 1, key;
+      if (o < .002) key = 'h';
+      else {
+        var tr = '';
+        if (p.x || p.y) tr += 'translate(' + (p.x ? K(t, p.x) : 0).toFixed(2) + 'px,' + (p.y ? K(t, p.y) : 0).toFixed(2) + 'px)';
+        if (p.s) tr += ' scale(' + K(t, p.s).toFixed(4) + ')';
+        if (p.sx) tr += ' scaleX(' + K(t, p.sx).toFixed(4) + ')';
+        key = o.toFixed(3) + '|' + tr;
+      }
+      if (key === a.last) continue;
+      a.last = key;
+      for (var j = 0; j < a.els.length; j++) {
+        var st = a.els[j].style;
+        if (key === 'h') { st.visibility = 'hidden'; continue; }
+        st.visibility = ''; st.opacity = o >= .999 ? '' : o.toFixed(3);
+        if (tr) st.transform = tr;
+      }
+    }
+    for (var k = 0; k < fns.length; k++) fns[k](t);
+  }
+  return { root: root, render: render };
+}
+
+/* ---------- page ---------- */
+var qs = new URLSearchParams(location.search);
+var lang = qs.get('lang') === 'es' ? 'es' : 'en', L = TEXT[lang];
+document.documentElement.lang = lang; document.title = L.title;
+var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+var frozen = qs.has('t') || qs.has('scene');
+var fonts = (document.fonts && document.fonts.load) ? Promise.all([document.fonts.load('600 20px "Geist"'), document.fonts.load('500 20px "Geist Mono"')]).catch(function () {}) : Promise.resolve();
+
+fonts.then(function () { if (reduce && !frozen && qs.get('motion') !== '1') storyboard(); else player(); });
+
+function storyboard() {
+  var b = document.getElementById('board'); b.hidden = false; document.body.classList.add('story');
+  var caps = [0, 2, 3, 4, 5, 6];
+  b.innerHTML = '<h1><img src="../assets/mark.svg" alt="">' + L.sbTitle + '</h1><p>' + L.sbNote + ' <button type="button" id="sbplay">' + L.sbPlay + '</button></p><ol>' +
+    caps.map(function (c, i) { return '<li><div class="shot" aria-hidden="true"></div><p><span>0' + (i + 1) + '</span><span style="font:inherit;color:inherit">' + L.caps[c].replace(/<\/?em>/g, '') + '</span></p></li>'; }).join('') +
+    '</ol><p class="fin">' + L.sbFin + '<br><code>' + L.inst.replace(/<\/?u>/g, '') + '</code><br>' + L.lic + '</p>';
+  var shots = b.querySelectorAll('.shot');
+  for (var i = 0; i < shots.length; i++) build(shots[i], L).render(HERO[i]);
+  var fit = function () { for (var i = 0; i < shots.length; i++) shots[i].firstElementChild.style.transform = 'scale(' + shots[i].clientWidth / 1920 + ')'; };
+  fit(); addEventListener('resize', fit);
+  document.getElementById('sbplay').addEventListener('click', function () { qs.set('motion', '1'); location.search = qs.toString(); });
+  window.kbDemo = { ready: true, storyboard: true };
+}
+
+function player() {
+  var pl = document.getElementById('player'), view = document.getElementById('view'), outcap = document.getElementById('outcap');
+  pl.hidden = false; view.setAttribute('aria-label', L.aria);
+  if (qs.get('chrome') === '0') pl.classList.add('nochrome');
+  var stage = build(view, L), t = 0, playing = false, lastNow = 0, visible = true, lastCap = -2, lastScene = -1;
+  var bPlay = document.getElementById('b-play'), bRe = document.getElementById('b-replay'), dots = document.getElementById('dots'), fill = document.getElementById('barfill'), bar = document.getElementById('bar');
+  bRe.setAttribute('aria-label', L.replay); document.getElementById('bigplay').setAttribute('aria-label', L.play);
+  SCENES.forEach(function (s, i) {
+    var b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', L.scene + ' ' + (i + 1)); b.innerHTML = '<i></i>';
+    b.addEventListener('click', function () { seek(s + .01); }); dots.appendChild(b);
+  });
+
+  function fit() {
+    var compact = innerWidth < 700 && !pl.classList.contains('nochrome');
+    pl.classList.toggle('compact', compact);
+    var availH = innerHeight - (compact ? 54 + 42 : 0), k = Math.min(innerWidth / 1920, availH / 1080);
+    view.style.width = Math.round(1920 * k) + 'px'; view.style.height = Math.round(1080 * k) + 'px';
+    stage.root.style.transform = 'scale(' + k + ')';
+  }
+  function draw() {
+    stage.render(t);
+    fill.style.transform = 'scaleX(' + (t / T).toFixed(4) + ')';
+    var c = capAt(t); if (c !== lastCap) { lastCap = c; outcap.innerHTML = c < 0 ? '' : L.caps[c]; }
+    var s = 0; for (var i = 0; i < SCENES.length; i++) if (t >= SCENES[i]) s = i;
+    if (s !== lastScene) { lastScene = s; for (var j = 0; j < dots.children.length; j++) dots.children[j].setAttribute('aria-current', j === s ? 'true' : 'false'); }
+  }
+  function setPlaying(v) {
+    playing = v; lastNow = 0; pl.classList.remove('idle');
+    bPlay.setAttribute('aria-label', v ? L.pause : L.play);
+    bPlay.firstElementChild.firstElementChild.setAttribute('href', v ? '#i-pause' : '#i-play');
+    if (v) requestAnimationFrame(tick);
+  }
+  function tick(now) {
+    if (!playing) return;
+    if (visible && !document.hidden) {
+      if (lastNow) { t += Math.min(.1, (now - lastNow) / 1000); if (t >= T) t -= T; draw(); }
+      lastNow = now;
+    } else lastNow = 0;
+    requestAnimationFrame(tick);
+  }
+  function seek(s) { t = Math.max(0, Math.min(T - .001, +s || 0)); lastNow = 0; draw(); }
+
+  bPlay.addEventListener('click', function () { setPlaying(!playing); });
+  bRe.addEventListener('click', function () { seek(0); setPlaying(true); });
+  document.getElementById('bigplay').addEventListener('click', function () { setPlaying(true); });
+  bar.addEventListener('click', function (e) { var r = bar.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * T); });
+  addEventListener('keydown', function (e) {
+    if (e.key === ' ') { e.preventDefault(); setPlaying(!playing); }
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { var n = Math.max(0, Math.min(SCENES.length - 1, lastScene + (e.key === 'ArrowRight' ? 1 : -1))); seek(SCENES[n] + .01); }
+  });
+  addEventListener('resize', fit);
+  if ('IntersectionObserver' in window) new IntersectionObserver(function (en) { visible = en[en.length - 1].isIntersecting; }).observe(view);
+
+  fit();
+  if (qs.has('t')) { seek(parseFloat(qs.get('t'))); setPlaying(false); }
+  else if (qs.has('scene')) { seek(HERO[Math.max(1, Math.min(6, parseInt(qs.get('scene'), 10) || 1)) - 1]); setPlaying(false); }
+  else if (qs.get('autoplay') === '0') { seek(HERO[4]); setPlaying(false); pl.classList.add('idle'); var first = function () { seek(0); document.getElementById('bigplay').removeEventListener('click', first); }; document.getElementById('bigplay').addEventListener('click', first); }
+  else { seek(0); setPlaying(true); }
+
+  window.kbDemo = { ready: true, duration: T, scenes: SCENES, seek: function (s) { setPlaying(false); seek(s); return t; }, play: function () { setPlaying(true); }, pause: function () { setPlaying(false); } };
+}
+})();
+</script>
+</body>
+</html>

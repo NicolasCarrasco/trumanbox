@@ -1,0 +1,117 @@
+# FAQ
+
+## What is a box, exactly?
+
+A Linux user, a virtual screen and one Chromium with its own profile, inside the KittyBox container. From the
+outside it behaves like a small computer: it has a screen you can look at, a keyboard and mouse, a browser that
+stays signed in, and a downloads folder.
+
+## Is anything sent to a cloud?
+
+No. KittyBox runs on your machine or your server, and KittyBox itself contacts nobody: no account, no
+telemetry. The only traffic is what the browsers in your boxes do, plus your agents talking to their model
+provider as they always do. Screenshots and page contents an agent reads go to that agent's model, like anything else it reads.
+
+## Which agents work with it?
+
+Claude Code, in the terminal and in the desktop app, and Codex CLI: both are tested end to end, and the
+installer connects them. KittyBox speaks standard MCP over HTTP with a bearer token, so any other client that
+supports a remote MCP server can use the generic JSON in
+[Connect your agent](connect-your-agent.md#any-other-client); the project does not test those yet. ChatGPT
+needs a public address and comes with the managed tunnel on the roadmap.
+
+## Chromium or Chrome? Does video with DRM work?
+
+Chromium by default: Debian's `chromium` package, an ordinary build, updated when the image is rebuilt. It
+comes without Widevine, so expect DRM-protected video not to play. Google Chrome is optional: add it to the
+image and set `KITTYBOX_BROWSER=chrome`.
+
+## How many boxes can I run?
+
+Up to 10 per container. Memory is the real limit: as a rule of thumb, count 2 GB for the first box and 1 GB
+for each extra one. Measured on the system KittyBox grew out of, an idle box uses 110–360 MB and one with heavy
+tabs 1–2 GB.
+
+## What happens to a box nobody is using?
+
+It goes to sleep after 30 minutes: its browser exits and the memory is freed, while logins stay on disk. In one
+measurement a box with three tabs went from about 440 MB to about 15 MB. Any agent call, opening the viewer,
+connecting over RDP or **Wake** brings it back in about half a second, with its tabs reloaded (a half-filled
+form is not kept). Change the limit per box or for the whole installation: [Boxes](boxes.md#sleep).
+
+## Can several agents share a box?
+
+Yes. Each agent session works in its own windows and cannot see or touch another session's tabs; popups belong
+to the session that opened them. They do share the box's logins, so they act as the same person. The real mouse
+and keyboard are shared too, and agents take turns on them automatically.
+
+## Should I use one box for everything?
+
+No. One box per identity or role: work accounts, personal accounts, a clean one for testing, one per client.
+It keeps agents from using the wrong account, and deleting a box removes exactly one identity.
+
+## What does the agent do when it meets a login, a 2FA prompt or a captcha?
+
+It works the page with the same tools as any other page. When it is stuck, or needs something only you have
+(a password, a code on your phone), it hands over: `box_view` brings its window to the front and gives you the
+viewer link and RDP address; you do that step and it continues. KittyBox has no captcha solver and no stealth
+patches.
+
+## Can an agent do damage?
+
+An agent in a box can do whatever the accounts signed in there can do. Each box has an autonomy setting: *ask
+first* tells the agent to check with you before it sends, pays, publishes or deletes, and *full* tells it to
+carry on. It is an instruction the agent reads, not a lock. The firm control is which accounts you put in which
+box.
+
+## Will sites detect it as automation?
+
+KittyBox does not try to hide. It is an unmodified Chromium, on a regular screen, with your regular session,
+driven through the DevTools protocol. Each site's terms apply to you whether you click or your agent does.
+
+## Does it work on a Mac, on Windows, on a Raspberry Pi?
+
+It is tested on Linux (amd64). macOS and Windows through Docker Desktop are coming soon, and so is arm64 (Apple
+Silicon, ARM boards and servers): every dependency has an arm64 build, and the first published image will
+carry one. If you try any of these early, tell us how it goes.
+
+## Can I run it without Docker?
+
+The code does not require Docker: it is a Python daemon plus Xvnc, xrdp, Chromium and Node. On a Linux machine
+you can run it natively, but that path is undocumented for now and the isolation between boxes depends on the
+daemon running as root to create a user per box. Docker is the supported way.
+
+## How do I update?
+
+Pull the new image and recreate the container with the same `docker run` you installed with. The `kittybox-data` volume keeps
+boxes, logins and secrets. See [Quick start](quickstart.md#day-to-day).
+
+## How do I move it to another machine?
+
+Back up the volume, restore it there, start the container. See [Boxes](boxes.md#back-up-and-restore).
+
+## Is it safe to put on a VPS?
+
+Yes, if the ports stay on localhost and you reach them through an SSH tunnel or a private network, and the disk
+is encrypted or you accept what a disk copy means. See [Remote access](remote-access.md).
+
+## Is Chromium's sandbox on?
+
+It depends on how you start the container. With the plain `docker run`, no: Docker's default settings block it,
+and KittyBox hides the warning bar Chromium would show. With the recommended command or Compose, yes: the
+shipped `docker/seccomp.json` profile lets it run. `docker exec kittybox kittybox status` prints which. See
+[Troubleshooting](troubleshooting.md#chromium-sandbox-is-off).
+
+## Why is the RDP password only 8 characters?
+
+RDP into a box is a bridge to the box's VNC screen, and VNC authentication only uses 8 characters. The password
+is random, and RDP listens on localhost only. Real per-user RDP accounts are on the roadmap.
+
+## Is it free? What is the catch?
+
+It is Apache-2.0 and there is no paid edition. One person maintains it, and contributions are welcome:
+see [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Why a cat?
+
+Cats love boxes. This one is a robot, and it works in there.

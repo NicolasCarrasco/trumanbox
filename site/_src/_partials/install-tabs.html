@@ -1,0 +1,28 @@
+<div class="ask itabs" id="{{p.id}}" data-itabs>
+  <div class="itab-list" role="tablist" aria-label="{{s.install.aria}}">
+    <button type="button" role="tab" id="{{p.id}}-t-assistant" aria-controls="{{p.id}}-p-assistant" data-tab="assistant" aria-selected="true"><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-claude"/></svg>{{s.install.assistant}}</button>
+    <button type="button" role="tab" id="{{p.id}}-t-terminal" aria-controls="{{p.id}}-p-terminal" data-tab="terminal" aria-selected="false" tabindex="-1"><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-term"/></svg>{{s.install.terminal}}</button>
+    <button type="button" role="tab" id="{{p.id}}-t-docker" aria-controls="{{p.id}}-p-docker" data-tab="docker" aria-selected="false" tabindex="-1"><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-docker"/></svg>{{s.install.docker}}</button>
+  </div>
+  <div class="itab-panel" role="tabpanel" id="{{p.id}}-p-assistant" aria-labelledby="{{p.id}}-t-assistant">
+    <div class="code"><pre><code>{{s.install.prompt_before}}<span class="u">{{c.agent_guide}}</span>{{s.install.prompt_after}}</code></pre>
+    <button class="copy" type="button" aria-label="{{s.install.copy_prompt}}"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></div>
+    <p class="ask-n">{{s.install.cap_assistant}}</p>
+  </div>
+  <div class="itab-panel" role="tabpanel" id="{{p.id}}-p-terminal" aria-labelledby="{{p.id}}-t-terminal" hidden>
+    {{> os-switch}}
+    <div class="code os-unix"><pre><code><span class="pl">{{c.terminal_unix}}</span></code></pre>
+    <button class="copy" type="button" aria-label="{{s.install.copy_command}}"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></div>
+    <div class="code os-win"><pre><code><span class="ps">{{c.terminal_windows}}</span></code></pre>
+    <button class="copy" type="button" aria-label="{{s.install.copy_command}}"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></div>
+    <p class="ask-n">{{s.install.cap_terminal}}</p>
+  </div>
+  <div class="itab-panel" role="tabpanel" id="{{p.id}}-p-docker" aria-labelledby="{{p.id}}-t-docker" hidden>
+    {{> os-switch}}
+    <div class="code os-unix"><pre><code><span class="pl">{{c.docker_unix}}</span></code></pre>
+    <button class="copy" type="button" aria-label="{{s.install.copy_command}}"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></div>
+    <div class="code os-win"><pre><code><span class="ps">{{c.docker_windows}}</span></code></pre>
+    <button class="copy" type="button" aria-label="{{s.install.copy_command}}"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></div>
+    <p class="ask-n">{{s.install.cap_docker}}</p>
+  </div>
+</div>

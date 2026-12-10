@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" font-family="Geist, Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+  <rect width="1200" height="630" fill="#0a0a0a"/>
+  <g stroke="#161616" stroke-width="1">
+    <path d="M0 90h1200M0 180h1200M0 270h1200M0 360h1200M0 450h1200M0 540h1200M100 0v630M200 0v630M300 0v630M400 0v630M500 0v630M600 0v630M700 0v630M800 0v630M900 0v630M1000 0v630M1100 0v630"/>
+  </g>
+  <!-- brand -->
+  <image href="mark.svg" x="62" y="50" width="52" height="52"/>
+  <text x="126" y="88" font-family="Geist, Inter, 'Segoe UI', Arial, sans-serif" font-size="32" font-weight="600" letter-spacing="-1" fill="#ededed">KittyBox</text>
+  <!-- headline -->
+  <text font-size="76" font-weight="600" letter-spacing="-4" fill="#ededed">
+    <tspan x="62" y="214">Give every</tspan>
+    <tspan x="62" y="296">AI agent</tspan>
+    <tspan x="62" y="378" fill="#c8f03c">its own</tspan>
+    <tspan x="62" y="460" fill="#c8f03c">computer.</tspan>
+  </text>
+  <text x="64" y="520" font-size="24" fill="#a0a0a0">Real computers for your agents, in boxes.</text>
+  <g font-family="'Geist Mono', 'JetBrains Mono', 'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="17" font-weight="700" fill="#a0a0a0">
+    <rect x="64" y="548" width="196" height="38" rx="19" fill="#0f0f0f" stroke="#262626"/><text x="84" y="573">Runs on Chromium</text>
+    <rect x="272" y="548" width="132" height="38" rx="19" fill="#0f0f0f" stroke="#262626"/><text x="292" y="573">Apache-2.0</text>
+    <rect x="416" y="548" width="142" height="38" rx="19" fill="#0f0f0f" stroke="#262626"/><text x="436" y="573">Self-hosted</text>
+  </g>
+
+  <!-- the bay -->
+  <g transform="translate(596 70)" font-family="'Geist Mono', 'JetBrains Mono', 'DejaVu Sans Mono', Menlo, Consolas, monospace">
+    <rect width="560" height="490" rx="18" fill="#0a0a0a" stroke="#262626" stroke-width="2"/>
+    <circle cx="24" cy="23" r="5.5" fill="#2e2e2e"/><circle cx="42" cy="23" r="5.5" fill="#2e2e2e"/><circle cx="60" cy="23" r="5.5" fill="#2e2e2e"/>
+    <text x="82" y="28" font-size="14" fill="#8f8f8f">3 boxes up</text>
+    <circle cx="532" cy="23" r="5" fill="#c8f03c"/>
+    <path d="M0 46h560" stroke="#262626" stroke-width="2"/>
+
+    <!-- featured box: needs a person -->
+    <rect x="18" y="64" width="524" height="270" rx="12" fill="#0a0a0a" stroke="#ff8a3d" stroke-width="3"/>
+    <rect x="12" y="58" width="536" height="282" rx="16" fill="none" stroke="#ff8a3d" stroke-opacity=".22" stroke-width="8"/>
+    <text x="34" y="90" font-size="15" font-weight="700" fill="#ededed">ads</text>
+    <text x="72" y="90" font-size="13" fill="#8f8f8f">screen :3 · RDP 3392</text>
+    <rect x="398" y="74" width="130" height="24" rx="12" fill="#3a2212"/><text x="412" y="91" font-size="12.5" font-weight="700" fill="#ff8a3d">needs a person</text>
+    <path d="M20 106h520" stroke="#262626" stroke-width="2"/>
+    <rect x="20" y="107" width="520" height="225" fill="#1c1c1c"/>
+    <path d="M36 122h488v210H36z" fill="#e6e4d8"/>
+    <rect x="36" y="122" width="488" height="20" fill="#cfcdbe"/><rect x="44" y="127" width="70" height="15" rx="4" fill="#e6e4d8"/>
+    <!-- login card -->
+    <rect x="174" y="156" width="212" height="150" rx="10" fill="#fffffb" stroke="#d6d4c6"/>
+    <circle cx="198" cy="180" r="11" fill="#0a0a0a"/>
+    <text x="218" y="186" font-family="Geist, Inter, 'Segoe UI', Arial, sans-serif" font-size="15" font-weight="700" fill="#0a0a0a">Sign in to continue</text>
+    <rect x="188" y="202" width="184" height="24" rx="5" fill="#fff" stroke="#bdbbab"/><rect x="196" y="211" width="96" height="6" rx="3" fill="#d6d4c6"/>
+    <rect x="188" y="234" width="184" height="24" rx="5" fill="#fff" stroke="#ff8a3d" stroke-width="2"/>
+    <g fill="#0a0a0a"><circle cx="200" cy="246" r="3.4"/><circle cx="212" cy="246" r="3.4"/><circle cx="224" cy="246" r="3.4"/><circle cx="236" cy="246" r="3.4"/></g>
+    <rect x="188" y="266" width="184" height="26" rx="5" fill="#0a0a0a"/><rect x="250" y="276" width="60" height="6" rx="3" fill="#fff"/>
+    <!-- human cursor -->
+    <g transform="translate(330 240) scale(1.5)"><path d="M1 1v15l4-3.6 2.7 6.1 2.4-1.1-2.7-6 5.4-.3z" fill="#ff8a3d" stroke="#0a0a0a" stroke-width="1.3" stroke-linejoin="round"/></g>
+    <!-- badge -->
+    <rect x="150" y="352" width="260" height="40" rx="20" fill="#ff8a3d"/>
+    <text x="280" y="378" text-anchor="middle" font-size="16" font-weight="700" fill="#1a0d02">Human entered via RDP</text>
+
+    <!-- two small boxes -->
+    <g transform="translate(18 404)">
+      <rect width="254" height="70" rx="10" fill="#0a0a0a" stroke="#262626" stroke-width="2"/>
+      <text x="14" y="23" font-size="14" font-weight="700" fill="#ededed">work</text>
+      <rect x="186" y="8" width="56" height="20" rx="10" fill="#1e260a"/><text x="196" y="22" font-size="11.5" font-weight="700" fill="#c8f03c">agent</text>
+      <rect x="12" y="36" width="230" height="34" fill="#f1f0e7"/>
+      <rect x="22" y="44" width="120" height="6" rx="3" fill="#bdbbab"/><rect x="22" y="56" width="90" height="6" rx="3" fill="#d6d4c6"/><rect x="170" y="44" width="60" height="6" rx="3" fill="#9cbd1f"/><rect x="170" y="56" width="60" height="6" rx="3" fill="#9cbd1f"/>
+      <g transform="translate(150 46)"><path d="M1 1v15l4-3.6 2.7 6.1 2.4-1.1-2.7-6 5.4-.3z" fill="#c8f03c" stroke="#0a0a0a" stroke-width="1.3" stroke-linejoin="round"/></g>
+    </g>
+    <g transform="translate(288 404)">
+      <rect width="254" height="70" rx="10" fill="#0a0a0a" stroke="#262626" stroke-width="2"/>
+      <text x="14" y="23" font-size="14" font-weight="700" fill="#ededed">qa</text>
+      <rect x="186" y="8" width="56" height="20" rx="10" fill="#1e260a"/><text x="196" y="22" font-size="11.5" font-weight="700" fill="#c8f03c">agent</text>
+      <rect x="12" y="36" width="230" height="34" fill="#f1f0e7"/>
+      <rect x="22" y="42" width="60" height="28" rx="4" fill="#d6d4c6"/><rect x="92" y="44" width="100" height="6" rx="3" fill="#bdbbab"/><rect x="92" y="56" width="140" height="10" rx="3" fill="#3d5a00"/>
+      <g transform="translate(200 48)"><path d="M1 1v15l4-3.6 2.7 6.1 2.4-1.1-2.7-6 5.4-.3z" fill="#c8f03c" stroke="#0a0a0a" stroke-width="1.3" stroke-linejoin="round"/></g>
+    </g>
+  </g>
+</svg>

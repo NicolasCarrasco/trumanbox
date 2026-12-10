@@ -1,0 +1,391 @@
+"""Who owns which window of a box, who holds the screen, and who locked the box.
+
+Several MCP sessions drive the same Chromium at once, each in its own windows. This module keeps,
+per box:
+
+- the **registry**: which tab (CDP target id) belongs to which session;
+- the **focus**: a box has one screen, so whatever needs the screen holds it and its window stays on
+  top. A person in the viewer and an explicit ``box_focus``/``box_view`` hold it for minutes; a
+  ``screen_*`` call holds it only while it runs, plus a few seconds for the same session's next call
+  (an *implicit* hold: other sessions' ``screen_*`` calls wait for it instead of failing);
+- the **exclusive lock**: for the rare site that cannot share a browser with another session.
+
+The daemon is the only writer, so memory is the source of truth. Every change is mirrored to
+``state/windows.json``, ``state/focus.json`` and ``state/lock.json`` so other tools can look, and so
+windows left behind by a previous daemon run can be found and closed.
+
+It also carries a minimal CDP client (aiohttp websocket) used to close and raise windows.
+"""
+from __future__ import annotations
+
+import asyncio
+import itertools
+import json
+import os
+import time
+from pathlib import Path
+from typing import Any, Callable, Iterable
+
+import aiohttp
+
+EXCLUSIVE_IDLE_MINUTES = int(os.environ.get("KITTYBOX_EXCLUSIVE_IDLE_MINUTES", "30"))
+# A screen_* call holds the screen for at most this long while it runs...
+SCREEN_FOCUS_SECONDS = int(os.environ.get("KITTYBOX_SCREEN_FOCUS_SECONDS", "120"))
+# ...then keeps it this long for a follow-up call of the same session...
+SCREEN_GRACE_SECONDS = float(os.environ.get("KITTYBOX_SCREEN_GRACE_SECONDS", "5"))
+# ...and another session's screen_* call waits this long for such a hold to end before giving up.
+SCREEN_WAIT_SECONDS = float(os.environ.get("KITTYBOX_SCREEN_WAIT_SECONDS", "20"))
+
+
+class BoxError(Exception):
+    """An expected failure with a stable machine-readable ``code``."""
+
+    def __init__(self, code: str, message: str, **data: Any):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.data = data
+
+    def as_dict(self) -> dict:
+        return {"code": self.code, "message": self.message, **self.data}
+
+
+def _clock(t: float) -> str:
+    return time.strftime("%H:%M", time.localtime(t))
+
+
+def _read_json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+class BoxState:
+    """Registry, focus and exclusive lock of one box."""
+
+    def __init__(self, name: str, state_dir: Path, is_live: Callable[[str], bool] = lambda sid: True):
+        self.name = name
+        self.dir = Path(state_dir)
+        self.is_live = is_live  # is this session id still an open MCP session?
+        self.windows: dict[str, dict] = {}  # target id -> {"session", "since"}
+        self._focus: dict | None = None
+        self._lock: dict | None = None
+        saved = _read_json(self.dir / "windows.json") or {}
+        if isinstance(saved.get("windows"), dict):
+            self.windows = {t: v for t, v in saved["windows"].items() if isinstance(v, dict)}
+        # Focus and lock do not survive a daemon restart: the MCP sessions that held them are gone, and a
+        # person holds the screen only while their viewer is connected (it takes it again on reconnecting).
+        for stale in ("focus.json", "lock.json"):
+            if (self.dir / stale).exists():
+                self._save(stale, None)
+
+    # ------------------------------------------------------------------ persistence
+
+    def _save(self, name: str, data: Any) -> None:
+        try:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            path = self.dir / name
+            if data is None:
+                path.unlink(missing_ok=True)
+                return
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data))
+            tmp.replace(path)
+        except OSError:
+            pass  # the files are a mirror; losing one write is not worth failing a tool call
+
+    def _save_windows(self) -> None:
+        self._save("windows.json", {"windows": self.windows})
+
+    # ------------------------------------------------------------------ registry
+
+    def register(self, target_id: str, session_id: str) -> None:
+        entry = self.windows.setdefault(target_id, {"session": session_id, "since": time.time()})
+        entry["session"] = session_id
+        self._save_windows()
+
+    def forget(self, target_ids: Iterable[str]) -> None:
+        for t in list(target_ids):
+            self.windows.pop(t, None)
+        self._save_windows()
+
+    def owner(self, target_id: str) -> str | None:
+        """The live session that owns this tab, if any."""
+        entry = self.windows.get(target_id)
+        if entry and self.is_live(entry.get("session", "")):
+            return entry["session"]
+        return None
+
+    def owned_by(self, session_id: str) -> set[str]:
+        return {t for t, v in self.windows.items() if v.get("session") == session_id}
+
+    def owns(self, session_id: str, target_id: str) -> bool:
+        entry = self.windows.get(target_id)
+        return bool(entry) and entry.get("session") == session_id
+
+    def drop_session(self, session_id: str) -> None:
+        self.forget(self.owned_by(session_id))
+        self.release_focus(session_id)
+        self.release_exclusive(session_id)
+
+    def orphans(self, live_targets: set[str] | None = None) -> list[str]:
+        """Forget tabs of sessions that no longer exist and return them (so they can be closed).
+
+        With ``live_targets`` (what Chromium has right now) also forget tabs that are already gone.
+        """
+        dead = []
+        for t, v in list(self.windows.items()):
+            if live_targets is not None and t not in live_targets:
+                self.windows.pop(t)
+            elif not self.is_live(v.get("session", "")):
+                dead.append(t)
+                self.windows.pop(t)
+        self._save_windows()
+        return dead
+
+    # ------------------------------------------------------------------ focus
+
+    def focus(self) -> dict | None:
+        """The current focus (holder alive, not expired) or None."""
+        f = self._focus
+        if not f:
+            return None
+        if time.time() > f.get("until", 0) or (f.get("session") and not self.is_live(f["session"])):
+            self._focus = None
+            self._save("focus.json", None)
+            return None
+        return f
+
+    def focus_of_other(self, session_id: str | None) -> dict | None:
+        """The focus if somebody else holds it; None if it is free or mine."""
+        f = self.focus()
+        if not f or (session_id and f.get("session") == session_id):
+            return None
+        return f
+
+    def take_focus(self, session_id: str | None, who: str, target: str | None, seconds: float,
+                   reason: str, force: bool = False, implicit: bool = False,
+                   needs_person: bool = False) -> dict:
+        """Give the screen to ``session_id`` (or to a person when it is None).
+
+        Raises ``BoxError("focus_held")`` when somebody else holds it, unless ``force``.
+        Taking it again never shortens the time already granted. ``implicit`` is the hold of one
+        ``screen_*`` call: it never replaces an explicit hold of the same session, and
+        ``end_implicit`` cuts it down to a short grace when the call ends.
+        """
+        other = self.focus_of_other(session_id)
+        if other and not force:
+            raise BoxError(
+                "focus_held",
+                f"The screen of box '{self.name}' is held by {other.get('who', 'another session')} "
+                f"({other.get('reason', '')}) until {_clock(other['until'])}. Your windows keep working "
+                f"through the browser_* tools; wait for the screen only if you really need it.",
+                holder=other.get("who"), until=other["until"])
+        now = time.time()
+        mine = self.focus() if not other else None
+        if implicit and mine and not mine.get("implicit"):
+            if target:
+                mine["target"] = target
+            return mine  # the session already holds the screen on purpose: nothing to add
+        until = max(now + seconds, mine["until"] if mine and not force and not mine.get("implicit") else 0)
+        self._focus = {"session": session_id, "who": who, "target": target, "reason": reason,
+                       "since": mine["since"] if mine else now, "until": until}
+        if implicit:
+            self._focus["implicit"] = True
+        if needs_person or (mine and mine.get("needs_person") and not force):
+            self._focus["needs_person"] = True  # the session called box_view and waits for somebody
+        self._save("focus.json", self._focus)
+        return self._focus
+
+    def end_implicit(self, session_id: str, grace: float) -> None:
+        """A ``screen_*`` call ended: its hold lasts ``grace`` more seconds, for a follow-up call."""
+        f = self._focus
+        if f and f.get("implicit") and f.get("session") == session_id:
+            f["until"] = time.time() + grace
+            self._save("focus.json", f)
+
+    def release_focus(self, session_id: str | None = None, force: bool = False) -> bool:
+        f = self._focus
+        if not f:
+            return False
+        if force or f.get("session") == session_id or not self.focus():
+            self._focus = None
+            self._save("focus.json", None)
+            return True
+        return False
+
+    # ------------------------------------------------------------------ exclusive lock
+
+    def exclusive(self) -> dict | None:
+        """The current exclusive lock (holder alive and used recently) or None."""
+        d = self._lock
+        if not d:
+            return None
+        if not self.is_live(d.get("session", "")) or \
+                time.time() - d.get("last_used", 0) > EXCLUSIVE_IDLE_MINUTES * 60:
+            self._lock = None
+            self._save("lock.json", None)
+            return None
+        return d
+
+    def exclusive_of_other(self, session_id: str) -> dict | None:
+        d = self.exclusive()
+        return d if d and d.get("session") != session_id else None
+
+    def check_exclusive(self, session_id: str) -> None:
+        """Raise ``BoxError("exclusive_held")`` if another session locked the box; renew mine."""
+        d = self.exclusive()
+        if not d:
+            return
+        if d.get("session") == session_id:
+            d["last_used"] = time.time()
+            return
+        idle = int((time.time() - d.get("last_used", 0)) // 60)
+        raise BoxError(
+            "exclusive_held",
+            f"Box '{self.name}' is locked for exclusive use by {d.get('who', 'another session')} "
+            f"(last used {idle} min ago). Wait, use another box, or ask the "
+            f"person. The lock frees itself after {EXCLUSIVE_IDLE_MINUTES} min without use.",
+            holder=d.get("who"), idle_minutes=idle)
+
+    def take_exclusive(self, session_id: str, who: str) -> dict:
+        self.check_exclusive(session_id)
+        now = time.time()
+        mine = self.exclusive()
+        self._lock = {"session": session_id, "who": who, "since": mine["since"] if mine else now,
+                      "last_used": now}
+        self._save("lock.json", self._lock)
+        return self._lock
+
+    def release_exclusive(self, session_id: str | None = None, force: bool = False) -> bool:
+        d = self._lock
+        if d and (force or d.get("session") == session_id or not self.exclusive()):
+            self._lock = None
+            self._save("lock.json", None)
+            return True
+        return False
+
+
+# ---------------------------------------------------------------------- minimal CDP client
+
+async def debugger_url(port: int, timeout: float = 3) -> str | None:
+    """Browser-level websocket URL of the Chromium on ``port``; None when it does not answer.
+
+    The URL changes every time Chromium starts, so it doubles as the browser's identity.
+    """
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=timeout)) as http:
+            async with http.get(f"http://127.0.0.1:{port}/json/version") as r:
+                return (await r.json(content_type=None)).get("webSocketDebuggerUrl")
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError):
+        return None
+
+
+class Cdp:
+    """Short browser-level CDP connection: ``async with Cdp(port) as cdp: await cdp.call(...)``."""
+
+    def __init__(self, port: int, timeout: float = 10):
+        self.port, self.timeout = port, timeout
+        self._ids = itertools.count(1)
+        self._http: aiohttp.ClientSession | None = None
+        self._ws: aiohttp.ClientWebSocketResponse | None = None
+
+    async def __aenter__(self) -> "Cdp":
+        url = await debugger_url(self.port)
+        if not url:
+            raise BoxError("browser_down", f"Chromium does not answer on CDP port {self.port}.")
+        self._http = aiohttp.ClientSession()
+        try:
+            self._ws = await self._http.ws_connect(url, max_msg_size=0, timeout=aiohttp.ClientWSTimeout(ws_close=2))
+        except (aiohttp.ClientError, OSError) as e:
+            await self._http.close()
+            raise BoxError("browser_down", f"Could not connect to Chromium: {e}") from e
+        return self
+
+    async def __aexit__(self, *exc) -> None:
+        if self._ws is not None:
+            await self._ws.close()
+        if self._http is not None:
+            await self._http.close()
+
+    async def call(self, method: str, params: dict | None = None, session_id: str | None = None) -> dict:
+        assert self._ws is not None
+        i = next(self._ids)
+        msg: dict = {"id": i, "method": method, "params": params or {}}
+        if session_id:
+            msg["sessionId"] = session_id
+        await self._ws.send_str(json.dumps(msg))
+
+        async def _reply() -> dict:
+            async for frame in self._ws:
+                if frame.type != aiohttp.WSMsgType.TEXT:
+                    continue
+                r = json.loads(frame.data)
+                if r.get("id") == i:
+                    if "error" in r:
+                        raise BoxError("cdp_error", f"{method}: {r['error'].get('message')}")
+                    return r.get("result", {})
+            raise BoxError("browser_down", "Chromium closed the connection.")
+
+        try:
+            return await asyncio.wait_for(_reply(), self.timeout)
+        except asyncio.TimeoutError as e:
+            raise BoxError("browser_down", f"Chromium did not answer {method}.") from e
+
+    async def pages(self) -> list[dict]:
+        infos = (await self.call("Target.getTargets"))["targetInfos"]
+        return [t for t in infos if t.get("type") == "page"]
+
+
+async def live_targets(port: int) -> set[str]:
+    async with Cdp(port, timeout=5) as cdp:
+        return {t["targetId"] for t in await cdp.pages()}
+
+
+_closing: dict[int, asyncio.Lock] = {}
+
+
+async def close_targets(port: int, target_ids: Iterable[str]) -> int:
+    """Close those tabs without leaving Chromium with none (that would close the whole browser)."""
+    wanted = set(target_ids)
+    if not wanted:
+        return 0
+    # One at a time per browser: two sessions closing at once would each count the other's windows as
+    # "what is left" and together close them all.
+    async with _closing.setdefault(port, asyncio.Lock()), Cdp(port) as cdp:
+        everything = {t["targetId"] for t in await cdp.pages()}
+        closing = wanted & everything
+        if closing and not (everything - closing):
+            await cdp.call("Target.createTarget", {"url": "about:blank", "newWindow": True})
+        for t in closing:
+            try:
+                await cdp.call("Target.closeTarget", {"targetId": t})
+            except BoxError as e:
+                if e.code != "cdp_error":
+                    raise
+        return len(closing)
+
+
+async def window_of(port: int, target_id: str) -> tuple[tuple, tuple]:
+    """Where the window of that tab is on the screen (left, top, width, height), and the page inside it
+    (width and height in CSS pixels, device pixels per CSS pixel). Raises BoxError."""
+    async with Cdp(port, timeout=3) as cdp:
+        b = (await cdp.call("Browser.getWindowForTarget", {"targetId": target_id}))["bounds"]
+        sid = (await cdp.call("Target.attachToTarget", {"targetId": target_id, "flatten": True}))["sessionId"]
+        m = await cdp.call("Page.getLayoutMetrics", session_id=sid)
+    css, device = m["cssLayoutViewport"], m["layoutViewport"]
+    return ((b["left"], b["top"], b["width"], b["height"]),
+            (css["clientWidth"], css["clientHeight"], device["clientWidth"] / css["clientWidth"]))
+
+
+async def raise_window(port: int, target_id: str | None) -> bool:
+    """Bring the window of that tab to the front (and make the tab active in its window)."""
+    if not target_id:
+        return False
+    try:
+        async with Cdp(port, timeout=5) as cdp:
+            await cdp.call("Target.activateTarget", {"targetId": target_id})
+        return True
+    except BoxError:
+        return False

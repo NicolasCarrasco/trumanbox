@@ -1,0 +1,42 @@
+name: Feature request
+description: Something KittyBox should do, or do better.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: The task or situation, not the solution. What gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you imagine it working. Rough is fine.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do instead today
+    validations:
+      required: false
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      description: KittyBox will not add stealth or anti-detection features, captcha solvers, telemetry, or defaults that listen on public networks.
+      options:
+        - label: This request is none of those.
+          required: true
+  - type: dropdown
+    id: help
+    attributes:
+      label: Would you work on it
+      options:
+        - "Yes, I can send a pull request"
+        - "I can test it"
+        - "No"
+    validations:
+      required: false

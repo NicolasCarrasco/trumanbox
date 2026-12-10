@@ -1,0 +1,186 @@
+# The MCP gateway
+
+Agents reach KittyBox at `http://<host>:6900/mcp` with MCP over Streamable HTTP and the agent token as
+`Authorization: Bearer <token>`: one server, named `kittybox`, for every box. This file records how its
+sessions work, which protocol revisions are served and why. The interfaces and the tool table are in
+[ARCHITECTURE.md](ARCHITECTURE.md).
+
+## One server, every box
+
+`/mcp` exposes five tools that manage the installation (`boxes_list`, `box_create`, `box_update`,
+`box_sleep`, `box_wake`) and every tool of a box (`browser_*`, `screen_*`, `box_info`, `box_release`,
+`box_view`, `box_focus`, `box_exclusive`, `box_revive`) with one more required argument, `box`. The gateway
+takes `box` out of the arguments and hands the rest to that box, so inside a box nothing changed.
+
+- One MCP session on `/mcp` owns, per box it touches, one box session (below), opened on the first call
+  that names the box. `boxes_list`, `tools/list` and `initialize` open none and wake nothing: the Playwright
+  tool list comes from the cache.
+- `box_release` with `box` ends this session's part in that box (its windows close, and it no longer shows
+  in the panel); without `box`, in every box it used. `DELETE` and the idle limits do the same for all.
+- A box made with `box_create` starts asleep and is usable at once, in the same session. Errors carry the
+  codes `invalid_name`, `box_exists`, `too_many_boxes`; a wrong or missing `box` gets `unknown_box` or
+  `invalid_arguments`, both listing the boxes that exist; `box_sleep` on a box somebody is using gets
+  `box_in_use`.
+- With no boxes, only the five management tools are listed. The server declares `tools.listChanged`, and
+  the answer to the `box_create` that makes the first box carries `notifications/tools/list_changed` on
+  its own response stream (session era; there is no `GET` stream). A client that ignores it still gets the
+  full list on its next `tools/list`.
+- No tool deletes a box, reads a password or reads the token.
+- `instructions` name every box with its purpose and autonomy, and tell the agent to pick by purpose with
+  `boxes_list`, to prefer a service's own API when there is one, to follow the autonomy of the box it acts
+  in, and that the person signs in through the box's viewer link.
+
+**Advanced: one box only.** `/mcp/<box>` serves the same protocol with that box's tools and no `box`
+argument (no management tools). It is what the single server is built on and it keeps working, for an
+agent that should be handed exactly one box; register it by hand under any name, with the same token.
+The panel, the installers and the plugin only set up `/mcp`.
+
+## What a session is
+
+A box session is what one MCP client holds on one box (through `/mcp`, or directly on `/mcp/<box>`). It owns the windows it opened, may hold the screen
+focus or the exclusive lock, and lazily gets one `@playwright/mcp` process connected to its own filtered
+CDP endpoint (loopback only). Ending a session closes its windows, never the browser's last one.
+
+A session ends:
+
+- on `DELETE`;
+- after `session_idle_minutes` without a call (default 20), if it has windows open;
+- sooner, when its client has plainly left it behind: when a client starts a new session on a box and
+  already holds three or more sessions there that have been quiet for 2 minutes, only the two most
+  recently used of those stay. "The same client" is the same `clientInfo.name` from the same remote
+  address. `claude -p` never says goodbye, so without this every run left a session and its windows in
+  the box for the full idle time. A session used in the last 2 minutes, or with a call running, is never
+  ended this way, and neither is one a stateless client named itself (`Kittybox-Session`);
+- after 15 minutes without a call (`KITTYBOX_EMPTY_SESSION_IDLE_S`), if it holds nothing: no windows and no
+  Playwright process. Most clients never send `DELETE`, so this is how their sessions end. A client that
+  is still there gets `404` on its next request and initializes again, having lost nothing.
+
+After 10 quiet minutes a session's Playwright process is stopped to save memory; its windows stay and the
+next call starts a new one. A session with no windows never keeps its box awake (ARCHITECTURE.md, "Sleep"),
+and a tool call that needs the browser wakes a sleeping box first: `browser_*`, `screen_*`, `box_view`,
+`box_focus` and `box_revive`. `box_info`, `box_release` and `box_exclusive` do not (`box_info` answers
+`asleep: true`). Measured on the development container: the browser answers about 0.6 s after the call
+that wakes it; the windows it had come back within the next 3 s.
+
+## What the agent is told
+
+`initialize` (and `server/discover`) return `instructions` written for the box: how windows and the screen
+are shared, that logins, verification steps and captchas are worked with the tools at hand (`browser_*`,
+`screen_*`) and that `box_view` brings the person in when the agent is stuck or needs a secret only they
+have, and the box's autonomy rule (`ask`: confirm before sending, paying, publishing or deleting; `full`:
+proceed and report). `box_info` returns `autonomy` and `autonomy_rule` as they are at that moment. This is
+guidance for the model, not enforcement.
+
+## Protocol revisions
+
+Checked against the specification at modelcontextprotocol.io, against Claude Code 2.1.341 and against the
+OpenAI Codex CLI 0.172 (December 2026).
+
+| Revision | Shape | Served |
+|---|---|---|
+| 2025-03-26, 2025-06-18, 2025-11-25 | `initialize` mints `Mcp-Session-Id`; `DELETE` ends the session | Yes, the default |
+| 2026-07-28 | Stateless: no `initialize`, no session id; metadata in `_meta` and mirrored headers | Only with a `Kittybox-Session` header |
+
+The 2026-07-28 revision removed protocol-level sessions, and a stateless client sends nothing that tells
+two of its processes apart. KittyBox cannot work that way by default: two agents with the same token would
+share windows without knowing it. So:
+
+- **Session-era clients** work as the specification of their revision says. An unknown or expired session
+  id gets `404`, and the client initializes again.
+- **Clients that speak both eras** (Claude Code does) open with a stateless `server/discover`. Without a
+  `Kittybox-Session` header KittyBox answers `400` with JSON-RPC error `-32000`, exactly what a session-era
+  server answers to a request without a session id. That is not one of the stateless-era errors, so the
+  client falls back to `initialize` and gets a session of its own.
+- **Stateless-only clients** name their session themselves: every request carries
+  `Kittybox-Session: <name>` (letters, digits, `. _ : @ -`, up to 64). Requests with the same name on the
+  same box are the same session. They are then served per 2026-07-28: `server/discover`, `tools/list`,
+  `tools/call`, header validation (`-32020`), unsupported version (`-32022`), unknown method (`404`).
+  Two agents need two names.
+
+What Claude Code 2.1.341 does over HTTP, as observed:
+
+1. `POST server/discover` with `MCP-Protocol-Version: 2026-07-28` and `Mcp-Method`.
+2. On the refusal above: `POST initialize` asking for `2025-11-25`, then `notifications/initialized`.
+3. `GET` for a server stream (answered `405`: KittyBox never sends unsolicited messages), `tools/list`.
+4. `tools/call` with `Accept: application/json, text/event-stream`.
+5. It does **not** send `DELETE` when it exits. Idle expiry is how its sessions end, so agents are told to
+   call `box_release` when they finish.
+
+If the stateless probe is answered instead, Claude Code stays stateless and sends no session or process
+identity at all; that is why the header is required.
+
+What the Codex CLI 0.172 (`codex-mcp-client`) does, as observed with `tests/test_mcp_codex_e2e.py`:
+
+1. `POST initialize` straight away (no stateless probe); it settles on `2025-06-18`.
+2. `notifications/initialized`, a `GET` (answered `405`), `tools/list`.
+3. `tools/call` with SSE accepted.
+4. `DELETE` when it exits: its session ends at once and its windows close.
+
+Nothing in the gateway had to change for it. Its whole configuration, in `~/.codex/config.toml`, with the
+token in the environment (`export KITTYBOX_TOKEN=kb_...`):
+
+```toml
+[mcp_servers.kittybox-work]
+url = "http://localhost:6900/mcp/work"
+bearer_token_env_var = "KITTYBOX_TOKEN"
+```
+
+In the interactive TUI Codex asks before each MCP tool call. `codex exec` cannot ask and refuses them
+("MCP tool call requires approval, but approval policy is never") unless the server's table also says
+`default_tools_approval_mode = "approve"`. That switch is Codex's own approval, separate from the box's
+autonomy setting.
+
+## Transport details
+
+- `tools/call` is answered as a short SSE stream when the client accepts it, with a comment line every 15 s.
+  A slow call (up to `KITTYBOX_CALL_TIMEOUT_S`, default 300) does not trip HTTP idle timeouts, and a client
+  that closes the stream cancels its call. Everything else is plain JSON.
+- `notifications/cancelled` (session era) cancels the named call.
+- `GET` is `405`. Batches are refused (removed from the protocol in 2025-06-18).
+- `Origin`, when present, must be `localhost`, `kittybox.localhost`, a loopback address, the configured `public_host`, or listed
+  in `KITTYBOX_ALLOWED_ORIGINS` (comma separated); otherwise `403`. The `Host` header is not trusted.
+- `initialize` and `tools/list` never start a browser or Node: the Playwright tool list is cached per
+  `@playwright/mcp` version in `<data>/cache/`.
+- The `Mcp-Session-Id` is a credential. Panels and state files show a short public id derived from it.
+
+## Errors
+
+Tool failures are results with `isError: true` whose text (and `structuredContent`) is a JSON object with a
+stable `code`:
+
+| Code | Meaning |
+|---|---|
+| `focus_held` | A person, or another session's `box_focus`/`box_view`, holds the screen (the short hold of another session's `screen_*` call is waited for, up to 20 s). `browser_*` tools still work |
+| `exclusive_held` | Another session locked the box |
+| `not_retried` | The connection broke during an action. The box was revived; the action was not repeated |
+| `still_failing` | The browser was lost again right after a revive |
+| `call_timeout` | No answer within the limit; the call was cut |
+| `revive_failed`, `box_down`, `screen_failed` | The runtime could not bring the box or its screen up |
+| `cancelled` | The client cancelled the call |
+| `unknown_box`, `invalid_name`, `box_exists`, `too_many_boxes`, `box_in_use` | From the single server: see "One server, every box" |
+| `invalid_arguments`, `playwright_error`, `playwright_missing`, `too_many_sessions`, `internal_error` | As named |
+
+After a failure only read-only or idempotent tools are retried, once: `browser_navigate`,
+`browser_snapshot`, `browser_take_screenshot`, `browser_tabs` with `list`, and tools Playwright marks
+`readOnlyHint`.
+
+## What the gateway needs from the runtime
+
+Chromium must run with `--disable-backgrounding-occluded-windows --disable-renderer-backgrounding`.
+Sessions' windows overlap on one screen; without those flags a covered window stops rendering and
+Playwright clicks on it time out.
+
+## Tests
+
+```
+python3 -m venv .venv && .venv/bin/pip install aiohttp pytest pytest-asyncio
+npm install                                   # @playwright/mcp, pinned in package.json
+.venv/bin/python -m pytest                    # everything that needs no container and no model
+KITTYBOX_E2E_CLAUDE=1 .venv/bin/python -m pytest tests/test_mcp_claude_e2e.py -s    # real Claude Code, one model call
+KITTYBOX_E2E_CODEX=1 .venv/bin/python -m pytest tests/test_mcp_codex_e2e.py -s      # real Codex CLI, one model call
+KITTYBOX_LIVE_URL=http://127.0.0.1:6900 KITTYBOX_LIVE_CONTAINER=kittybox \
+  .venv/bin/python -m pytest tests/test_runtime_live.py -s    # a running container: both protocol eras, sleep and wake, RDP
+```
+
+The browser tests start their own Chrome or Chromium on Xvfb (display `:61`, CDP port `9461`, HTTP port
+`16961`; see `tests/mcp_support.py` to change them) and need `xdotool`, `xwd` and `xwininfo`.

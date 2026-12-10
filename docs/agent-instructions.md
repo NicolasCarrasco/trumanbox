@@ -1,0 +1,73 @@
+# Instructions for your agent
+
+Short version: **you do not need to write any.**
+
+- **KittyBox tells the agent how to use it.** When an MCP client connects, the `kittybox` server sends its own
+  instructions: how to choose a box, how windows and the screen are shared, when to call a person, what to do
+  when something is down, and that each box has its own autonomy rule. This works with any client, with nothing to configure.
+- **Claude Code with the plugin gets more.** The plugin ships a `browser-boxes` skill that Claude reads on its
+  own before working in a box.
+
+So a fresh agent already knows the house rules. This page is for people who want to pin them in a project
+anyway, usually to say **which box is for what**.
+
+## Optional: a block for `AGENTS.md` or `CLAUDE.md`
+
+Paste this into your project's `AGENTS.md` (Codex CLI, Gemini CLI, Cursor and others read it) or `CLAUDE.md`
+(Claude Code), and edit the table so it lists your boxes. The rest says the same thing the server already says.
+
+```markdown
+## Browser boxes (KittyBox)
+
+Each KittyBox box is a real Chromium on its own screen, signed in to its own accounts.
+One MCP server, `kittybox`, reaches all of them: every browser and screen tool takes a `box`
+argument. Use the box that matches the account:
+
+| Box | Use it for |
+|---|---|
+| `work` | Work mail and docs |
+| `qa` | Clean browser for testing, no logins |
+
+- If the service has its own API, CLI or MCP server available to you, use that first: it is faster
+  and more reliable. Use a box for what those can't reach: sites and internal tools with no API,
+  steps that only exist in the web UI, checking what a person actually sees, downloads behind a
+  login, and anything that needs the signed-in session.
+- Start with `boxes_list`: it gives every box's purpose, autonomy setting, state and who is using it,
+  without waking any. Choose by purpose. `box_info` gives the details of one box.
+- If no box fits and I ask for one, create it with `box_create` (name, purpose) and use it right
+  away. `box_update` changes a box's purpose or settings; `box_sleep` and `box_wake` stop and start
+  its browser. Deleting a box is mine to do, in the panel.
+- You work in your own windows and only see tabs you opened. Other sessions may share the box.
+- Prefer `browser_*`. Use `screen_*` (real mouse and keyboard) when the page cannot be driven through
+  the DOM: native dialogs, file pickers, canvas, browser UI.
+- Sign-in pages and verification steps are part of the work. If you are stuck, or need a secret only I
+  have (a password, a code sent to my phone), call `box_view`, give me the viewer link, say what you
+  need and wait: I sign in there, on the same screen.
+- If a tool fails or hangs: `box_revive`, then `browser_snapshot` before repeating any action.
+- When you finish, call `box_release`. It closes your windows and keeps the logins.
+- Follow the autonomy setting of the box you are acting in (`boxes_list` and `box_info` return it).
+  `ask`: before you send, pay, publish or delete anything, say exactly what you are about to do and
+  wait for my yes. `full`: carry the task through and report.
+```
+
+## What to change, and what to leave
+
+- **The table** is the useful part: one row per box, with the account or the job it is for. Agents also read
+  each box's purpose through `boxes_list` and `box_info`, so keep the two in line (the purpose is set in the panel, under the
+  box's **Settings**).
+- **The autonomy line** describes the setting; it does not set it. The setting lives in the panel, per box, and
+  the agent reads it from `boxes_list` or `box_info`. It is an instruction the agent follows, not a lock KittyBox enforces.
+- **Do not put passwords or the agent token here.** Passwords go into the box by hand, through the viewer. The
+  token goes into the MCP client's configuration ([Connect your agent](connect-your-agent.md)).
+
+## Where the built-in instructions come from
+
+| What | Who gets it | Source |
+|---|---|---|
+| Server instructions | Every MCP client, on connecting | `kittybox/mcp/tools.py` |
+| `boxes_list`, `box_info` | Any agent that calls them: purpose, autonomy rule, state, viewer link, who else is on the box (`box_info` adds the paths) | the same file |
+| `browser-boxes` skill | Claude Code with the plugin | `plugin/skills/browser-boxes/SKILL.md` |
+
+If your agent does something these rules should have prevented, that is worth an
+[issue](https://github.com/NicolasCarrasco/kittybox/issues): the fix belongs in the built-in text, so everybody
+gets it.

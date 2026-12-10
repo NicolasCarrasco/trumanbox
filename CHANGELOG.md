@@ -1,0 +1,92 @@
+# Changelog
+
+Notable changes to KittyBox. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor versions may change interfaces;
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) always describes the current ones.
+
+## [0.1.0] - 2026-12-10
+
+The first public version.
+
+### Added
+
+- **Wall.** The panel's **Wall** shows every awake box at once, refreshed about once a second from
+  screenshots: it takes no screen from an agent and wakes nothing. One to three columns, full screen.
+- **Zoom in the viewer.** Fit, 100 % and steps from 75 to 200 %, with scrolling; remembered per browser.
+- **The agent's pointer.** Before a page tool clicks, hovers, types or drags, the pointer on the screen glides
+  to the element, so people watching can follow. Only for show; per box (`show_pointer`) and
+  `KITTYBOX_SHOW_POINTER=0`.
+- **Updates.** Running the installer again updates and says `Updated: <old> -> <new>`; the data directory
+  carries a `schema` number and is migrated on start (with a `.bak` copy); the panel has "Check for updates"
+  (asked from the browser, on click). `docs/updating.md`.
+- **Friendlier box names.** `box_create` and the API take any case and spaces (`"My Shop"` is stored as
+  `my-shop`) and say so in a `note`; `purpose` is optional.
+- **"An agent is working in another box".** The viewer points to the box where the agent is working.
+- **Boxes.** Many boxes in one container; each is a Linux user with its own screen (Xvnc), a Chromium with a
+  persistent profile, a downloads folder and an output folder. Up to 10 per installation.
+- **Browser.** Debian's `chromium` package by default. Another browser, such as Google Chrome, can be added to
+  the image and selected with `KITTYBOX_BROWSER`.
+- **MCP gateway.** One server at `/mcp` over Streamable HTTP with a bearer token reaches every box: each
+  tool takes a `box` argument, and `boxes_list`, `box_create`, `box_update`, `box_sleep` and `box_wake` let
+  an agent see and manage the boxes by itself (it cannot delete one or read a password). The Playwright MCP
+  tools, filtered so each session only sees its own tabs; popups belong to the session that opened them.
+  Listing tools or boxes wakes nothing. `/mcp/<box>` serves one box alone (advanced).
+- **One-line install.** `install.sh` (macOS, Linux) and `install.ps1` (Windows) check or offer Docker, start
+  the container, do the first-run setup and connect Claude Code and Codex. They are the only place the
+  steps live: the instructions for AI agents and the plugin's `/kittybox:setup` run them.
+- **A friendly address.** People open `http://kittybox.localhost:6900`; agents and RDP keep `localhost`.
+- **A password you own.** After an install that generated the admin password, the first sign-in offers to
+  choose your own, and the panel has "Change password".
+- **First steps.** A checklist in the bay (sign in to a box, connect your agent, ask it something) that
+  ticks itself and can be dismissed.
+- **Box and screen tools.** `box_info`, `box_view`, `box_focus`, `box_exclusive`, `box_revive`, `box_release`,
+  and real mouse and keyboard with `screen_capture`, `screen_click`, `screen_type`, `screen_key`,
+  `screen_scroll`. Two agents using `screen_*` on one box take turns (a call waits up to about 20 s).
+- **Web panel.** First-run setup wizard, the bay with live thumbnails and memory per box, one "Connect your agent"
+  section with a ready-to-paste snippet for Claude Code, Codex and any client that reads an `mcpServers`
+  JSON, English and Spanish.
+- **Web viewer.** noVNC on a box's screen, behind the panel's sign-in, with a paste helper.
+- **RDP.** One port per box (3390 and up), landing on the same screen the agent drives.
+- **A person takes the screen.** Entering by the web viewer or by RDP takes the screen focus for as long as the
+  person stays; agents keep working in their own windows with `browser_*`.
+- **Supervision.** Boxes are checked every few seconds and only what is down is restarted. After a crash, only
+  read-only or idempotent tool calls are retried.
+- **Sleep when idle.** A box nobody uses stops its browser after 30 minutes (configurable per box and per
+  installation) and wakes on the next agent call, viewer visit, RDP connection or start. Logins are kept and
+  open tabs come back reloaded. One measurement: about 440 MB awake, about 15 MB asleep, about 0.5 s to wake.
+- **Autonomy per box.** *Ask first* (default) or *full*. It is an instruction passed to every agent that
+  connects, not an enforced gate.
+- **Chromium sandbox profile.** `docker/seccomp.json` (Docker's default profile plus `clone`, `unshare` and
+  `setns`) lets Chromium run its own sandbox. `docker/compose.yaml` applies it; with a plain `docker run` the
+  sandbox is off and its warning bar is hidden by policy.
+- **`kittybox` CLI.** `status`, `add`, `rm`, `up`, `down`, `revive`, `sleep`, `token`, `passwd`, and, for
+  installs without a browser, `setup` (first-run setup: admin password and first boxes) and `connect-info`
+  (addresses, passwords, token and commands for every box).
+- **Install with your agent.** `docs/install-with-your-agent.md` is a page an AI coding agent follows from one
+  pasted prompt: it checks Docker, starts the container, runs the setup, registers the boxes as MCP servers
+  and hands the person the panel address and the generated admin password.
+- **Logins are flushed on stop.** A box's browser is closed cleanly when the box or the container stops, so a
+  login made seconds before `docker stop` is kept.
+- **Claude Code plugin.** `/kittybox:setup`, `/kittybox:connect`, a usage skill and a side panel.
+- **Docker image and Compose file.** Ports publish on `127.0.0.1` only. The Dockerfile and the release workflow
+  target linux/amd64 and linux/arm64.
+- **Documentation** in English and Spanish, including an optional block of agent instructions for `AGENTS.md`
+  or `CLAUDE.md`.
+
+### Tested
+
+- Linux amd64, in Docker.
+- Windows 11 with Docker Desktop (WSL2): install by the assistant and by `install.ps1`, panel, viewer, agents.
+- Clients: Claude Code (plugin and plain MCP) and OpenAI Codex CLI, end to end.
+- RDP: FreeRDP.
+
+### Known limits
+
+- Coming soon, not yet tested: linux/arm64 (no arm64 image has been built or run), macOS, the `mstsc` and Windows App RDP clients, and guides for Gemini CLI, Cursor, VS Code, OpenCode,
+  Cline and `mcp-remote`.
+- The plugin's side panel is covered by automated tests on mock data and has had little live use.
+- ChatGPT needs a public HTTPS endpoint; it comes with the managed tunnel on the roadmap.
+- Chromium's sandbox is off under Docker's default seccomp profile (plain `docker run`).
+- RDP passwords are 8 characters (VNC authentication).
+
+[Unreleased]: https://github.com/NicolasCarrasco/kittybox/commits/main

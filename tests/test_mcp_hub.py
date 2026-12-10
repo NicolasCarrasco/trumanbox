@@ -1,0 +1,409 @@
+"""The single endpoint, ``/mcp``: one MCP server that lists, creates and manages every box, and carries
+the per-box tools with a ``box`` argument. Against the real API (``kittybox.api`` is what creates and
+changes boxes), with the box runtime replaced by the recorder of test_api: no browser is needed, and
+none may start.
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+import pytest_asyncio
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+
+from kittybox import api, config, mcp, onboarding, runtime, secrets
+from kittybox.mcp import tools
+
+from mcp_support import child_pids
+from test_api import ADMIN, fake  # noqa: F401
+
+MANAGE = {"boxes_list", "box_create", "box_update", "box_sleep", "box_wake"}
+PER_BOX = {"box_info", "box_release", "box_view", "box_focus", "box_exclusive", "box_revive", "screen_capture",
+           "screen_click", "screen_type", "screen_key", "screen_scroll"}
+
+
+class Hub:
+    """A session-era MCP client of ``/mcp`` on the test server."""
+
+    def __init__(self, http: TestClient, name: str = "hub-test", path: str = "/mcp"):
+        self.http, self.name, self.path, self.sid, self.n = http, name, path, None, 0
+        self.notes: list[dict] = []  # notifications that came on a response stream
+
+    def headers(self) -> dict:
+        h = {"Authorization": f"Bearer {secrets.agent_token()}", "Accept": "application/json, text/event-stream"}
+        if self.sid:
+            h["Mcp-Session-Id"] = self.sid
+        return h
+
+    async def post(self, method: str, params: dict | None = None) -> tuple[int, dict | None]:
+        self.n += 1
+        r = await self.http.post(self.path, headers=self.headers(),
+                                 json={"jsonrpc": "2.0", "id": self.n, "method": method, "params": params or {}})
+        self.sid = r.headers.get("Mcp-Session-Id", self.sid)
+        if r.content_type != "text/event-stream":
+            text = await r.text()
+            return r.status, json.loads(text) if text else None
+        reply = None
+        for line in (await r.text()).splitlines():
+            if line.startswith("data: "):
+                msg = json.loads(line[6:])
+                if "id" in msg:
+                    reply = msg
+                else:
+                    self.notes.append(msg)
+        return r.status, reply
+
+    async def initialize(self) -> dict:
+        status, reply = await self.post("initialize", {"protocolVersion": "2025-11-25", "capabilities": {},
+                                                       "clientInfo": {"name": self.name, "version": "1"}})
+        assert status == 200 and self.sid, (status, reply)
+        return reply["result"]
+
+    async def names(self) -> set[str]:
+        return {t["name"] for t in (await self.post("tools/list"))[1]["result"]["tools"]}
+
+    async def tool(self, name: str, args: dict | None = None) -> dict:
+        status, reply = await self.post("tools/call", {"name": name, "arguments": args or {}})
+        assert status == 200 and "result" in reply, (status, reply)
+        result = reply["result"]
+        result["data"] = result.get("structuredContent") or {}
+        result["code"] = result["data"].get("code") if result.get("isError") else None
+        return result
+
+    async def delete(self) -> int:
+        return (await self.http.delete(self.path, headers=self.headers())).status
+
+
+@pytest_asyncio.fixture
+async def http(fake, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(mcp, "_gateway", None)
+    onboarding._cache = None
+    woken: set[str] = set()  # the recorder starts no browser: a box sleeps until something wakes it
+
+    async def ensure_up(box):
+        woken.add(box.name)
+        await fake.ensure_up(box)
+
+    async def sleep(box, why="idle"):
+        woken.discard(box.name)
+        return await fake.sleep(box, why)
+
+    monkeypatch.setattr(runtime, "ensure_up", ensure_up)
+    monkeypatch.setattr(runtime, "sleep", sleep)
+    monkeypatch.setattr(runtime, "asleep", lambda box: box.name not in woken)
+    app = web.Application(middlewares=[api.middleware])
+    api.setup(app)
+    mcp.setup(app)
+    api.setup_static(app)
+    async with TestClient(TestServer(app)) as c:
+        yield c
+
+
+async def setup(http, *boxes: dict) -> None:
+    r = await http.post("/api/setup", json={"admin_password": ADMIN, "boxes": list(boxes)})
+    assert r.status == 200, await r.text()
+
+
+WORK = {"name": "work", "purpose": "Work accounts"}
+HOME = {"name": "personal", "purpose": "Personal accounts", "autonomy": "full"}
+
+
+@pytest.mark.asyncio
+async def test_same_token_same_protocol_as_a_box_endpoint(http):
+    await setup(http, WORK)
+    init = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}
+    assert (await http.post("/mcp", json=init)).status == 401
+    assert (await http.post("/mcp", json=init, headers={"Authorization": "Bearer nope"})).status == 401
+    auth = {"Authorization": f"Bearer {secrets.agent_token()}"}
+    assert (await http.post("/mcp", json=init, headers={**auth, "Origin": "https://evil.example"})).status == 403
+    assert (await http.get("/mcp", headers=auth)).status == 405
+    r = await http.post("/mcp", json={**init, "method": "tools/list"}, headers=auth)
+    assert r.status == 400 and (await r.json())["error"]["code"] == -32000, "a session is needed here too"
+    r = await http.post("/mcp", json={**init, "method": "tools/list"}, headers={**auth, "Mcp-Session-Id": "made-up"})
+    assert r.status == 404
+
+    c = Hub(http)
+    result = await c.initialize()
+    assert result["protocolVersion"] == "2025-11-25" and result["serverInfo"]["name"] == "kittybox"
+    assert result["capabilities"]["tools"]["listChanged"] is True
+    assert (await c.post("ping"))[1]["result"] == {}
+    assert (await c.post("tools/call", {"name": "no_such_tool"}))[1]["error"]["code"] == -32602
+    # A session of /mcp is not a session of /mcp/work, and the other way round.
+    r = await http.post("/mcp/work", json={**init, "method": "tools/list"}, headers={**auth, "Mcp-Session-Id": c.sid})
+    assert r.status == 404
+    assert await c.delete() == 200 and await c.delete() == 404
+    assert (await c.post("tools/list"))[0] == 404
+
+    # The stateless era, with a named session, as on a box endpoint.
+    meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": {"name": "modern", "version": "2"}}
+    modern = {**auth, "MCP-Protocol-Version": "2026-07-28", "Kittybox-Session": "agent-a"}
+    r = await http.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": meta}},
+                        headers={**auth, "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "server/discover"})
+    assert r.status == 400, "without a name for its session a stateless client is sent to initialize"
+    call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": "boxes_list", "arguments": {}, "_meta": meta}}
+    r = await http.post("/mcp", json=call, headers={**modern, "Mcp-Method": "tools/call", "Mcp-Name": "boxes_list",
+                                                    "Accept": "application/json"})
+    body = await r.json()
+    assert r.status == 200 and body["result"]["resultType"] == "complete"
+    assert [b["box"] for b in body["result"]["structuredContent"]["boxes"]] == ["work"]
+
+
+@pytest.mark.asyncio
+async def test_the_tool_list_carries_every_box_tool_with_a_box_argument(http, fake):  # noqa: F811
+    await setup(http, WORK, HOME)
+    c = Hub(http)
+    text = (await c.initialize())["instructions"]
+    assert "boxes_list" in text and "use that first" in text and "viewer_url" in text and "box_release" in text
+    assert "work (Work accounts, autonomy ask)" in text and "personal (Personal accounts, autonomy full)" in text
+    assert "wait for their yes" in text and "report what you did" in text, "both rules: autonomy differs per box"
+    assert "Deleting a box" in text and len(text) < 4500
+
+    _, reply = await c.post("tools/list")
+    listed = {t["name"]: t for t in reply["result"]["tools"]}
+    assert MANAGE | PER_BOX | {"browser_navigate", "browser_snapshot", "browser_click", "browser_tabs"} <= set(listed)
+    assert not {"box_delete", "box_remove", "box_password", "token"} & set(listed), "those stay with the person"
+    for name, tool in listed.items():
+        schema = tool["inputSchema"]
+        if name in ("boxes_list", "box_create"):
+            assert "box" not in schema.get("properties", {})
+            continue
+        assert schema["properties"]["box"]["type"] == "string", name
+        assert ("box" in schema.get("required", [])) == (name != "box_release"), name
+    navigate = listed["browser_navigate"]["inputSchema"]
+    assert navigate["required"][0] == "box" and "url" in navigate["required"] and "url" in navigate["properties"]
+    assert listed["boxes_list"]["annotations"]["readOnlyHint"] is True
+    assert "delete" in listed["box_create"]["description"]
+
+    # The per-box endpoint still lists the same tools without it: nothing changed there.
+    one = Hub(http, path="/mcp/work")
+    await one.initialize()
+    _, reply = await one.post("tools/list")
+    plain = {t["name"]: t for t in reply["result"]["tools"]}
+    assert set(plain) == set(listed) - MANAGE
+    assert "box" not in plain["browser_navigate"]["inputSchema"]["properties"]
+    assert "box" not in plain["box_info"]["inputSchema"]["properties"]
+
+    assert not child_pids() and not [call for call in fake.calls if call[0] == "ensure_up"], \
+        "connecting and listing tools start no browser and no Playwright"
+    assert await c.delete() == 200 and await one.delete() == 200
+
+
+@pytest.mark.asyncio
+async def test_boxes_list_shows_everything_and_wakes_nothing(http, fake):  # noqa: F811
+    await setup(http, WORK, HOME)
+    fake.calls.clear()
+    other = Hub(http, "somebody-else", path="/mcp/work")
+    await other.initialize()
+    c = Hub(http)
+    await c.initialize()
+    boxes = (await c.tool("boxes_list"))["data"]["boxes"]
+    assert [b["box"] for b in boxes] == ["work", "personal"]
+    work, home = boxes
+    assert work["purpose"] == "Work accounts" and work["autonomy"] == "ask" and "wait for their yes" in work["autonomy_rule"]
+    assert home["autonomy"] == "full" and "report what you did" in home["autonomy_rule"]
+    assert work["state"] == "asleep" and work["memory_mb"] == 321.5 and work["screen"] == "free"
+    assert work["viewer_url"] == "http://bay.test:16900/viewer/work" and work["rdp_address"] == "bay.test:13390"
+    assert [(s["client"], s["yours"]) for s in work["sessions"]] == [("somebody-else 1", False)] and not home["sessions"]
+    assert "password" not in json.dumps(boxes) and secrets.agent_token() not in json.dumps(boxes)
+
+    info = (await c.tool("box_info", {"box": "personal"}))["data"]
+    assert info["box"] == "personal" and info["asleep"] is True and info["state"] == "asleep" and info["session"] is None
+    assert info["autonomy"] == "full" and info["viewer_url"].endswith("/viewer/personal")
+    assert not (await c.tool("box_release"))["isError"]
+    assert fake.calls == [] and not child_pids(), "listing, asking and leaving wake no box"
+    assert api.sessions("personal") == [], "asking about a box opens no session in it"
+
+    assert (await c.tool("box_info", {"box": "nope"}))["code"] == "unknown_box"
+    missing = await c.tool("browser_navigate", {"url": "https://example.com"})
+    assert missing["code"] == "invalid_arguments" and missing["data"]["boxes"] == ["personal", "work"]
+    assert (await c.tool("screen_capture", {"box": ""}))["code"] == "invalid_arguments"
+    assert await c.delete() == 200 and await other.delete() == 200
+
+
+@pytest.mark.asyncio
+async def test_an_agent_creates_a_box_and_uses_it_in_the_same_session(http, fake):  # noqa: F811
+    await setup(http, WORK)
+    c = Hub(http, "claude-code")
+    await c.initialize()
+    made = await c.tool("box_create", {"name": "downloads", "purpose": "File downloads"})
+    assert not made["isError"], made
+    created = made["data"]["created"]
+    assert created["box"] == "downloads" and created["purpose"] == "File downloads" and created["autonomy"] == "ask"
+    assert created["state"] == "asleep" and created["viewer_url"] == "http://bay.test:16900/viewer/downloads"
+    assert ("start_asleep", "downloads") in fake.calls and ("ensure_up", "downloads") not in fake.calls
+    box = config.load().boxes["downloads"]
+    assert box.index == 2 and box.purpose == "File downloads" and len(secrets.box_password("downloads")) == 8
+    state = await (await http.get("/api/state")).json()
+    assert [b["name"] for b in state["boxes"]] == ["work", "downloads"], "the panel sees it at once"
+
+    # Usable now: the same session, no new server. (The browser itself is the recorder's: the call
+    # reaches the box, wakes it, and fails only because no Chromium runs in this test.)
+    used = await c.tool("browser_navigate", {"box": "downloads", "url": "https://example.com"})
+    assert ("ensure_up", "downloads") in fake.calls and used["code"] in ("box_down", "playwright_missing")
+    assert [s["client"] for s in api.sessions("downloads")] == ["claude-code 1"] and api.sessions("work") == []
+    assert ("ensure_up", "work") not in fake.calls, "the box nobody asked for stays asleep"
+
+    for args, code in (({"name": "downloads", "purpose": "again"}, "box_exists"),
+                       ({"name": "Bad_Name", "purpose": "x"}, "invalid_name"),
+                       ({"name": " Downloads ", "purpose": "x"}, "box_exists"),
+                       ({"name": "-x", "purpose": "x"}, "invalid_name"),
+                       ({"purpose": "x"}, "invalid_name"),
+                       ({"name": "x" * 25, "purpose": "x"}, "invalid_name"),
+                       ({"name": "ok", "purpose": 5}, "invalid_arguments"),
+                       ({"name": "ok", "purpose": "x", "autonomy": "wild"}, "invalid_arguments")):
+        assert (await c.tool("box_create", args))["code"] == code, args
+    assert sorted(config.load().boxes) == ["downloads", "work"], "a refused request leaves nothing behind"
+    full = await c.tool("box_create", {"name": "shop", "purpose": "Store", "autonomy": "full"})
+    assert full["data"]["created"]["autonomy"] == "full" and "note" not in full["data"]
+    # Any case and spaces are taken: the stored name is the slug, and the answer says so. No purpose is made up.
+    odd = await c.tool("box_create", {"name": "My Shop B"})
+    assert odd["data"]["created"]["box"] == "my-shop-b" and odd["data"]["created"]["purpose"] == ""
+    assert "'My Shop B'" in odd["data"]["note"] and "'my-shop-b'" in odd["data"]["note"]
+    assert config.load().boxes["my-shop-b"].purpose == ""
+    for i in range(api.MAX_BOXES - 4):
+        assert not (await c.tool("box_create", {"name": f"b{i}", "purpose": "filler"}))["isError"]
+    assert (await c.tool("box_create", {"name": "one-too-many", "purpose": "x"}))["code"] == "too_many_boxes"
+    assert await c.delete() == 200
+    assert api.sessions("downloads") == [], "ending the session ends what it held in every box"
+
+
+@pytest.mark.asyncio
+async def test_update_sleep_and_wake(http, fake):  # noqa: F811
+    await setup(http, WORK)
+    c = Hub(http)
+    await c.initialize()
+    done = await c.tool("box_update", {"box": "work", "purpose": "Company mail", "autonomy": "full",
+                                       "idle_sleep_minutes": 120})
+    assert done["data"]["updated"]["purpose"] == "Company mail" and done["data"]["updated"]["idle_sleep_minutes"] == 120
+    box = config.load().boxes["work"]
+    assert (box.purpose, box.autonomy, box.idle_sleep_minutes) == ("Company mail", "full", 120)
+    assert (await c.tool("box_update", {"box": "work", "idle_sleep_minutes": None}))["data"]["updated"]["idle_sleep_minutes"] == 30
+    for args in ({"box": "work"}, {"box": "work", "autonomy": "wild"}, {"box": "work", "name": "other"},
+                 {"box": "work", "idle_sleep_minutes": -1}):
+        assert (await c.tool("box_update", args))["code"] == "invalid_arguments", args
+    assert (await c.tool("box_update", {"box": "nope", "purpose": "x"}))["code"] == "unknown_box"
+
+    fake.calls.clear()
+    assert (await c.tool("box_wake", {"box": "work"}))["isError"] is False and fake.calls == [("ensure_up", "work")]
+    assert (await c.tool("box_sleep", {"box": "work"}))["data"]["slept"] is True and ("sleep", "work") in fake.calls
+    fake.clients = 1  # a person is on its screen
+    busy = await c.tool("box_sleep", {"box": "work"})
+    assert busy["code"] == "box_in_use" and "screen" in busy["data"]["message"]
+    assert (await c.tool("box_sleep", {}))["code"] == "invalid_arguments"
+    assert await c.delete() == 200
+
+
+@pytest.mark.asyncio
+async def test_without_boxes_only_the_management_tools_and_a_hint(http):
+    await setup(http)
+    c = Hub(http)
+    text = (await c.initialize())["instructions"]
+    assert "There are no boxes yet: call box_create" in text
+    assert await c.names() == MANAGE
+    assert (await c.tool("boxes_list"))["data"] == {"version": api.VERSION, "boxes": [], "notes": "There are no boxes yet. Create one with "
+                                                                        "box_create (name, purpose)."}
+    nothing = await c.tool("browser_navigate", {"box": "work", "url": "https://example.com"})
+    assert nothing["code"] == "unknown_box" and "box_create" in nothing["data"]["message"]
+    assert c.notes == []
+
+    made = await c.tool("box_create", {"name": "first", "purpose": "The first one"})
+    assert not made["isError"]
+    assert c.notes == [{"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}], \
+        "the client is told, on the stream of that very call, that there are more tools now"
+    assert MANAGE | PER_BOX | {"browser_navigate"} <= await c.names()
+    await c.tool("box_create", {"name": "second", "purpose": "Another"})
+    assert len(c.notes) == 1, "said once: the list only changes between no boxes and some"
+
+    late = Hub(http, "late")  # a client that connected when there were none and never listed again
+    await late.initialize()
+    assert MANAGE < await late.names()
+    assert await c.delete() == 200 and await late.delete() == 200
+
+
+@pytest.mark.asyncio
+async def test_one_session_holds_a_separate_session_in_each_box_it_touches(http, fake):  # noqa: F811
+    await setup(http, WORK, HOME)
+    gateway = mcp._gateway
+    a, b = Hub(http, "agent-a"), Hub(http, "agent-b")
+    await a.initialize(), await b.initialize()
+    assert not gateway.sessions, "nothing is opened in a box before a call needs it"
+    for hub, box in ((a, "work"), (a, "personal"), (b, "work")):
+        assert not (await hub.tool("box_exclusive", {"box": box, "action": "release"}))["isError"]
+    assert sorted(s["client"] for s in api.sessions("work")) == ["agent-a 1", "agent-b 1"]
+    assert [s["client"] for s in api.sessions("personal")] == ["agent-a 1"]
+    mine = (await a.tool("box_info", {"box": "work"}))["data"]
+    assert mine["session"] and [o["client"] for o in mine["other_sessions"]] == ["agent-b 1"]
+    listed = (await a.tool("boxes_list"))["data"]["boxes"][0]["sessions"]
+    assert sorted((s["client"], s["yours"]) for s in listed) == [("agent-a 1", True), ("agent-b 1", False)]
+    assert a.sid not in json.dumps(api.sessions("work")), "the Mcp-Session-Id is never shown"
+
+    # The exclusive lock of one is the other's exclusive_held, box by box, as between two box sessions.
+    assert not (await a.tool("box_exclusive", {"box": "work", "action": "acquire"}))["isError"]
+    assert (await b.tool("screen_capture", {"box": "work"}))["code"] == "exclusive_held"
+    released = (await a.tool("box_release", {"box": "work"}))["data"]
+    assert released["boxes"] == {"work": 0}
+    assert [s["client"] for s in api.sessions("work")] == ["agent-b 1"], "released: nothing of it lingers in the box"
+    assert [s["client"] for s in api.sessions("personal")] == ["agent-a 1"], "only the box that was named"
+    assert (await b.tool("box_exclusive", {"box": "work", "action": "acquire"}))["isError"] is False
+    assert (await a.tool("box_release"))["data"]["boxes"] == {"personal": 0}
+    assert (await a.tool("box_release", {"box": "nope"}))["code"] == "unknown_box"
+
+    # Idle expiry: the session in the box ends by the box rules; the client's own session goes on and
+    # opens a new one there on its next call.
+    assert not (await a.tool("box_exclusive", {"box": "personal", "action": "release"}))["isError"]
+    first = (await a.tool("box_info", {"box": "personal"}))["data"]["session"]
+    for s in gateway.sessions.values():
+        s.last_used -= 16 * 60
+    assert await gateway.reap() == 2 and not gateway.sessions and len(gateway.hubs) == 2
+    again = (await a.tool("box_focus", {"box": "personal", "action": "release"}))
+    assert not again["isError"]
+    assert (await a.tool("box_info", {"box": "personal"}))["data"]["session"] not in (None, first)
+    for hub in gateway.hubs.values():
+        hub.last_used -= 21 * 60
+    for s in gateway.sessions.values():
+        s.last_used -= 21 * 60
+    await gateway.reap()
+    assert not gateway.hubs and not gateway.sessions
+    assert (await a.post("tools/list"))[0] == 404, "its client, if it comes back, initializes again"
+
+
+@pytest.mark.asyncio
+async def test_a_client_that_comes_back_ends_the_sessions_it_left_behind(http):
+    import asyncio
+    await setup(http, WORK)
+    gateway = mcp._gateway
+    runs = [Hub(http, "claude-code") for _ in range(4)]
+    for age, run in zip((900, 600, 300, 30), runs):
+        await run.initialize()
+        gateway.hubs[run.sid].last_used -= age
+    await Hub(http, "claude-code").initialize()
+    for _ in range(50):
+        if runs[0].sid not in gateway.hubs:
+            break
+        await asyncio.sleep(0.02)
+    assert runs[0].sid not in gateway.hubs and all(run.sid in gateway.hubs for run in runs[1:])
+
+
+@pytest.mark.asyncio
+async def test_first_steps_are_noticed(http):
+    await setup(http, WORK)
+    c = Hub(http, "install-check")
+    await c.initialize()
+    assert onboarding.state()["agent"] is False, "the install's check (initialize only) is not an agent at work"
+    await c.names()
+    assert onboarding.state()["agent"] is True and onboarding.state()["task"] is False
+    await c.tool("boxes_list")
+    assert onboarding.state()["task"] is False
+    await c.tool("browser_snapshot", {"box": "work"})
+    assert onboarding.state()["task"] is True
+    assert await c.delete() == 200
+
+
+def test_what_the_model_reads_stays_neutral():
+    cfg = config.Config()
+    everything = " ".join([tools.hub_instructions(cfg), *(t["description"] for t in tools.MANAGE_TOOLS)]).lower()
+    for phrase in ("never try", "never attempt", "do not attempt", "must not", "only a human", "forbidden", "stealth"):
+        assert phrase not in everything, phrase

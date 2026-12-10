@@ -1,0 +1,12 @@
+.env*
+*.pem
+*.key
+node_modules/
+__pycache__/
+*.egg-info/
+.venv/
+dist/
+.pytest_cache/
+# Written by Claude Code when the plugin is loaded with --plugin-dir or tested
+plugin/tsconfig.json
+plugin/.claude-plugin/types/

@@ -1,0 +1,245 @@
+<!--meta {"title": "KittyBox — un robot, usando un computador, dentro de tu computador", "description": "KittyBox le da a cada agente de IA un computador pequeño dentro del tuyo: un navegador Chromium real con su propia pantalla, teclado y mouse, en una box. Tu agente trabaja ahí; tú miras en vivo o tomas el control. Código abierto."} -->
+
+<!-- ================= HERO ================= -->
+<section class="hero home" aria-labelledby="h-hero">
+  <div class="wrap">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow">KittyBox · computadores para agentes de IA</p>
+        <h1 id="h-hero"><span>Un robot,</span> <span>usando un computador,</span> <span><em>dentro de tu computador.</em></span></h1>
+        <p class="lede">Los navegadores se hicieron para manos y ojos. KittyBox le da los suyos a tu agente: un <strong>navegador Chromium real</strong> con su propia pantalla, teclado y mouse, en una box dentro de tu computador.</p>
+        {{> install-tabs id=quick}}
+      </div>
+      <!--
+        The nest: a robot at a computer (mascot.svg), inside a box (the lime window), inside your computer (the outer screen).
+        Mascot slot: <img class="nest-cat">, viewBox 480 x 296 (about 1.62 : 1), transparent, drawn to its edges.
+        It renders from about 230 px wide (phones) to about 430 px wide (desktop), object-fit: contain, anchored bottom.
+        To swap the art, replace assets/mascot.svg and nothing else. The paws and the tiny cursor move inside that file.
+      -->
+      <div class="nest-wrap">
+        <div class="nest" role="img" aria-label="Ilustración: un gato robot trabaja frente a un computador de escritorio. Su escritorio está dentro de una ventana llamada work, que es una box, y esa ventana está abierta en una pantalla más grande: tu computador. El cursor de una persona entra a la box.">
+          <div class="nest-world" aria-hidden="true">
+            <div class="nest-bar"><span class="lights"><i></i><i></i><i></i></span><b>tu computador</b><span class="sp"><span class="live"></span>3 boxes arriba</span></div>
+            <div class="nest-term">
+              <p class="q"><span>&gt;</span>pausa la campaña que se pasó del presupuesto</p>
+              <p class="l"><b>work</b> hace clic en Pausar</p>
+              <p class="r">pausada</p>
+            </div>
+            <div class="nest-dock"><span class="on">work</span><span>inbox</span><span>qa</span></div>
+            <div class="nest-box">
+              <div class="kbox-bar"><b>work</b><span class="meta">una box</span><span class="pill">agente al mando</span></div>
+              <div class="nest-room"><img class="nest-cat" src="{{assets}}mascot.svg" alt="" width="480" height="296"></div>
+            </div>
+            <span class="cur cur-h nest-you"><svg viewBox="0 0 16 20"><path d="M1 1v15l4-3.6 2.7 6.1 2.4-1.1-2.7-6 5.4-.3z"/></svg><span>tú</span></span>
+          </div>
+        </div>
+        <p class="nest-path" aria-hidden="true"><span>tu computador</span><i>›</i><span>una box</span><i>›</i><span>un robot frente a un navegador</span></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= WALKTHROUGH (animated, drawn: see demo/index.html) ================= -->
+<section class="walk" id="walkthrough" aria-labelledby="h-walk">
+  <div class="wrap">
+    <div class="walk-head">
+      <h2 id="h-walk">Mira el recorrido de 40 segundos</h2>
+      <a class="btn btn-sm" href="../demo/?lang=es" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-pop"/></svg>Abrir en pantalla completa</a>
+    </div>
+    <div class="walk-frame">
+      <iframe src="../demo/?lang=es" title="Recorrido animado de KittyBox: un pedido, dos boxes trabajando a la vez y una persona que entra a la misma pantalla" loading="lazy" allow="fullscreen"></iframe>
+    </div>
+    <p class="bay-cap">Es una animación, no una grabación: todo lo que aparece es inventado.</p>
+  </div>
+</section>
+
+<!-- ================= THE JOURNEY: three plain steps ================= -->
+<section id="start" aria-labelledby="h-start">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Cómo se empieza</p>
+      <h2 id="h-start">Tres pasos. Cerca de un minuto.</h2>
+    </div>
+    <ol class="points journey">
+      <li class="point">
+        <svg class="point-art" viewBox="0 0 240 96" aria-hidden="true"><rect class="pa-w" x="34" y="10" width="172" height="78" rx="8"/><text class="pa-t" x="46" y="29">&gt; Instala KittyBox…</text><rect class="pa-s" x="46" y="38" width="140" height="7" rx="3.5"/><rect class="pa-s" x="46" y="51" width="96" height="7" rx="3.5"/><path class="pa-l" d="M34 66h172"/><circle class="pa-a" cx="54" cy="77" r="7"/><path class="pa-k" d="m50.800 77 2.300 2.300 4.200-4.600"/><rect class="pa-s" x="68" y="73.500" width="58" height="7" rx="3.5"/></svg>
+        <p class="point-n">Paso 1</p>
+        <h3>Pega un mensaje en Claude Code</h3>
+        <p>Lo instala todo en cerca de un minuto y te muestra una dirección y una contraseña.</p>
+      </li>
+      <li class="point">
+        <svg class="point-art" viewBox="0 0 240 96" aria-hidden="true"><rect class="pa-w" x="34" y="10" width="172" height="78" rx="8"/><rect class="pa-s" x="44" y="17" width="152" height="12" rx="6"/><rect class="pa-w" x="44" y="38" width="46" height="40" rx="5"/><rect class="pa-w" x="97" y="38" width="46" height="40" rx="5"/><rect class="pa-w" x="150" y="38" width="46" height="40" rx="5"/><rect class="pa-s" x="50" y="44" width="22" height="5" rx="2.5"/><rect class="pa-s" x="103" y="44" width="22" height="5" rx="2.5"/><rect class="pa-s" x="156" y="44" width="22" height="5" rx="2.5"/><path class="pa-a" d="M62 54v12l3.200-2.900 2.100 4.900 2-.900-2.200-4.800 4.300-.300z"/><path class="pa-a" d="M118 56v12l3.200-2.900 2.100 4.900 2-.900-2.200-4.800 4.300-.300z"/><path class="pa-h" d="M168 53v12l3.200-2.900 2.100 4.900 2-.900-2.200-4.800 4.300-.300z"/></svg>
+        <p class="point-n">Paso 2</p>
+        <h3>Abre tus boxes</h3>
+        <p>Abre la dirección y escribe la contraseña: ves todas tus boxes, en vivo. Haz clic en una e inicia sesión en los sitios que usará tu agente.</p>
+      </li>
+      <li class="point">
+        <svg class="point-art" viewBox="0 0 240 96" aria-hidden="true"><rect class="pa-w" x="24" y="12" width="108" height="30" rx="8"/><text class="pa-t" x="36" y="30.500">&gt; abre mi correo</text><rect class="pa-w" x="104" y="34" width="106" height="54" rx="6"/><path class="pa-l" d="M104 46h106"/><rect class="pa-s" x="112" y="38" width="26" height="4" rx="2"/><rect class="pa-s" x="114" y="54" width="60" height="6" rx="3"/><rect class="pa-s" x="114" y="66" width="44" height="6" rx="3"/><rect class="pa-s" x="114" y="78" width="52" height="5" rx="2.500"/><path class="pa-a" d="M180 52v12l3.200-2.900 2.100 4.900 2-.900-2.200-4.800 4.300-.300z"/><path class="pa-h" d="M192 66v12l3.200-2.900 2.100 4.900 2-.900-2.200-4.800 4.300-.300z"/></svg>
+        <p class="point-n">Paso 3</p>
+        <h3>Pide</h3>
+        <p>Abre una sesión nueva de Claude Code y escribe «Abre mi correo y…». Míralo trabajar; entra tú cuando quieras.</p>
+      </li>
+    </ol>
+    <p class="more-row"><a class="more" href="install/#after">Qué pasa después de instalar <span aria-hidden="true">→</span></a></p>
+  </div>
+</section>
+
+<section id="what" aria-labelledby="h-what">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Qué es una box</p>
+      <h2 id="h-what">¿Una box es un computador o un navegador?</h2>
+      <p class="lede">Una box es un computador pequeño dentro del tuyo, con su propia pantalla, teclado, mouse, archivos y carpeta de descargas. Hoy el único programa que corre es un navegador Chromium real; más programas por box están en la <a href="how-it-works/#roadmap">hoja de ruta</a>.</p>
+    </div>
+    <p class="more-row"><a class="more" href="how-it-works/">Cómo funciona <span aria-hidden="true">→</span></a></p>
+  </div>
+</section>
+
+<section id="run" aria-labelledby="h-run">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Para qué sirve una box</p>
+      <h2 id="h-run">Una box por perfil.</h2>
+      <p class="lede">Si ya separas tus perfiles de navegador, ya conoces las boxes. Estas quedan abiertas, con la sesión iniciada, y tus agentes pueden usarlas.</p>
+      <ul class="chips profiles" aria-label="Boxes de ejemplo, una por perfil"><li>Cliente A</li><li>Cliente B</li><li>Empresa</li><li>Personal</li><li>Universidad</li></ul>
+    </div>
+    <div class="cases3">
+      <article class="ccard">
+        <figure class="kbox ubox" role="img" aria-label="La pantalla de la box empresa: una bandeja de correo con el mensaje de una factura seleccionado y su PDF guardándose en Descargas.">
+          <div class="kbox-bar"><b>empresa</b><span class="meta">una box</span><span class="pill">agente al mando</span></div>
+          <div class="rscr" aria-hidden="true"><div class="rwin">
+            <div class="rtabs"><span class="rtab act"><i></i>Recibidos (14) · Hillmail</span><span class="rtab"><i></i>Reporte de noviembre</span></div>
+            <div class="rurl"><span class="rbar"><svg><use href="{{assets}}icons.svg#i-lock"/></svg>hillmail.example/inbox</span></div>
+            <div class="rpage mailp">
+              <div class="rside">
+                <b class="rlogo"><i></i>Hillmail</b>
+                <span class="rbtn">Redactar</span>
+                <span class="on">Recibidos <em>14</em></span><span>Destacados</span><span>Enviados</span><span>Facturas <em>3</em></span><span>Archivo</span>
+              </div>
+              <div class="rmain">
+                <div class="rsearch">Buscar en el correo</div>
+                <ul class="mlist">
+                  <li><span class="av a1">MR</span><b>Marta Ruiz</b><span class="sub">Re: Horario de entrega de la próxima semana</span><time>09:42</time></li>
+                  <li class="sel"><span class="av a2">AS</span><b>Alder Supply Co.</b><span class="sub">Factura 2041 · noviembre<span class="att"><svg><use href="{{assets}}icons.svg#i-clip"/></svg>factura-2041.pdf</span></span><time>09:15</time></li>
+                  <li><span class="av a3">TO</span><b>Tom Okafor</b><span class="sub">Notas de la reunión del martes</span><time>lun</time></li>
+                  <li><span class="av a4">PP</span><b>Pinecrest Print</b><span class="sub">Factura 0388 · noviembre<span class="att"><svg><use href="{{assets}}icons.svg#i-clip"/></svg>factura-0388.pdf</span></span><time>lun</time></li>
+                  <li><span class="av a5">LW</span><b>Lin Wei</b><span class="sub">Planilla de presupuesto, actualizada</span><time>vie</time></li>
+                  <li><span class="av a1">SM</span><b>Sofía Marín</b><span class="sub">¿Almuerzo de equipo el jueves?</span><time>vie</time></li>
+                </ul>
+                <div class="dl"><b>Descargas</b><span class="dlrow"><svg><use href="{{assets}}icons.svg#i-ok"/></svg>factura-2041.pdf<em>184 KB · guardado</em></span><span class="dlrow run"><svg><use href="{{assets}}icons.svg#i-folder"/></svg>factura-0388.pdf<em>guardando…</em><i class="bar"><i style="width:62%"></i></i></span></div>
+                <span class="cur cur-a" style="--x:47;--y:37"><svg viewBox="0 0 16 20"><path d="M1 1v15l4-3.6 2.7 6.1 2.4-1.1-2.7-6 5.4-.3z"/></svg><span>agente</span></span>
+              </div>
+            </div>
+          </div></div>
+        </figure>
+          <h3>Empresa</h3>
+          <p>Correo, calendario y documentos.</p>
+      </article>
+      <article class="ccard">
+        <figure class="kbox ubox" role="img" aria-label="La pantalla de la box personal: una app de mensajería con la lista de conversaciones, una conversación abierta con un proveedor y una respuesta redactada por el agente, esperando en el campo de mensaje.">
+          <div class="kbox-bar"><b>personal</b><span class="meta">una box</span><span class="pill ask">pregunta primero</span></div>
+          <div class="rscr" aria-hidden="true"><div class="rwin">
+            <div class="rtabs"><span class="rtab act"><i></i>Tincan · Chats</span><span class="rtab"><i></i>Hillmail</span></div>
+            <div class="rurl"><span class="rbar"><svg><use href="{{assets}}icons.svg#i-lock"/></svg>tincan.example/chats</span></div>
+            <div class="rpage chatp">
+              <div class="clist">
+                <b class="rlogo"><i></i>Tincan</b>
+                <div class="crow on"><span class="av a2">MR</span><span><b>Marta · Alder Supply</b><small>¿Me confirmas la fecha de pago?</small></span><time>10:02</time></div>
+                <div class="crow"><span class="av a3">TO</span><span><b>Tom Okafor</b><small>Perfecto, nos vemos a las 4</small></span><time>09:30</time></div>
+                <div class="crow"><span class="av a5">LW</span><span><b>Familia</b><small>Lin: las fotos del domingo</small></span><time>lun</time></div>
+                <div class="crow"><span class="av a4">PP</span><span><b>Pinecrest Print</b><small>Tu pedido está listo</small></span><time>lun</time></div>
+                <div class="crow"><span class="av a1">SM</span><span><b>Sofía Marín</b><small>¡Gracias!</small></span><time>vie</time></div>
+              </div>
+              <div class="conv">
+                <div class="chead"><span class="av a2">MR</span><b>Marta · Alder Supply</b><small>en línea</small></div>
+                <div class="msgs">
+                  <p class="in">¡Hola! La factura 2041 de noviembre sigue pendiente por nuestro lado.<time>09:58</time></p>
+                  <p class="in">¿Me confirmas la fecha de pago?<time>10:02</time></p>
+                </div>
+                <div class="composer"><span class="draft"><b>Redactado por el agente · espera tu sí</b>Hola Marta, disculpa la demora. La factura 2041 está programada para pago este viernes. Te mando el comprobante apenas salga.</span><span class="send"><svg><use href="{{assets}}icons.svg#i-send"/></svg></span></div>
+              </div>
+            </div>
+          </div></div>
+        </figure>
+          <h3>Personal</h3>
+          <p>Mensajería y conversaciones. El agente redacta, tú dices que sí.</p>
+      </article>
+      <article class="ccard">
+        <figure class="kbox ubox" role="img" aria-label="La pantalla de la box cliente-a: un panel de anuncios con cifras de gasto, una barra de presupuesto mensual y cuatro campañas, una de ellas en pausa por pasarse de su presupuesto.">
+          <div class="kbox-bar"><b>cliente-a</b><span class="meta">una box</span><span class="pill">agente al mando</span></div>
+          <div class="rscr" aria-hidden="true"><div class="rwin">
+            <div class="rtabs"><span class="rtab act"><i></i>Campañas · Campaign Desk</span><span class="rtab"><i></i>Analítica del sitio</span></div>
+            <div class="rurl"><span class="rbar"><svg><use href="{{assets}}icons.svg#i-lock"/></svg>campaigndesk.example/cafe-del-puerto/campanas</span></div>
+            <div class="rpage adsp">
+              <div class="rside">
+                <b class="rlogo"><i></i>Campaign Desk</b>
+                <span class="on">Campañas</span><span>Audiencias</span><span>Creatividades</span><span>Reportes</span><span>Facturación</span>
+              </div>
+              <div class="rmain">
+                <div class="ahead"><b>Café del Puerto</b><small>Campañas · últimos 7 días</small><span class="rbtn">Nueva campaña</span></div>
+                <div class="akpis"><div><small>Gasto</small><b>$1,284</b></div><div><small>Clics</small><b>9.412</b></div><div><small>Costo por pedido</small><b>$4,10</b></div></div>
+                <div class="abudget"><small>Presupuesto mensual</small><i class="bar"><i style="width:86%"></i></i><b>$1.284 de $1.500</b></div>
+                <div class="arows">
+                  <div class="arow hd"><span>Campaña</span><span>Estado</span><span>Presupuesto usado</span><span class="num">Gasto</span></div>
+                  <div class="arow hot"><b>Lanzamiento de primavera</b><span class="stt off">En pausa</span><i class="bar over"><i style="width:100%"></i></i><span class="num">$452 / $400</span></div>
+                  <div class="arow"><b>Búsqueda de marca</b><span class="stt">Activa</span><i class="bar"><i style="width:62%"></i></i><span class="num">$310 / $500</span></div>
+                  <div class="arow"><b>Promo de fin de semana</b><span class="stt">Activa</span><i class="bar"><i style="width:76%"></i></i><span class="num">$340 / $450</span></div>
+                  <div class="arow"><b>Retargeting</b><span class="stt">Activa</span><i class="bar"><i style="width:61%"></i></i><span class="num">$182 / $300</span></div>
+                </div>
+                <span class="cur cur-a" style="--x:44;--y:60"><svg viewBox="0 0 16 20"><path d="M1 1v15l4-3.6 2.7 6.1 2.4-1.1-2.7-6 5.4-.3z"/></svg><span>agente</span></span>
+              </div>
+            </div>
+          </div></div>
+        </figure>
+          <h3>Un cliente</h3>
+          <p>Sus redes sociales y cuentas de anuncios.</p>
+      </article>
+    </div>
+    <p class="more-row"><a class="more" href="use-cases/">Más ejemplos <span aria-hidden="true">→</span></a></p>
+  </div>
+</section>
+
+<section id="why" aria-labelledby="h-why">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Por qué sirve</p>
+      <h2 id="h-why">El sitio real, con tu sesión iniciada.</h2>
+    </div>
+    <ul class="why">
+      <li>Tu WhatsApp Web, tu Gmail, tus paneles y sitios de gestión: inicias sesión una vez y quedan disponibles para tu agente cuando los necesite.</li>
+      <li>Lo que la API no puede, lo hace la box: el agente saca los números por la API y después abre el panel en una box para revisar lo que ve una persona, o para terminar el paso que solo existe en la interfaz web.</li>
+      <li>Cada cuenta en su propia box. Nada se mezcla.</li>
+      <li>Varios agentes a la vez. Miras, o tomas el control.</li>
+    </ul>
+    <p class="private"><strong>Privado por diseño.</strong> Todo corre en tu propio computador o en tu propio servidor. Tus sesiones y archivos se quedan ahí: KittyBox no envía nada hacia afuera. Sin cuenta, sin ningún servicio nuestro en la nube. Código abierto (Apache-2.0): puedes leer cada línea.</p>
+  </div>
+</section>
+
+<section id="works-with" aria-labelledby="h-works" class="slim">
+  <div class="wrap">
+    <div class="ww">
+      <h2 id="h-works">Funciona con</h2>
+      <ul class="soon ww-now"><li><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-claude"/></svg>Claude Code</li><li><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-openai"/></svg>Codex CLI</li></ul>
+      <p class="ww-l">Próximamente</p>
+      <ul class="soon ww-soon"><li><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-gemini"/></svg>Gemini CLI</li><li><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-cursor"/></svg>Cursor</li><li><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-vscode"/></svg>VS Code</li><li><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-opencode"/></svg>OpenCode</li><li><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-cline"/></svg>Cline</li><li><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-openai"/></svg>ChatGPT</li></ul>
+      <a class="more" href="install/#connect">Conecta tu agente <span aria-hidden="true">→</span></a>
+    </div>
+    <p class="os-note">{{s.platforms}}</p>
+  </div>
+</section>
+
+<section id="community" aria-labelledby="h-community">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Código abierto</p>
+      <h2 id="h-community">Ayúdanos a darle forma.</h2>
+      <p class="lede">KittyBox es de código abierto. Cuéntanos qué correrías en una box, abre un issue o manda un pull request.</p>
+    </div>
+    <p class="comm-links">
+      <a class="btn" href="{{s.repo}}/issues"><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-gh"/></svg>Ideas y problemas</a>
+      <a class="btn" href="{{s.repo}}/blob/main/CONTRIBUTING.md"><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-book"/></svg>Cómo contribuir</a>
+      <a class="btn" href="how-it-works/#roadmap"><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-star"/></svg>Hoja de ruta</a>
+    </p>
+  </div>
+</section>
+

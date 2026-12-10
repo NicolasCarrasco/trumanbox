@@ -1,0 +1,211 @@
+<!--meta {"title": "Casos de uso de KittyBox — una box por perfil", "description": "Qué se corre en una box: el perfil del trabajo, una bandeja siempre abierta, una box por cliente, QA, portales sin API. Y cómo se compara KittyBox con un navegador en la nube."} -->
+
+<section class="hero sub">
+  <div class="wrap">
+    <p class="eyebrow">Qué puedes correr en una box</p>
+    <h1>Una box por perfil.</h1>
+    <p class="lede">Una box es como un perfil de navegador que nunca se cierra. Si ya mantienes perfiles de navegador separados (trabajo, personal, uno para un cliente), ya sabes cómo organizar tus boxes. Es la misma división, solo que cada uno vive en su propia box: un computador pequeño dentro del tuyo, siempre encendido, que tus agentes pueden usar. Hoy el único programa que corre una box es un navegador Chromium real. No se importa nada: inicias sesión una vez, dentro de la box.</p>
+    <ul class="chips profiles" aria-label="Boxes de ejemplo, una por perfil"><li>Cliente A</li><li>Cliente B</li><li>Empresa</li><li>Personal</li><li>Universidad</li></ul>
+    <p class="note-line">Tu WhatsApp Web, tu Gmail, tus paneles y sitios de gestión: inicias sesión una vez y quedan disponibles para tu agente cuando los necesite.</p>
+  </div>
+</section>
+
+<section id="examples">
+  <div class="wrap">
+    <p class="cgroup">Las tres que el autor usa todos los días</p>
+    <div class="cases">
+
+      <article class="case">
+        <figure class="kbox ubox" role="img" aria-label="La pantalla de la box work: una bandeja de correo con el mensaje de una factura seleccionado y su PDF guardándose en Descargas.">
+          <div class="kbox-bar"><b>work</b><span class="meta">una box</span><span class="pill">agente al mando</span></div>
+          <div class="rscr" aria-hidden="true"><div class="rwin">
+            <div class="rtabs"><span class="rtab act"><i></i>Recibidos (14) · Hillmail</span><span class="rtab"><i></i>Reporte de noviembre</span></div>
+            <div class="rurl"><span class="rbar"><svg><use href="{{assets}}icons.svg#i-lock"/></svg>hillmail.example/inbox</span></div>
+            <div class="rpage mailp">
+              <div class="rside">
+                <b class="rlogo"><i></i>Hillmail</b>
+                <span class="rbtn">Redactar</span>
+                <span class="on">Recibidos <em>14</em></span><span>Destacados</span><span>Enviados</span><span>Facturas <em>3</em></span><span>Archivo</span>
+              </div>
+              <div class="rmain">
+                <div class="rsearch">Buscar en el correo</div>
+                <ul class="mlist">
+                  <li><span class="av a1">MR</span><b>Marta Ruiz</b><span class="sub">Re: Horario de entrega de la próxima semana</span><time>09:42</time></li>
+                  <li class="sel"><span class="av a2">AS</span><b>Alder Supply Co.</b><span class="sub">Factura 2041 · noviembre<span class="att"><svg><use href="{{assets}}icons.svg#i-clip"/></svg>factura-2041.pdf</span></span><time>09:15</time></li>
+                  <li><span class="av a3">TO</span><b>Tom Okafor</b><span class="sub">Notas de la reunión del martes</span><time>lun</time></li>
+                  <li><span class="av a4">PP</span><b>Pinecrest Print</b><span class="sub">Factura 0388 · noviembre<span class="att"><svg><use href="{{assets}}icons.svg#i-clip"/></svg>factura-0388.pdf</span></span><time>lun</time></li>
+                  <li><span class="av a5">LW</span><b>Lin Wei</b><span class="sub">Planilla de presupuesto, actualizada</span><time>vie</time></li>
+                  <li><span class="av a1">SM</span><b>Sofía Marín</b><span class="sub">¿Almuerzo de equipo el jueves?</span><time>vie</time></li>
+                </ul>
+                <div class="dl"><b>Descargas</b><span class="dlrow"><svg><use href="{{assets}}icons.svg#i-ok"/></svg>factura-2041.pdf<em>184 KB · guardado</em></span><span class="dlrow run"><svg><use href="{{assets}}icons.svg#i-folder"/></svg>factura-0388.pdf<em>guardando…</em><i class="bar"><i style="width:62%"></i></i></span></div>
+                <span class="cur cur-a" style="--x:47;--y:37"><svg viewBox="0 0 16 20"><path d="M1 1v15l4-3.6 2.7 6.1 2.4-1.1-2.7-6 5.4-.3z"/></svg><span>agente</span></span>
+              </div>
+            </div>
+          </div></div>
+        </figure>
+        <div class="case-copy">
+          <p class="mini-name">work</p>
+          <h3>Tu perfil de trabajo</h3>
+          <p>El correo de la empresa, el calendario, los documentos y las herramientas internas que no tienen API quedan con la sesión iniciada. Los agentes ordenan la bandeja de entrada, bajan las facturas del mes a la carpeta de descargas y llenan los reportes.</p>
+        </div>
+      </article>
+
+      <article class="case">
+        <figure class="kbox ubox" role="img" aria-label="La pantalla de la box inbox: una app de mensajería con la lista de conversaciones, una conversación abierta con un proveedor y una respuesta redactada por el agente, esperando en el campo de mensaje.">
+          <div class="kbox-bar"><b>inbox</b><span class="meta">una box</span><span class="pill ask">pregunta primero</span></div>
+          <div class="rscr" aria-hidden="true"><div class="rwin">
+            <div class="rtabs"><span class="rtab act"><i></i>Tincan · Chats</span><span class="rtab"><i></i>Hillmail</span></div>
+            <div class="rurl"><span class="rbar"><svg><use href="{{assets}}icons.svg#i-lock"/></svg>tincan.example/chats</span></div>
+            <div class="rpage chatp">
+              <div class="clist">
+                <b class="rlogo"><i></i>Tincan</b>
+                <div class="crow on"><span class="av a2">MR</span><span><b>Marta · Alder Supply</b><small>¿Me confirmas la fecha de pago?</small></span><time>10:02</time></div>
+                <div class="crow"><span class="av a3">TO</span><span><b>Tom Okafor</b><small>Perfecto, nos vemos a las 4</small></span><time>09:30</time></div>
+                <div class="crow"><span class="av a5">LW</span><span><b>Familia</b><small>Lin: las fotos del domingo</small></span><time>lun</time></div>
+                <div class="crow"><span class="av a4">PP</span><span><b>Pinecrest Print</b><small>Tu pedido está listo</small></span><time>lun</time></div>
+                <div class="crow"><span class="av a1">SM</span><span><b>Sofía Marín</b><small>¡Gracias!</small></span><time>vie</time></div>
+              </div>
+              <div class="conv">
+                <div class="chead"><span class="av a2">MR</span><b>Marta · Alder Supply</b><small>en línea</small></div>
+                <div class="msgs">
+                  <p class="in">¡Hola! La factura 2041 de noviembre sigue pendiente por nuestro lado.<time>09:58</time></p>
+                  <p class="in">¿Me confirmas la fecha de pago?<time>10:02</time></p>
+                </div>
+                <div class="composer"><span class="draft"><b>Redactado por el agente · espera tu sí</b>Hola Marta, disculpa la demora. La factura 2041 está programada para pago este viernes. Te mando el comprobante apenas salga.</span><span class="send"><svg><use href="{{assets}}icons.svg#i-send"/></svg></span></div>
+              </div>
+            </div>
+          </div></div>
+        </figure>
+        <div class="case-copy">
+          <p class="mini-name">inbox</p>
+          <h3>Tu mensajería y tu correo, siempre abiertos</h3>
+          <p>WhatsApp Web, tu correo y tus conversaciones quedan abiertos en una box, como en un segundo computador. Vinculas WhatsApp Web una vez con el código QR, igual que cualquier otro dispositivo, y un agente puede leer, redactar y responder. En «Pregunta primero» se le indica que espere tu sí antes de enviar; en «Total», que envíe por su cuenta.</p>
+          <p class="mini-fine">WhatsApp ve la box como un dispositivo vinculado más, y se aplican sus condiciones. La pantalla de este ejemplo es una app de mensajería genérica.</p>
+        </div>
+      </article>
+
+      <article class="case">
+        <figure class="kbox ubox" role="img" aria-label="La pantalla de la box client-a: un panel de anuncios con cifras de gasto, una barra de presupuesto mensual y cuatro campañas, una de ellas en pausa por pasarse de su presupuesto.">
+          <div class="kbox-bar"><b>client-a</b><span class="meta">una box</span><span class="pill">agente al mando</span></div>
+          <div class="rscr" aria-hidden="true"><div class="rwin">
+            <div class="rtabs"><span class="rtab act"><i></i>Campañas · Campaign Desk</span><span class="rtab"><i></i>Analítica del sitio</span></div>
+            <div class="rurl"><span class="rbar"><svg><use href="{{assets}}icons.svg#i-lock"/></svg>campaigndesk.example/cafe-del-puerto/campanas</span></div>
+            <div class="rpage adsp">
+              <div class="rside">
+                <b class="rlogo"><i></i>Campaign Desk</b>
+                <span class="on">Campañas</span><span>Audiencias</span><span>Creatividades</span><span>Reportes</span><span>Facturación</span>
+              </div>
+              <div class="rmain">
+                <div class="ahead"><b>Café del Puerto</b><small>Campañas · últimos 7 días</small><span class="rbtn">Nueva campaña</span></div>
+                <div class="akpis"><div><small>Gasto</small><b>$1,284</b></div><div><small>Clics</small><b>9.412</b></div><div><small>Costo por pedido</small><b>$4,10</b></div></div>
+                <div class="abudget"><small>Presupuesto mensual</small><i class="bar"><i style="width:86%"></i></i><b>$1.284 de $1.500</b></div>
+                <div class="arows">
+                  <div class="arow hd"><span>Campaña</span><span>Estado</span><span>Presupuesto usado</span><span class="num">Gasto</span></div>
+                  <div class="arow hot"><b>Lanzamiento de primavera</b><span class="stt off">En pausa</span><i class="bar over"><i style="width:100%"></i></i><span class="num">$452 / $400</span></div>
+                  <div class="arow"><b>Búsqueda de marca</b><span class="stt">Activa</span><i class="bar"><i style="width:62%"></i></i><span class="num">$310 / $500</span></div>
+                  <div class="arow"><b>Promo de fin de semana</b><span class="stt">Activa</span><i class="bar"><i style="width:76%"></i></i><span class="num">$340 / $450</span></div>
+                  <div class="arow"><b>Retargeting</b><span class="stt">Activa</span><i class="bar"><i style="width:61%"></i></i><span class="num">$182 / $300</span></div>
+                </div>
+                <span class="cur cur-a" style="--x:44;--y:60"><svg viewBox="0 0 16 20"><path d="M1 1v15l4-3.6 2.7 6.1 2.4-1.1-2.7-6 5.4-.3z"/></svg><span>agente</span></span>
+              </div>
+            </div>
+          </div></div>
+        </figure>
+        <div class="case-copy">
+          <p class="mini-name">client-a</p>
+          <h3>Un perfil por cliente o por marca</h3>
+          <p>Cuentas de anuncios, el CMS de un cliente, paneles de redes sociales: cada identidad en su propia box, para que cada cuenta haga su propio trabajo. Varios agentes pueden trabajar en la misma box a la vez, cada uno en sus ventanas.</p>
+        </div>
+      </article>
+    </div>
+
+    <p class="cgroup">También sirve para</p>
+    <ul class="also">
+      <li><b>qa</b><strong>Una box limpia para QA</strong>Sin sesiones iniciadas. Recorre el checkout de staging después de cada despliegue y lee la consola en busca de errores.</li>
+      <li><b>backoffice</b><strong>Portales sin API</strong>Portales de proveedores, de servicios y del Estado: inicias sesión una vez y el agente baja las cartolas de cada mes.</li>
+      <li><b>tracker</b><strong>Varios agentes, una sesión</strong>Varias sesiones comparten la box que tiene abierto tu gestor de proyectos. Cada una trabaja en sus ventanas.</li>
+    </ul>
+    <p class="cgroup">API + box en una misma tarea</p>
+    <ol class="ask-steps">
+      <li><strong>Por la API.</strong> El agente saca el gasto en anuncios y los pedidos de la semana pasada. Rápido y exacto.</li>
+      <li><strong>En la box.</strong> Abre el mismo panel, con tu sesión iniciada, y revisa que lo que ve una persona calce con esos números.</li>
+      <li><strong>Todavía en la box.</strong> Termina el paso que solo existe en la interfaz web, como pausar la campaña que se pasó del presupuesto, y te cuenta lo que hizo.</li>
+    </ol>
+    <p class="note-line">Son ejemplos de uso, no historias de clientes: las pantallas son dibujos, y las apps, personas y empresas que aparecen son inventadas. Una box hace lo que pueda hacer la cuenta que tiene la sesión iniciada.</p>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Comparar</p>
+      <h2>KittyBox frente a un navegador en la nube</h2>
+      <p class="lede">Si ya probaste darle un navegador a un agente, lo más probable es que lo arrendaras por hora. Esta es la diferencia, sin maquillaje, incluido dónde gana el arriendo.</p>
+    </div>
+    <div class="tbl-wrap">
+      <table class="cmp cmp2 stack">
+        <thead>
+          <tr>
+            <th scope="col"><span class="vh">Característica</span></th>
+            <th scope="col" class="us">KittyBox</th>
+            <th scope="col">Un navegador en la nube</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Dónde corre</th>
+            <td class="us" data-l="KittyBox"><b>En tu máquina</b><small>Un contenedor en un notebook, un PC que te sobre o un VPS.</small></td>
+            <td data-l="Un navegador en la nube"><b>En la nube del proveedor</b><small>Algunos publican un núcleo de código abierto que puedes alojar tú.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Dónde viven tus sesiones</th>
+            <td class="us" data-l="KittyBox"><b>En tu disco</b><span class="edge">Ventaja</span><small>Un perfil de Chromium por box, en un volumen de datos que controlas tú.</small></td>
+            <td data-l="Un navegador en la nube"><b>Con el proveedor</b><small>Perfiles o contextos guardados, almacenados de su lado.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Precio</th>
+            <td class="us" data-l="KittyBox"><b>Gratis</b><span class="edge">Ventaja</span><small>Apache-2.0, sin cobro por hora. Pagas la máquina, que quizá ya tienes.</small></td>
+            <td data-l="Un navegador en la nube"><b>Por consumo</b><small>Por hora de navegador o por plan, casi siempre con un nivel gratuito.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Varios agentes aislados en una misma sesión</th>
+            <td class="us" data-l="KittyBox"><span class="y">Sí</span><span class="edge">Ventaja</span><small>Cada sesión trabaja en sus propias ventanas; las ventanas emergentes siguen a quien las abrió.</small></td>
+            <td data-l="Un navegador en la nube"><span class="p">Depende</span><small>Lo habitual es una sesión viva por perfil. Algunos proveedores ya comparten un inicio de sesión entre navegadores en paralelo.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">RDP a la pantalla del agente</th>
+            <td class="us" data-l="KittyBox"><span class="y">Sí</span><span class="edge">Ventaja</span><small>Un puerto y una contraseña por box, con el cliente de escritorio remoto que ya tienes.</small></td>
+            <td data-l="Un navegador en la nube"><span class="n">No</span><small>En su lugar, una vista en vivo dentro de una página web.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Traspaso a una persona</th>
+            <td class="us" data-l="KittyBox"><span class="y">Sí</span><small>Visor web o RDP, sobre la misma pantalla que usa el agente.</small></td>
+            <td data-l="Un navegador en la nube"><span class="y">Sí</span><small>Enlaces de vista en vivo, muchas veces incrustables en tu propia aplicación. Lo hacen bien.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Puesta en marcha</th>
+            <td class="us" data-l="KittyBox"><b>Un prompt a tu agente</b><small>O un comando y un asistente. Después, la máquina es tuya: te toca mantenerla andando y al día.</small></td>
+            <td data-l="Un navegador en la nube"><b>Sin instalación</b><span class="edge">Ventaja</span><small>Una llave de API y ya estás andando. Nada que mantener.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Escala</th>
+            <td class="us" data-l="KittyBox"><b>Hasta donde dé tu RAM</b><small>Hasta diez boxes por instalación.</small></td>
+            <td data-l="Un navegador en la nube"><b>Elástica</b><span class="edge">Ventaja</span><small>Cientos de navegadores a pedido, que desaparecen cuando terminas.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Proxies y regiones</th>
+            <td class="us" data-l="KittyBox"><b>Tu propia red</b><small>Nada administrado. Una box sale por la conexión que tenga su máquina.</small></td>
+            <td data-l="Un navegador en la nube"><b>Administrados</b><span class="edge">Ventaja</span><small>Grupos de proxies y regiones a elección, operados por ellos.</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Elígelo si</th>
+            <td class="us" data-l="KittyBox"><small style="margin:0">Tus agentes trabajan todos los días en cuentas que son tuyas y los quieres en tu propio equipo.</small></td>
+            <td data-l="Un navegador en la nube"><small style="margin:0">Necesitas muchos navegadores por poco tiempo y ningún servidor que cuidar.</small></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="cmp-note">«Un navegador en la nube» es una categoría, no un producto: los proveedores son distintos y cambian rápido, así que revisa su documentación antes de decidir. Ninguna de las ideas de KittyBox es nueva por sí sola. Lo que hace es juntarlas en un solo sistema que corre en tu máquina y sumarles RDP a la pantalla del propio agente.</p>
+  </div>
+</section>
+

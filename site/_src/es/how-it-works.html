@@ -1,0 +1,470 @@
+<!--meta {"title": "Cómo funciona KittyBox — un contenedor, una pantalla real por box", "description": "KittyBox por dentro: tres puertas a una misma pantalla (MCP, visor web, RDP), cómo comparten una box los agentes, el sueño y la memoria, qué corre en el contenedor y los proyectos de código abierto en que se apoya."} -->
+
+<section class="hero sub">
+  <div class="wrap">
+    <p class="eyebrow">Cómo funciona</p>
+    <h1>Un contenedor. Adentro, cada box es un usuario de Linux con su pantalla.</h1>
+    <p class="lede">KittyBox corre en un contenedor de Docker: un paquete cerrado que corre aparte del resto de tu computador. Adentro no hay magia ni nada propietario: Chromium, una pantalla virtual, el servidor MCP de Playwright (las herramientas de navegador que usan los agentes) detrás de un filtro y xrdp para el escritorio remoto. Todo responde solo en <code>127.0.0.1</code>, tu propio computador.</p>
+    <p class="note-line"><strong>¿Una box es un computador o un navegador?</strong> Una box es un computador pequeño dentro del tuyo: su propia pantalla, teclado, mouse, archivos y carpeta de descargas. Hoy el único programa que corre es un navegador Chromium real. Más programas por box están en <a href="#roadmap">lo que viene</a>.</p>
+    <!-- La bahía: decorativa; el aria-label la describe para lectores de pantalla -->
+    <div class="bay" role="img" aria-label="Animación: un agente de IA trabaja desde una terminal en tres boxes de navegador a la vez. Una box pide iniciar sesión, una persona entra por RDP, escribe el código de verificación y el agente sigue solo.">
+      <div class="bay-top" aria-hidden="true">
+        <span class="lights"><i></i><i></i><i></i></span>
+        <span><b>kittybox</b> <span class="hide-s">· localhost:6900</span></span>
+        <span class="sp"><span class="live"></span>3 boxes activas</span>
+      </div>
+      <div class="bay-grid" aria-hidden="true">
+        <div class="term">
+          <div class="term-body">
+            <p class="ln q"><span class="pr">&gt;</span> <span class="ty">Guarda las facturas de noviembre, prueba el checkout de staging y pausa el anuncio que gastó de más.</span></p>
+            <p class="ln t" data-l="1"><b class="tg tg-work">work</b> browser_click <i>"Facturas · noviembre"</i></p>
+            <p class="ln r" data-l="1r">14 mensajes · adjuntos en otra pestaña</p>
+            <p class="ln t" data-l="2"><b class="tg tg-qa">qa</b> browser_click <i>"Hacer pedido"</i></p>
+            <p class="ln r" data-l="2r">el checkout pasa · 0 errores en consola</p>
+            <p class="ln t" data-l="3"><b class="tg tg-ads">ads</b> browser_navigate <i>cuentas de anuncios</i></p>
+            <p class="ln r" data-l="3r">pide iniciar sesión · falta un código 2FA</p>
+            <p class="ln t" data-l="4"><b class="tg tg-ads">ads</b> box_view</p>
+            <p class="ln r" data-l="4r">pasa a una persona · visor o RDP :3392</p>
+            <p class="ln h" data-l="5">entró una persona por RDP · pone el código</p>
+            <p class="ln h" data-l="5r">listo · la pantalla vuelve al agente</p>
+            <p class="ln t" data-l="6"><b class="tg tg-ads">ads</b> browser_click <i>"Pausar anuncio"</i></p>
+            <p class="ln r" data-l="6r">pausado · siguió donde había quedado</p>
+            <p class="ln ok" data-l="7">✓ Listo · 3 boxes · 1 traspaso a una persona</p>
+          </div>
+          <div class="term-foot">
+            <span class="st st-run"><span class="spin"></span>trabajando en 3 boxes…</span>
+            <span class="st st-wait"><span class="spin"></span>esperando a una persona en ads…</span>
+            <span class="st st-done">✓ terminado</span>
+            <span class="caret" style="margin-left:auto"></span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <!-- featured box: ads -->
+          <div class="kbox kbox-main">
+            <div class="kbox-bar"><b>ads</b><span class="meta">pantalla :3 · RDP 3392</span><span class="pill"><span class="p-a">agente al mando</span><span class="p-h">falta una persona</span></span></div>
+            <div class="screen">
+              <div class="win">
+                <div class="tabs"><span class="tab act"></span><span class="tab"></span></div>
+                <div class="url"></div>
+                <div class="pages">
+                  <div class="page dash">
+                    <div class="col side"><span class="sk d" style="width:80%;height:2.6cqw"></span><span class="sk"></span><span class="sk" style="width:70%"></span><span class="sk"></span><span class="sk" style="width:55%"></span><span class="sk" style="width:85%"></span></div>
+                    <div class="col main">
+                      <div class="kpis"><div class="kpi"><span class="sk"></span><span class="sk"></span></div><div class="kpi"><span class="sk"></span><span class="sk"></span></div><div class="kpi"><span class="sk"></span><span class="sk"></span></div></div>
+                      <div class="chart"><i style="height:34%"></i><i style="height:42%"></i><i style="height:38%"></i><i style="height:51%"></i><i style="height:47%"></i><i class="hot" style="height:78%"></i><i class="hot" style="height:92%"></i><i style="height:44%"></i><i style="height:40%"></i></div>
+                      <div class="trow"><span class="sk" style="width:26%"></span><span class="sk" style="width:12%"></span><span class="tog"></span></div>
+                      <div class="trow"><span class="sk" style="width:20%"></span><span class="sk" style="width:14%"></span><span class="tog"></span></div>
+                      <div class="trow target"><span class="sk d" style="width:32%"></span><span class="sk" style="width:10%"></span><span class="state"><span class="s1">ACTIVO</span><span class="s2">PAUSADO</span></span><span class="tog" style="margin-left:0"></span></div>
+                    </div>
+                  </div>
+                  <div class="page login alt">
+                    <div class="card">
+                      <span class="lock"><svg><use href="{{assets}}icons.svg#i-lock"/></svg></span>
+                      <strong>Inicia sesión para seguir</strong>
+                      <div class="fld"><span class="sk"></span></div>
+                      <small>Código de verificación</small>
+                      <div class="fld code-f"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                      <div class="go"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <span class="cur cur-a" data-c="ads" style="--x:62;--y:78"><svg viewBox="0 0 16 20"><path d="M1 1v15l4-3.6 2.7 6.1 2.4-1.1-2.7-6 5.4-.3z"/></svg><span>agente</span></span>
+              <span class="cur cur-h" data-c="you" style="--x:96;--y:96"><svg viewBox="0 0 16 20"><path d="M1 1v15l4-3.6 2.7 6.1 2.4-1.1-2.7-6 5.4-.3z"/></svg><span>tú · RDP</span></span>
+              <span class="badge b-need"><svg><use href="{{assets}}icons.svg#i-lock"/></svg>Falta iniciar sesión · el agente espera</span>
+              <span class="badge b-human"><svg><use href="{{assets}}icons.svg#i-user"/></svg>Entró una persona por RDP</span>
+              <span class="badge b-back"><svg><use href="{{assets}}icons.svg#i-ok"/></svg>El agente siguió</span>
+            </div>
+          </div>
+
+          <!-- work -->
+          <div class="kbox kbox-sm kbox-work">
+            <div class="kbox-bar"><b>work</b><span class="meta">:1</span><span class="pill">agente</span></div>
+            <div class="screen">
+              <div class="win">
+                <div class="tabs"><span class="tab act"></span><span class="tab new"></span></div>
+                <div class="url"></div>
+                <div class="pages">
+                  <div class="page inbox"><div class="col list">
+                    <div class="mrow"><span class="sk"></span><span class="sk s"></span></div>
+                    <div class="mrow hit"><span class="sk d"></span><span class="sk s"></span></div>
+                    <div class="mrow"><span class="sk"></span><span class="sk s"></span></div>
+                    <div class="mrow"><span class="sk"></span><span class="sk s"></span></div>
+                  </div></div>
+                  <div class="page doc alt"><div class="col" style="flex:1">
+                    <span class="sk d" style="width:46%;height:3.4cqw"></span><span class="sk" style="width:82%"></span><span class="sk" style="width:64%"></span>
+                    <div class="tbl"><span class="sk"></span><span class="sk"></span><span class="sk v"></span><span class="sk"></span><span class="sk"></span><span class="sk v"></span><span class="sk"></span><span class="sk"></span><span class="sk v"></span></div>
+                  </div></div>
+                </div>
+              </div>
+              <span class="cur cur-a" data-c="work" style="--x:70;--y:70"><svg viewBox="0 0 16 20"><path d="M1 1v15l4-3.6 2.7 6.1 2.4-1.1-2.7-6 5.4-.3z"/></svg></span>
+            </div>
+          </div>
+
+          <!-- qa -->
+          <div class="kbox kbox-sm kbox-qa">
+            <div class="kbox-bar"><b>qa</b><span class="meta">:2</span><span class="pill">agente</span></div>
+            <div class="screen">
+              <div class="win">
+                <div class="tabs"><span class="tab act"></span></div>
+                <div class="url"></div>
+                <div class="pages">
+                  <div class="page"><span class="shot"></span><div class="col form"><span class="sk d" style="width:70%;height:3cqw"></span><span class="sk" style="width:90%"></span><span class="in"></span><span class="in"></span><span class="buy"></span></div></div>
+                </div>
+              </div>
+              <span class="toast">200 OK</span>
+              <span class="cur cur-a" data-c="qa" style="--x:30;--y:40"><svg viewBox="0 0 16 20"><path d="M1 1v15l4-3.6 2.7 6.1 2.4-1.1-2.7-6 5.4-.3z"/></svg></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="bay-cap">Una sesión de agente trabajando en tres boxes a la vez. Un sitio pide un código de verificación, entra una persona por RDP y el agente sigue.</p>
+  </div>
+</section>
+
+<section id="box">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">A cada gato, su box</p>
+      <h2>Cada box es un computador chico y real.</h2>
+      <p class="lede">Los desarrolladores le dicen «box» a un computador. Cada una tiene su propia pantalla, teclado, mouse y archivos, y hoy corre un solo programa: un navegador Chromium real. Corre varias en una sola máquina y tienes <strong>un pequeño grupo de computadores separados en el equipo que ya estás pagando</strong>.</p>
+    </div>
+      <dl class="spec">
+        <div><dt>Pantalla</dt><dd>La suya propia. El agente, el visor web y el RDP miran la misma.</dd></div>
+        <div><dt>Teclado y mouse</dt><dd>Entrada real sobre esa pantalla, del agente o tuya.</dd></div>
+        <div><dt>Navegador</dt><dd>Un Chromium real, con ventana, pestañas y un perfil normal.</dd></div>
+        <div><dt>Archivos</dt><dd>Una carpeta de descargas y otra de salidas, en tu disco.</dd></div>
+        <div><dt>Sesiones</dt><dd>Guardadas en el perfil de la box. Inicias sesión una vez y queda iniciada.</dd></div>
+        <div><dt>Identidad</dt><dd>Su propio usuario de Linux. Una box no puede leer las cookies de otra.</dd></div>
+      </dl>
+  </div>
+</section>
+
+<section id="doors">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Tres puertas, una pantalla</p>
+      <h2 id="h-doors">Los agentes entran por MCP. Tú entras por el visor o por RDP.</h2>
+      <p class="lede">MCP es la forma estándar en que los agentes suman herramientas. RDP es el protocolo de escritorio remoto que Windows trae incluido. Las tres puertas llegan a la misma pantalla, así que lo que ves es exactamente lo que el agente está haciendo, en vivo.</p>
+    </div>
+    <div class="doors">
+      <article class="door">
+        <p class="door-n"><b>01</b> Para agentes<svg aria-hidden="true"><use href="{{assets}}icons.svg#i-term"/></svg></p>
+        <h3>MCP por HTTP</h3>
+        <p>Cualquier cliente MCP se conecta con una URL y un token (una clave secreta larga), e indica la box en cada llamada. Recibe las herramientas de navegador de Playwright MCP, filtradas para que cada sesión vea solo sus pestañas.</p>
+        <p class="addr">http://localhost:6900/mcp</p>
+        <ul>
+          <li>El plugin de Claude Code trae la conexión, una skill de uso y un panel lateral.</li>
+          <li>Herramientas propias: <code>box_view</code>, <code>box_focus</code>, <code>box_revive</code>, <code>screen_click</code>…</li>
+        </ul>
+      </article>
+      <article class="door human">
+        <p class="door-n"><b>02</b> Para personas<svg aria-hidden="true"><use href="{{assets}}icons.svg#i-browser"/></svg></p>
+        <h3>Visor web</h3>
+        <p>Abres la box en una pestaña y estás viendo su pantalla. Puedes mirar cómo se mueven las ventanas del agente o tomar tú el mouse y el teclado.</p>
+        <p class="addr">http://kittybox.localhost:6900/viewer/&lt;box&gt;</p>
+        <ul>
+          <li>Una sola clave para todo el panel.</li>
+          <li>No hay nada que instalar: es una página del panel.</li>
+        </ul>
+      </article>
+      <article class="door human">
+        <p class="door-n"><b>03</b> Para personas<svg aria-hidden="true"><use href="{{assets}}icons.svg#i-screen"/></svg></p>
+        <h3>RDP de verdad</h3>
+        <p>Cada box tiene su puerto RDP y su clave. Te conectas con el cliente de escritorio remoto que ya tienes.</p>
+        <p class="addr">localhost:3390 · 3391 · 3392 …</p>
+        <ul>
+          <li>Probado con FreeRDP en Linux. En Windows, <code>mstsc</code> viene incluido. Windows App en macOS: próximamente.</li>
+          <li>La misma pantalla que maneja el agente, en una ventana nativa.</li>
+        </ul>
+      </article>
+    </div>
+    <div class="one-screen">
+      <svg aria-hidden="true"><use href="{{assets}}icons.svg#i-screen"/></svg>
+      <p><strong>Cuando entras, no se reinicia nada.</strong> El visor y el RDP miran la misma pantalla que está usando el agente. Quien entra, por el visor o por RDP, toma la pantalla mientras esté ahí. Los agentes siguen trabajando en sus ventanas por DevTools y recuperan la pantalla cuando la persona sale.</p>
+    </div>
+    <div class="urls" id="urls">
+      <div class="sub-head">
+        <h3>Cada box tiene su URL. Mírala en vivo o toma el volante.</h3>
+        <p>Abre la dirección de una box en cualquier navegador y estás viendo su pantalla, en vivo, con el mouse y el teclado en tus manos si los quieres. Desde otro dispositivo, tu teléfono incluido, las mismas direcciones sirven por tu red privada, con el nombre de tu máquina en vez de <code>localhost</code>.</p>
+      </div>
+      <div class="kbox ubox">
+        <div class="kbox-bar"><b>work</b><span class="meta">pantalla :1</span><span class="pill">3 direcciones</span></div>
+        <ul class="addrs">
+          <li class="hu"><svg class="ai" aria-hidden="true"><use href="{{assets}}icons.svg#i-browser"/></svg><span><small>Mirar en vivo o entrar · cualquier navegador</small><code>http://kittybox.localhost:6900/viewer/work</code></span><button class="copy" type="button" data-copy="http://kittybox.localhost:6900/viewer/work" aria-label="Copiar la dirección del visor"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></li>
+          <li class="hu"><svg class="ai" aria-hidden="true"><use href="{{assets}}icons.svg#i-screen"/></svg><span><small>Escritorio remoto (RDP) · 3391 para la siguiente box</small><code>localhost:3390</code></span><button class="copy" type="button" data-copy="localhost:3390" aria-label="Copiar la dirección RDP"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></li>
+          <li><svg class="ai" aria-hidden="true"><use href="{{assets}}icons.svg#i-term"/></svg><span><small>Para agentes · MCP</small><code>http://localhost:6900/mcp</code></span><button class="copy" type="button" data-copy="http://localhost:6900/mcp" aria-label="Copiar la dirección MCP"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="step-in">
+  <div class="wrap">
+    <p class="eyebrow sec-eb">Entrar a la pantalla</p>
+    <div class="ho-head" id="handoff">
+      <div class="sub-head">
+        <h3>Entra cuando quieras, o cuando el agente te llame.</h3>
+        <p>La mayor parte del tiempo nadie está mirando. Cuando un paso te necesita (una contraseña, un código en tu teléfono, un captcha que el agente no logra pasar), el agente se detiene y llama a una persona. Tomas la pantalla un momento y sigue solo.</p>
+      </div>
+    <div class="ho-art"><img src="{{assets}}mascot-handoff.svg" alt="El gato robot se hace a un lado mientras una mano humana toma el mouse." loading="lazy" width="480" height="296"></div>
+    </div>
+    <ol class="handoff">
+      <li class="hstep">
+        <p class="hstep-n">El agente se topa con algo</p>
+        <div class="hview" aria-hidden="true">
+          <span><span class="a">●</span> ads · browser_navigate</span>
+          <span class="m">⎿ pide iniciar sesión</span>
+          <span><span class="a">●</span> ads · box_view</span>
+          <span class="m">⎿ "Necesito a una persona en ads"</span>
+        </div>
+        <h3>El agente se detiene y avisa</h3>
+        <p>Llama a <code>box_view</code>, te entrega el enlace del visor y la dirección RDP, y espera. KittyBox no resuelve captchas ni oculta la automatización.</p>
+      </li>
+      <li class="hstep is-human">
+        <p class="hstep-n">Entras tú</p>
+        <div class="hview" aria-hidden="true">
+          <span class="h">visor   /viewer/ads</span>
+          <span class="h">rdp     localhost:3392</span>
+          <span class="m">código <span class="dots"><i></i><i></i><i></i><i></i><i></i><i></i></span></span>
+          <span class="m">foco: tú</span>
+        </div>
+        <h3>Una persona entra por visor o RDP</h3>
+        <p>Ves la ventana del agente tal como la dejó. Escribes la contraseña, apruebas el 2FA o pasas el captcha. La pantalla es tuya mientras estés ahí.</p>
+      </li>
+      <li class="hstep">
+        <p class="hstep-n">El agente sigue</p>
+        <div class="hview" aria-hidden="true">
+          <span class="m">foco liberado</span>
+          <span><span class="a">●</span> ads · browser_click "Pausar anuncio"</span>
+          <span class="m">⎿ pausado</span>
+          <span class="a">✓ listo</span>
+        </div>
+        <h3>La sesión queda iniciada</h3>
+        <p>La cookie quedó en el perfil de la box, en tu disco. El agente retoma donde había quedado, y la próxima semana no va a tener que pedirlo.</p>
+      </li>
+    </ol>
+    <p class="handoff-note">Mientras tanto, las sesiones de las otras boxes, y las demás sesiones de la misma box, siguen trabajando en sus ventanas.</p>
+  </div>
+</section>
+
+<section id="sharing">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Compartir una box</p>
+      <h2>Varios agentes en una box. El agente elige cuál.</h2>
+    </div>
+    <div class="route" role="img" aria-label="Un prompt en Claude Code: respóndele al proveedor por la factura atrasada y pausa la campaña que se pasó del presupuesto. El agente lee el propósito de tres boxes, deja de lado la box work, redacta la respuesta en la box inbox y pausa la campaña en la box client-a.">
+      <div class="route-ask" aria-hidden="true">
+        <p class="t"><svg><use href="{{assets}}icons.svg#b-claude"/></svg>Claude Code</p>
+        <p class="q"><span>&gt;</span>Respóndele al proveedor por la factura atrasada y pausa la campaña que se pasó del presupuesto.</p>
+        <p class="l">box_info <i>× 3</i></p>
+        <p class="r">lee para qué es cada box</p>
+        <p class="l"><b>inbox</b> browser_type <i>"Hola Marta, disculpa la demora…"</i></p>
+        <p class="r">borrador listo · espera tu sí</p>
+        <p class="l"><b>client-a</b> browser_click <i>"Pausar campaña"</i></p>
+        <p class="r">Lanzamiento de primavera en pausa</p>
+      </div>
+      <svg class="route-lines" viewBox="0 0 100 300" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 150C55 150 45 49 100 49"/>
+        <path class="on" d="M0 150H100"/>
+        <path class="on" d="M0 150C55 150 45 251 100 251"/>
+      </svg>
+      <ul class="route-boxes" aria-hidden="true">
+        <li class="off"><b>work</b><q>Correo, calendario y documentos del trabajo</q><em>no hace falta</em></li>
+        <li class="on"><b>inbox</b><q>Mensajes con proveedores y clientes</q><em>respuesta redactada</em></li>
+        <li class="on"><b>client-a</b><q>Café del Puerto: anuncios y analítica</q><em>campaña en pausa</em></li>
+      </ul>
+    </div>
+    <p class="bay-cap route-cap">Tu agente sabe a qué box entrar. Cada box dice para qué es (<code>box_info</code>), y el agente elige solo.</p>
+    <div class="facts">
+      <div class="fact"><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-win"/></svg><div><h3>Varios agentes, una misma sesión</h3><p>Dentro de una box, varias sesiones de agente comparten sus cuentas. Cada una trabaja en sus propias ventanas y no puede ver ni tocar las pestañas de otra. Las ventanas emergentes y las de OAuth son de la sesión que las abrió.</p></div></div>
+      <div class="fact"><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-mouse"/></svg><div><h3>Mouse y teclado de verdad cuando el DOM no alcanza</h3><p>Control rápido del DOM con Playwright cuando la página coopera. Cuando no, las herramientas <code>screen_*</code> mueven un mouse real y escriben con un teclado real en la pantalla de la box. Dos agentes en una misma box se turnan solos para usarla.</p></div></div>
+      <div class="fact"><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-heal"/></svg><div><h3>Siempre encendida</h3><p>Una box se revive sola si algo se cae. Se reinicia solo lo que está caído, y después de una caída solo se reintentan las llamadas seguras: un clic nunca se repite a ciegas.</p></div></div>
+      <div class="fact"><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-moonz"/></svg><div><h3>Las boxes sin uso duermen</h3><p>Tras 30 minutos sin uso, el navegador de la box se cierra: de cerca de 440 MB a cerca de 15 MB en nuestra medición. La próxima llamada de un agente, visita al visor o conexión RDP la despierta en cerca de medio segundo, con la sesión iniciada y sus pestañas recargadas.</p></div></div>
+    </div>
+    <p class="note-line" id="alongside"><strong>Convive con tus otras herramientas.</strong> Cuando un servicio tiene su propio servidor MCP o una API, el agente debería usar eso primero. La box es para los sitios que no tienen ninguno, para los pasos que solo existen en la interfaz y para revisar lo que ve una persona. Una misma tarea puede mezclar todo.</p>
+  </div>
+</section>
+
+<section id="memory">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Memoria</p>
+      <h2>Cuánta memoria ocupa una box.</h2>
+    </div>
+    <div class="reqs row4" aria-label="Memoria">
+      <div class="req"><b>2 GB</b><span>de RAM para la primera box, como regla general.</span></div>
+      <div class="req"><b>+1 GB</b><span>por cada box adicional.</span></div>
+      <div class="req"><b>110–360 MB</b><span>medido: una box sin uso.</span></div>
+      <div class="req"><b>1–2 GB</b><span>medido: una box con varias sesiones y pestañas pesadas.</span></div>
+    </div>
+    <p class="note-line">Las cifras de memoria se midieron en el sistema del que nació KittyBox; las de dormir salen de una sola medición. Una instalación admite hasta diez boxes.</p>
+  </div>
+</section>
+
+<section id="security" aria-labelledby="h-security">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Seguridad</p>
+      <h2 id="h-security">La seguridad, en simple.</h2>
+      <p class="lede">Una box hace lo que pueda hacer la cuenta que tiene la sesión iniciada.</p>
+    </div>
+    <div class="secx">
+      <ul>
+        <li><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-lock"/></svg><strong>Las cookies son credenciales</strong><span>La carpeta de perfil de una box es tan delicada como todas las cuentas que tiene iniciadas. Dentro del contenedor la protegen los permisos de archivo, así que usa un disco cifrado.</span></li>
+        <li><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-home"/></svg><strong>Solo localhost y con token</strong><span>Por defecto KittyBox responde solo en <code>127.0.0.1</code>, tu propio computador, y los agentes necesitan un token (una clave secreta larga). Desde otra máquina, usa Tailscale, un túnel SSH o un proxy con TLS. No publiques los puertos: la contraseña de pantalla de una box tiene 8 caracteres.</span></li>
+        <li><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-user"/></svg><strong>Una identidad por box</strong><span>Todas las sesiones de una box actúan como la misma persona. Cada box corre con su propio usuario de Linux y no puede leer las cookies de otra.</span></li>
+        <li><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-screen"/></svg><strong>KittyBox no se conecta con nadie</strong><span>Sin cuenta, sin nube, sin telemetría. Los perfiles, las descargas y el estado viven en un volumen de datos en tu disco. Lo que un agente lee en una box llega al modelo de ese agente, como todo lo que lee.</span></li>
+      </ul>
+      <p class="secx-foot"><strong>El sandbox de Chromium depende de cómo inicies el contenedor.</strong> Con el <code>docker run</code> simple, la configuración por defecto de Docker lo bloquea y Chromium corre sin su sandbox (KittyBox oculta la barra de advertencia que Chromium mostraría). El <a href="../install/#diy">comando recomendado</a> y Compose usan el perfil seccomp incluido, que lo activa.</p>
+      <p class="secx-foot"><strong>La autonomía es una instrucción, no un candado.</strong> «Pregunta primero» le indica al agente que confirme antes de enviar, pagar, publicar o borrar; «Total» le indica que avance y te cuente. KittyBox no bloquea clics.</p>
+      <p class="secx-foot"><strong>Sin sigilo y sin resolver captchas.</strong> El navegador es un Chromium sin modificar, y una persona puede tomar su pantalla en cualquier momento.</p>
+    </div>
+  </div>
+</section>
+
+<section id="inside">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Dentro del contenedor</p>
+      <h2>Qué corre ahí adentro.</h2>
+    </div>
+    <figure class="arch">
+      <svg viewBox="0 0 960 500" role="img" aria-labelledby="arch-t arch-d">
+        <title id="arch-t">Arquitectura de KittyBox</title>
+        <desc id="arch-d">Los agentes llegan al servicio de KittyBox por MCP en el puerto 6900; el servicio levanta un Playwright MCP por sesión detrás de un filtro y le habla al Chromium de la box por el protocolo de DevTools. Las personas llegan a la misma pantalla de la box por el visor web en el puerto 6900 o por RDP, con un puerto por box. Cada box es un usuario de Linux con un Chromium y una pantalla Xvnc. Los perfiles y archivos viven en un volumen de datos local.</desc>
+        <defs>
+          <marker id="ar-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0l10 5-10 5z" style="fill:var(--accent-ink)"/></marker>
+          <marker id="ar-h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0l10 5-10 5z" style="fill:var(--human-ink)"/></marker>
+          <marker id="ar-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0l10 5-10 5z" style="fill:var(--muted)"/></marker>
+        </defs>
+
+        <!-- doors -->
+        <rect class="bx-a" x="20" y="62" width="200" height="84" rx="10"/>
+        <text class="tt ta" x="36" y="90">Agentes</text>
+        <text class="tm ta" x="36" y="110">cualquier cliente MCP</text>
+        <text class="tm ta" x="36" y="128">:6900/mcp</text>
+
+        <rect class="bx-h" x="20" y="176" width="200" height="84" rx="10"/>
+        <text class="tt ta" x="36" y="204">Personas · visor web</text>
+        <text class="tm ta th" x="36" y="224">una pestaña</text>
+        <text class="tm ta th" x="36" y="242">:6900/viewer/&lt;box&gt;</text>
+
+        <rect class="bx-h" x="20" y="326" width="200" height="84" rx="10"/>
+        <text class="tt ta" x="36" y="354">Personas · RDP</text>
+        <text class="tm ta th" x="36" y="374">mstsc, Windows App…</text>
+        <text class="tm ta th" x="36" y="392">:3390, uno por box</text>
+
+        <!-- container -->
+        <rect class="bx-c" x="270" y="20" width="670" height="460" rx="14"/>
+        <text class="tm" x="286" y="44">contenedor kittybox · puertos solo en 127.0.0.1</text>
+
+        <rect class="bx" x="290" y="62" width="230" height="198" rx="10"/>
+        <text class="tt" x="306" y="90">kittyboxd</text>
+        <text class="tm" x="306" y="112">panel + asistente</text>
+        <text class="tm" x="306" y="132">puerta MCP, por sesión:</text>
+        <text class="tm" x="306" y="152">  playwright-mcp → filtro CDP</text>
+        <text class="tm" x="306" y="188">visor (noVNC por</text>
+        <text class="tm" x="306" y="206">websocket)</text>
+        <text class="tm" x="306" y="240">foco · revivir · capturas</text>
+
+        <rect class="bx" x="290" y="326" width="230" height="84" rx="10"/>
+        <text class="tt" x="306" y="354">xrdp</text>
+        <text class="tm" x="306" y="374">un puerto por box,</text>
+        <text class="tm" x="306" y="392">clave por box</text>
+
+        <!-- box work -->
+        <rect class="bx-s" x="590" y="62" width="330" height="218" rx="10"/>
+        <text class="tt" x="606" y="90">box "work"</text>
+        <text class="tm" x="704" y="90">usuario linux box-work</text>
+        <rect class="bx" x="610" y="106" width="290" height="62" rx="8"/>
+        <text class="tt" x="626" y="132">Chromium</text>
+        <text class="tm" x="626" y="152">perfil en disco · sesión guardada</text>
+        <rect class="bx" x="610" y="198" width="290" height="62" rx="8"/>
+        <text class="tt" x="626" y="224">Xvnc :1 · la pantalla</text>
+        <text class="tm" x="626" y="244">lo que ven el agente y tú</text>
+        <path class="ln-n" d="M755 168v28" marker-end="url(#ar-n)"/>
+        <text class="tm" x="765" y="188">dibuja en</text>
+
+        <!-- box qa -->
+        <rect class="bx-s" x="590" y="300" width="330" height="110" rx="10"/>
+        <text class="tt" x="606" y="328">box "qa"</text>
+        <text class="tm" x="690" y="328">usuario linux box-qa</text>
+        <text class="tm" x="606" y="356">Las mismas piezas, con su perfil,</text>
+        <text class="tm" x="606" y="376">pantalla :2 y puerto RDP 3391.</text>
+        <text class="tm" x="606" y="396">Hasta diez boxes por instalación.</text>
+
+        <!-- volume -->
+        <rect class="bx" x="290" y="430" width="630" height="36" rx="8"/>
+        <text class="tm" x="306" y="453"><tspan class="tt">/data</tspan>  volumen en tu disco · perfiles · descargas · salidas · estado</text>
+
+        <!-- wires -->
+        <path class="ln-a" d="M220 104h68" marker-end="url(#ar-a)"/>
+        <text class="lb lb-a" x="234" y="97">MCP</text>
+        <path class="ln-a" d="M520 137h88" marker-end="url(#ar-a)"/>
+        <text class="lb lb-a" x="540" y="130">CDP</text>
+
+        <path class="ln-h" d="M220 218h68" marker-end="url(#ar-h)"/>
+        <text class="lb lb-h" x="238" y="211">HTTP</text>
+        <path class="ln-h" d="M520 218h88" marker-end="url(#ar-h)"/>
+        <text class="lb lb-h" x="540" y="211">VNC</text>
+
+        <path class="ln-h" d="M220 368h68" marker-end="url(#ar-h)"/>
+        <text class="lb lb-h" x="236" y="361">RDP</text>
+        <path class="ln-h" d="M520 368h36V240h52" marker-end="url(#ar-h)"/>
+        <text class="lb lb-h" x="528" y="300">VNC</text>
+      </svg>
+    </figure>
+    <p class="arch-hint">Desliza el diagrama hacia el lado →</p>
+    <div class="arch-notes">
+      <p><strong>El camino del agente</strong>Cada sesión MCP tiene su propio proceso de Playwright MCP detrás de un filtro de DevTools. Ese filtro es el que impide que una sesión se meta en las pestañas de otra.</p>
+      <p><strong>El camino de la persona</strong>El visor y xrdp se conectan a la pantalla Xvnc de la box. Es la misma pantalla, así que no hay nada que sincronizar ni reiniciar.</p>
+      <p><strong>Aislamiento entre boxes</strong>Cada box corre con su propio usuario de Linux, y la carpeta de su perfil es privada de ese usuario. El Chromium de una box no puede leer las cookies de otro.</p>
+      <p><strong>Tus datos</strong>Todo lo de una box queda en <code>/data/boxes/&lt;nombre&gt;/</code>, en tu máquina. Sin cuenta, sin nube, sin telemetría.</p>
+    </div>
+    <p class="note-line"><strong>Se puede leer completo.</strong> Un servicio en Python con una sola dependencia, un Playwright MCP con versión fija y un panel estático sin paso de compilación.</p>
+  </div>
+</section>
+
+<section id="roadmap" aria-labelledby="h-roadmap">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Hoja de ruta</p>
+      <h2 id="h-roadmap">Lo que viene.</h2>
+      <p class="lede">Nada de esto tiene fecha comprometida. Cuéntanos qué necesitas primero.</p>
+    </div>
+    <ul class="road">
+      <li><strong>Más programas por box</strong><span>Un administrador de archivos, una terminal, cualquier aplicación. Hoy una box corre un solo programa: Chromium.</span></li>
+      <li><strong>Cuentas de escritorio remoto por persona</strong><span>Un usuario y una contraseña de verdad para cada persona, por box.</span></li>
+      <li><strong>Túnel administrado</strong><span>Acceso remoto sin configurar nada, y una entrada para ChatGPT.</span></li>
+      <li><strong>Plantillas de box</strong><span>Crea una box nueva a partir de una que ya dejaste lista.</span></li>
+      <li><strong>Memoria por box</strong><span>Notas que una box conserva entre sesiones.</span></li>
+    </ul>
+    <p class="more-row"><a class="more" href="{{s.repo}}/issues">Abrir un issue <span aria-hidden="true">→</span></a></p>
+  </div>
+</section>
+
+<section id="built-on">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Construido sobre código abierto</p>
+      <h2 id="h-built">Construido sobre proyectos que ya conoces.</h2>
+      <p class="lede">Dentro de una box no hay nada exótico. KittyBox une piezas de código abierto conocidas y agrega lo que faltaba para trabajar con agentes sobre ellas todos los días.</p>
+    </div>
+    <ul class="built">
+      <li><a href="https://www.chromium.org/"><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-chromium"/></svg>Chromium</a><span>El navegador de cada box, sin modificar.</span></li>
+      <li><a href="https://playwright.dev/"><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-playwright"/></svg>Playwright</a><span>Automatización de navegadores, de Microsoft. Maneja Chromium por DevTools.</span></li>
+      <li><a href="https://github.com/microsoft/playwright-mcp"><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-playwright"/></svg>Playwright MCP</a><span>Las herramientas <code>browser_*</code> que llaman tus agentes, de Microsoft. Un proceso por sesión de agente.</span></li>
+      <li><a href="https://novnc.com/">noVNC</a><span>El visor web: la pantalla de una box en una pestaña del navegador.</span></li>
+      <li><a href="https://tigervnc.org/">TigerVNC</a><span>La pantalla misma: un display virtual por box.</span></li>
+      <li><a href="https://www.xrdp.org/">xrdp</a><span>La puerta RDP: tu cliente de escritorio remoto, a la misma pantalla.</span></li>
+      <li><a href="https://www.docker.com/"><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-docker"/></svg>Docker</a><span>Un contenedor y un volumen lo contienen todo.</span></li>
+      <li class="adds"><b>Lo que agrega KittyBox</b><span>Las boxes, el aislamiento entre sesiones de agentes, el foco de la pantalla y el traspaso a una persona, la reparación automática, el sueño, el panel y el plugin de Claude Code.</span></li>
+    </ul>
+  </div>
+</section>
+

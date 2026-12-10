@@ -1,0 +1,174 @@
+# Boxes
+
+Una box es un computador pequeño: una pantalla, un Chromium con su propio perfil, una carpeta de descargas y su
+propio usuario de Linux. La regla: **una box por identidad o por rol**. Todas las sesiones de agentes de una box
+actúan como la misma persona.
+
+Las boxes se administran desde el panel (la **bahía**, en <http://localhost:6900>) o desde una terminal con el
+comando `kittybox` dentro del contenedor. Los dos hacen lo mismo.
+
+## Crear una box
+
+Panel: **Agregar box**, y luego un nombre, un propósito y su autonomía.
+
+```bash
+docker exec kittybox kittybox add ads "Cuentas de publicidad"
+```
+
+El comando imprime la contraseña de pantalla de la box, el enlace de su visor, su dirección RDP y la línea que
+conecta Claude Code con ella.
+
+- **Nombre:** minúsculas, números y guiones, empezando con una letra, hasta 24 caracteres. Es lo que los
+  agentes pasan en el argumento `box`, la dirección del visor (`/viewer/ads`) y el usuario de RDP.
+- **Propósito:** una línea que dice para qué es la box ("Correo y documentos del trabajo", "Navegador limpio
+  para pruebas"). Los agentes la leen con `boxes_list` y `box_info` para elegir la box correcta, así que escríbela para ellos.
+- Una instalación admite hasta 10 boxes.
+
+Después de crear una box, conecta tu agente ([Conecta tu agente](connect-your-agent.md)) e inicia sesión en sus
+sitios ([Iniciar sesión](logging-in.md)).
+
+## Ver qué está corriendo
+
+```bash
+docker exec kittybox kittybox status
+```
+
+```
+kittybox 0.1.0  setup done  sandbox off
+  work         :1  rdp 3390  display=ok browser=ok rdp=ok  sessions=1
+  qa           :2  rdp 3391  display=ok browser=ok rdp=ok  sessions=0
+```
+
+`sessions` cuenta los agentes conectados en este momento. Una box dormida aparece aquí con `browser=DOWN` hasta
+su siguiente uso; el panel la muestra como **Dormida**. Con `--json` imprime el estado completo.
+
+## Autonomía
+
+Un agente en una box puede hacer todo lo que pueden hacer las cuentas que tienen sesión ahí. Cada box tiene un
+ajuste de autonomía, y a todo agente que se conecta se le informa cuál es:
+
+- **Pregunta primero** (por defecto) le indica al agente que diga lo que está por hacer y espere tu sí antes de
+  enviar, pagar, publicar o borrar. Leer, buscar y llenar borradores no necesita confirmación.
+- **Total** le indica al agente que lleve la tarea hasta el final por su cuenta y te cuente lo que hizo.
+
+Se cambia en el panel: **Ajustes** en la tarjeta de la box. Un agente que ya está trabajando ve el cambio en su
+siguiente `box_info`. El ajuste es una instrucción que el agente lee, no un candado sobre el navegador: KittyBox
+no inspecciona ni bloquea clics. El control firme es en qué box inicias sesión con qué cuentas. Dale a una box
+las cuentas que le darías a un colega nuevo, y nada más.
+
+## Detener, iniciar, revivir
+
+Panel: **Detener**, **Iniciar** y **Revivir** en la tarjeta de la box.
+
+```bash
+docker exec kittybox kittybox down ads      # la detiene; queda detenida hasta que la inicies
+docker exec kittybox kittybox up ads        # la inicia
+docker exec kittybox kittybox revive ads    # reinicia solo lo que está caído
+```
+
+`up` y `down` sin nombre actúan sobre todas las boxes. Una box detenida no usa memoria, conserva su perfil y
+queda detenida hasta que la inicies (una box dormida, más abajo, despierta sola).
+
+KittyBox revisa cada box cada pocos segundos y reinicia lo que se haya caído, así que **Revivir** casi nunca
+hace falta a mano. Los agentes tienen el mismo botón como herramienta: `box_revive`.
+
+## Dormir
+
+Una box que nadie ha usado en 30 minutos se duerme: su navegador se cierra y libera la memoria, mientras su
+pantalla y su RDP siguen arriba. Las sesiones de los sitios se conservan, porque viven en el perfil, en el
+disco. La box despierta sola con el siguiente uso: cualquier llamada de un agente, una persona que abre el visor
+o se conecta por RDP, o **Despertar** en su tarjeta.
+
+- **Cuánto ahorra.** En una medición, una box con tres pestañas pasó de cerca de 440 MB despierta a cerca de
+  15 MB dormida.
+- **Qué tan rápido despierta.** Cerca de medio segundo hasta que el navegador responde, más lo que tarden las
+  páginas en cargar. Por RDP ves primero la pantalla vacía por un momento.
+- **Qué vuelve.** Las ventanas que estaban abiertas, con la sesión iniciada y recargadas. Un formulario a medio
+  llenar o la posición en la página no se conservan.
+- **Qué mantiene despierta una box.** Una persona conectada a su pantalla, o una sesión de agente con ventanas
+  abiertas. Una box nunca se duerme mientras un agente está en medio de algo.
+
+Para cambiarlo:
+
+- Por box: **Ajustes** → **Dormir sin uso**, en minutos. `0` significa que la box no duerme nunca.
+- Para toda la instalación: `-e KITTYBOX_IDLE_SLEEP_MINUTES=60` (o `0` para apagar el dormir).
+- A mano: `docker exec kittybox kittybox sleep ads`.
+
+## Borrar una box
+
+Panel: **Eliminar**. Por defecto la box desaparece de la bahía pero **su perfil de navegador queda en el
+disco**, así que crear después una box con el mismo nombre trae de vuelta las sesiones. Marca **Eliminar también
+el perfil del navegador** para borrar sesiones, cookies y descargas de forma definitiva.
+
+```bash
+docker exec kittybox kittybox rm ads            # conserva el perfil
+docker exec kittybox kittybox rm ads --purge    # borra perfil, descargas y archivos generados; no se puede deshacer
+```
+
+## Dónde viven los datos
+
+Todo está en el volumen de Docker `kittybox-data`, montado en `/data` dentro del contenedor:
+
+```
+/data/config.toml              boxes y ajustes
+/data/secrets.json             hash de la contraseña de administrador, token de agente, contraseñas de las boxes
+/data/boxes/<nombre>/profile/    el perfil del navegador: cookies, sesiones, almacenamiento de los sitios
+/data/boxes/<nombre>/downloads/  lo que descarga el navegador
+/data/boxes/<nombre>/output/     capturas, PDF y archivos que escriben las herramientas de los agentes
+/data/boxes/<nombre>/state/      estado de ejecución y registros
+```
+
+Para sacar un archivo de una box:
+
+```bash
+docker cp kittybox:/data/boxes/work/downloads/informe.pdf .
+```
+
+## Contraseñas y token
+
+| Secreto | Dónde se ve | Cómo se cambia |
+|---|---|---|
+| Contraseña de administrador (panel y visor) | La elegiste en el asistente | `docker exec -it kittybox kittybox passwd` (cierra la sesión de todos) |
+| Token de agente (todas las boxes) | Panel → **Conecta tu agente**, o `docker exec kittybox kittybox token` | `docker exec kittybox kittybox token --rotate`, y luego actualizar cada agente |
+| Contraseña de la box (RDP) | Panel → **Conectar** en la box | Se genera por box, de 8 caracteres |
+
+## Respaldar y restaurar
+
+El volumen es la instalación completa. También guarda tus sesiones, así que **trata un respaldo como un archivo
+lleno de contraseñas**: guárdalo cifrado.
+
+Respaldar (primero detén, para que los navegadores escriban sus cookies en el disco):
+
+```bash
+docker stop kittybox
+docker run --rm -v kittybox-data:/data:ro -v "$PWD":/backup busybox \
+  tar czf /backup/kittybox-backup.tgz -C /data .
+docker start kittybox
+```
+
+Restaurar, en un volumen vacío, en esta máquina o en otra:
+
+```bash
+docker run --rm -v kittybox-data:/data -v "$PWD":/backup busybox \
+  tar xzf /backup/kittybox-backup.tgz -C /data
+# y luego el mismo docker run que usaste para instalar
+```
+
+Mudarse a otro servidor es un respaldo allá y una restauración acá. Los sitios pueden pedirte iniciar sesión de
+nuevo al ver una dirección distinta; esa decisión es de ellos y un respaldo no la puede llevar consigo.
+
+## Ajustes
+
+Se definen con `-e` en `docker run` (o en `environment:` con Compose):
+
+| Variable | Por defecto | Qué es |
+|---|---|---|
+| `KITTYBOX_SCREEN` | `1600x1000` | Tamaño de la pantalla de todas las boxes |
+| `KITTYBOX_IDLE_SLEEP_MINUTES` | `30` | Minutos sin uso antes de que una box se duerma; `0` apaga el dormir |
+| `KITTYBOX_BROWSER` | `chromium` | `chrome`, o una ruta absoluta, para usar otro navegador que agregaste a la imagen |
+| `TZ` | UTC | Zona horaria dentro de las boxes, por ejemplo `America/Santiago` |
+| `KITTYBOX_PUBLIC_HOST` | `localhost` | Nombre con que personas y agentes llegan a este equipo; aparece en enlaces y comandos |
+| `KITTYBOX_PUBLIC_PORT` | `6900` | Puerto del panel en el equipo, si lo publicas en otro |
+| `KITTYBOX_PUBLIC_RDP_BASE` | `3389` | El puerto RDP de la box N en el equipo es este número más N |
+| `KITTYBOX_PUBLIC_SCHEME` | `http` | `https` cuando hay un proxy con TLS delante del panel |
+| `KITTYBOX_ALLOWED_ORIGINS` | vacío | Orígenes de navegador adicionales que pueden llamar a la API y a MCP, separados por comas |

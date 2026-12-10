@@ -1,0 +1,13 @@
+{
+  "name": "kittybox",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Node side of KittyBox: the pinned Playwright MCP server each MCP session runs.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@playwright/mcp": "0.0.86"
+  }
+}

@@ -1,0 +1,38 @@
+name: Pages
+
+# Publishes the landing (site/, plain static files) to GitHub Pages on every push to main that touches it.
+# It needs Pages switched on once in the repository settings, with "GitHub Actions" as the source
+# until then, and while the repository is private, the job does nothing.
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Publish site/
+    if: github.event.repository.has_pages && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

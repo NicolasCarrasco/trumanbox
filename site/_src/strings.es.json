@@ -1,0 +1,47 @@
+{
+  "skip": "Saltar al contenido",
+  "brand_aria": "KittyBox, inicio",
+  "nav_aria": "Páginas",
+  "nav": {
+    "how": "Cómo funciona",
+    "use": "Casos de uso",
+    "install": "Instalar"
+  },
+  "lang_aria": "Idioma",
+  "theme_aria": "Cambiar entre tema claro y oscuro",
+  "gh_aria": "KittyBox en GitHub",
+  "repo": "https://github.com/NicolasCarrasco/kittybox",
+  "docs_url": "https://github.com/NicolasCarrasco/kittybox/tree/main/docs/es",
+  "og_alt": "KittyBox: un gato robot frente a un computador, junto a la pantalla de una box que acaba de tomar una persona.",
+  "og_locale": "es_419",
+  "og_locale_alt": "en_US",
+  "macos_soon": "macOS: próximamente",
+  "platforms": "Funciona en Linux y Windows (Docker Desktop). macOS: próximamente.",
+  "footer": {
+    "runs_on": "Corre sobre Chromium",
+    "created_by": "Creado por",
+    "flag_aria": "Bandera de Chile",
+    "made_in": "Hecho en Chile, para el mundo.",
+    "aria": "Pie de página",
+    "security": "Seguridad",
+    "roadmap": "Hoja de ruta",
+    "docs": "Documentación",
+    "license": "Licencia",
+    "other_lang": "English",
+    "fine": "Chromium y Chrome son marcas de Google LLC. Windows es una marca del grupo de empresas Microsoft. Los demás nombres de productos pertenecen a sus dueños y se usan solo para decir a qué se conecta KittyBox, que no está afiliado a ninguno de ellos. Esta página no carga rastreadores ni hace solicitudes a terceros; la tipografía Geist está alojada aquí mismo bajo la SIL Open Font License. Todas las marcas y logotipos pertenecen a sus respectivos dueños. KittyBox es un proyecto independiente de código abierto, sin afiliación con ellos ni respaldo de su parte."
+  },
+  "install": {
+    "aria": "Formas de instalar",
+    "assistant": "Asistente",
+    "terminal": "Terminal",
+    "docker": "Docker",
+    "prompt_before": "Instala KittyBox en este computador siguiendo paso a paso ",
+    "prompt_after": ". Usa los valores por defecto y no me preguntes nada, salvo que algo falle.",
+    "copy_prompt": "Copiar el prompt de instalación",
+    "copy_command": "Copiar el comando",
+    "os": "Tu sistema",
+    "cap_assistant": "<b>Para la mayoría.</b> Pégalo en Claude Code, en la terminal o en la app de escritorio. Lo instala todo y termina mostrándote una dirección y una contraseña. Solo necesitas Docker.",
+    "cap_terminal": "<b>Si te gusta la terminal.</b> Una línea. Pregunta una vez antes de instalar Docker si falta, inicia KittyBox, crea dos boxes, imprime la dirección y la contraseña, y abre la página.",
+    "cap_docker": "<b>Si quieres ver cada ajuste.</b> Lo mismo, a mano. O usa <a href=\"{{s.repo}}/blob/main/docker/compose.yaml\">el archivo ya armado</a>."
+  }
+}

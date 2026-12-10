@@ -1,0 +1,9 @@
+# Build context filter for the classic builder. BuildKit uses docker/Dockerfile.dockerignore; keep both the same.
+*
+!package.json
+!package-lock.json
+!pyproject.toml
+!kittybox
+!docker/entrypoint.sh
+**/__pycache__
+**/*.pyc

@@ -1,0 +1,528 @@
+"""The whole gateway against a real browser: several MCP sessions on one box, through Playwright MCP.
+
+Carries over what the private original proved: own windows per session, popups, focus, exclusive
+lock, closing only one's own windows, and self-healing without repeating actions blindly.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import os
+import re
+import signal
+import time
+
+import pytest
+
+from mcp_support import (CDP_PORT, HTTP_PORT, BOX, McpClient, browser_pages, browser_rig, child_pids, page, ref,  # noqa: F401
+                         rig, until)
+from kittybox import mcp
+from kittybox.mcp import session as session_mod
+from kittybox.mcp import windows
+
+pytestmark = pytest.mark.asyncio(loop_scope="module")
+
+
+def titles(pages: dict, ids) -> list[str]:
+    return sorted(pages[t]["title"] for t in ids if t in pages)
+
+
+async def child_of(rig, client: McpClient) -> int:
+    child = rig.session(client)._child
+    assert child is not None and child.alive
+    return child.proc.pid
+
+
+# ---------------------------------------------------------------------- sharing a box
+
+async def test_two_sessions_work_at_once_without_seeing_each_other(browser_rig):
+    rig = browser_rig
+    a, b = await rig.client("agent-a"), await rig.client("agent-b")
+    ra, rb = await asyncio.gather(a.tool("browser_navigate", {"url": page("A")}),
+                                  b.tool("browser_navigate", {"url": page("B")}))
+    assert not ra["isError"] and not rb["isError"], (ra["text"], rb["text"])
+    assert "A:0" in ra["text"] and "B:0" in rb["text"]
+    assert "B:0" not in ra["text"] and "A:0" not in rb["text"]
+
+    pa, pb = rig.owned(a), rig.owned(b)
+    pages = await browser_pages()
+    assert len(pa) == 1 and len(pb) == 1
+    assert pages[next(iter(pa))]["window"] != pages[next(iter(pb))]["window"], "one window each"
+    assert len(child_pids()) == 2, "one Playwright MCP per session"
+
+    sa, sb = await asyncio.gather(a.tool("browser_snapshot"), b.tool("browser_snapshot"))
+    ref_a, ref_b = ref(sa["text"], "add A"), ref(sb["text"], "add B")
+    assert ref_a and ref_b and "add B" not in sa["text"] and "add A" not in sb["text"]
+    for _ in range(3):
+        ca, cb = await asyncio.gather(a.tool("browser_click", {"element": "add A", "target": ref_a}),
+                                      b.tool("browser_click", {"element": "add B", "target": ref_b}))
+        assert not ca["isError"] and not cb["isError"], (ca["text"], cb["text"])
+    pages = await browser_pages()
+    assert titles(pages, pa) == ["A:3"] and titles(pages, pb) == ["B:3"], "nobody clicked in the other's page"
+
+    la, lb = await a.tool("browser_tabs", {"action": "list"}), await b.tool("browser_tabs", {"action": "list"})
+    assert la["text"].count("- 0:") == 1 and "- 1:" not in la["text"] and "B:" not in la["text"]
+    assert "- 1:" not in lb["text"] and "A:" not in lb["text"]
+    assert (await b.tool("browser_tabs", {"action": "select", "index": 1}))["isError"], "no foreign tab by index"
+
+    new = await b.tool("browser_tabs", {"action": "new", "url": page("B2")})
+    pages = await browser_pages()
+    pb = rig.owned(b)
+    assert not new["isError"] and len(pb) == 2 and len({pages[t]["window"] for t in pb}) == 2
+    assert "B2" not in (await a.tool("browser_tabs", {"action": "list"}))["text"]
+
+    listed = {s["id"]: s for s in mcp.sessions(BOX)}
+    assert listed[a.public_id()]["windows"] == 1 and listed[b.public_id()]["windows"] == 2
+    assert listed[a.public_id()]["client"] == "agent-a 1"
+    info = (await a.tool("box_info"))["structuredContent"]
+    assert info["my_windows"] == 1 and info["browser_up"] and info["focus"] == "free"
+    assert [o["id"] for o in info["other_sessions"]] == [b.public_id()]
+    assert info["viewer_url"].endswith(f"/viewer/{BOX}")
+
+
+async def test_popup_belongs_to_its_opener(browser_rig):
+    rig = browser_rig
+    a, b = await rig.client("agent-a"), await rig.client("agent-b")
+    await asyncio.gather(a.tool("browser_navigate", {"url": page("A")}), b.tool("browser_navigate", {"url": page("B")}))
+    snap = await a.tool("browser_snapshot")
+    click = await a.tool("browser_click", {"element": "popup A", "target": ref(snap["text"], "popup A")})
+    assert not click["isError"], click["text"]
+    assert await until(lambda: len(rig.owned(a)) == 2), "the popup is registered to its opener"
+    la, lb = await a.tool("browser_tabs", {"action": "list"}), await b.tool("browser_tabs", {"action": "list"})
+    assert "#popup-A" in la["text"] and "- 1:" in la["text"]
+    assert "popup-A" not in lb["text"] and "- 1:" not in lb["text"]
+
+    index = next(int(m.group(1)) for m in re.finditer(r"- (\d+):[^\n]*#popup-A", la["text"]))
+    await a.tool("browser_tabs", {"action": "select", "index": index})
+    assert not (await a.tool("browser_tabs", {"action": "close"}))["isError"]
+    assert "add A" in (await a.tool("browser_snapshot"))["text"], "after closing it A lands on its own tab, not B's"
+
+
+# ---------------------------------------------------------------------- one screen
+
+async def test_focus_one_holder_at_a_time(browser_rig):
+    rig = browser_rig
+    a, c = await rig.client("agent-a"), await rig.client("agent-c")
+    await a.tool("browser_navigate", {"url": page("A")})
+    await c.tool("browser_navigate", {"url": page("C")})
+    await a.tool("browser_tabs", {"action": "new", "url": page("A2")})
+    assert await until(lambda: (rig.runtime.top_window() or "").startswith("A2")), "last opened window is on top"
+
+    got = await c.tool("box_focus", {"action": "acquire"})
+    assert not got["isError"], got["text"]
+    assert await until(lambda: (rig.runtime.top_window() or "").startswith("C:")), "the holder's window comes up"
+    assert {s["id"]: s["has_focus"] for s in mcp.sessions(BOX)} == {a.public_id(): False, c.public_id(): True}
+    assert mcp.focus(BOX)["session"] == c.public_id()
+
+    assert (await a.tool("box_focus", {"action": "acquire"}))["code"] == "focus_held"
+    assert (await a.tool("box_view"))["code"] == "focus_held"
+    assert (await a.tool("screen_capture"))["code"] == "focus_held"
+    assert (await a.tool("screen_click", {"x": 5, "y": 5}))["code"] == "focus_held"
+
+    assert not (await a.tool("browser_tabs", {"action": "new", "url": page("A3")}))["isError"]
+    await asyncio.sleep(0.8)
+    assert (rig.runtime.top_window() or "").startswith("C:"), "A opens a window and C's stays on top"
+    assert not (await a.tool("browser_tabs", {"action": "select", "index": 0}))["isError"]
+    await asyncio.sleep(0.8)
+    assert (rig.runtime.top_window() or "").startswith("C:"), "A switches tab (bringToFront) and C's stays on top"
+    snap = await a.tool("browser_snapshot")
+    assert not (await a.tool("browser_click", {"element": "add A", "target": ref(snap["text"], "add A")}))["isError"]
+    assert "A:1" in titles(await browser_pages(), rig.owned(a)), "A keeps working through CDP without the screen"
+
+    assert (await c.tool("box_focus", {"action": "release"}))["structuredContent"] == {"released": True}
+    assert rig.state.focus() is None
+    view = await a.tool("box_view")
+    assert not view["isError"] and view["structuredContent"]["viewer_url"].endswith(f"/viewer/{BOX}")
+    assert mcp.focus(BOX)["needs_person"] is True and mcp.focus(BOX)["kind"] == "agent"
+    assert await until(lambda: (rig.runtime.top_window() or "").startswith("A")), "now A holds the screen"
+    assert (await a.tool("box_focus", {"action": "bogus"}))["code"] == "invalid_arguments"
+
+
+async def test_a_person_in_the_viewer_takes_the_screen(browser_rig):
+    rig = browser_rig
+    a = await rig.client("agent-a")
+    await a.tool("browser_navigate", {"url": page("A")})
+    assert not (await a.tool("box_focus", {"action": "acquire"}))["isError"]
+    focus = await mcp.take_focus(BOX, "admin", 5)
+    assert focus["who"] == "admin" and mcp.focus(BOX)["session"] is None
+    assert (await a.tool("box_focus", {"action": "acquire"}))["code"] == "focus_held", "a person always wins"
+    assert (await a.tool("screen_type", {"text": "x"}))["code"] == "focus_held"
+    assert not (await a.tool("browser_snapshot"))["isError"]
+    assert await mcp.take_focus(BOX, "admin", 0) is None and mcp.focus(BOX) is None
+    assert not (await a.tool("box_focus", {"action": "acquire"}))["isError"]
+
+
+async def test_exclusive_lock(browser_rig):
+    rig = browser_rig
+    a, b = await rig.client("agent-a"), await rig.client("agent-b")
+    await asyncio.gather(a.tool("browser_navigate", {"url": page("A")}), b.tool("browser_navigate", {"url": page("B")}))
+    assert not (await a.tool("box_exclusive", {"action": "acquire"}))["isError"]
+    assert (await b.tool("browser_snapshot"))["code"] == "exclusive_held"
+    assert (await b.tool("screen_capture"))["code"] == "exclusive_held"
+    assert (await b.tool("box_exclusive", {"action": "acquire"}))["code"] == "exclusive_held"
+    info = await b.tool("box_info")
+    assert not info["isError"] and "agent-a" in info["structuredContent"]["exclusive"], "looking is still allowed"
+    assert not (await a.tool("browser_snapshot"))["isError"]
+    assert (await a.tool("box_exclusive", {"action": "release"}))["structuredContent"] == {"released": True}
+    assert not (await b.tool("browser_snapshot"))["isError"]
+
+    await b.tool("box_exclusive", {"action": "acquire"})
+    assert (await a.tool("browser_snapshot"))["code"] == "exclusive_held"
+    assert await b.delete() == 200
+    assert not (await a.tool("browser_snapshot"))["isError"], "closing the holder's session frees the box"
+
+
+# ---------------------------------------------------------------------- ending a session
+
+async def test_release_delete_and_expiry_close_only_own_windows(browser_rig):
+    rig = browser_rig
+    a, b, c = await rig.client("agent-a"), await rig.client("agent-b"), await rig.client("agent-c")
+    await asyncio.gather(a.tool("browser_navigate", {"url": page("A")}), b.tool("browser_navigate", {"url": page("B")}),
+                         c.tool("browser_navigate", {"url": page("C")}))
+    await b.tool("browser_tabs", {"action": "new", "url": page("B2")})
+    pa, pb, pc = rig.owned(a), rig.owned(b), rig.owned(c)
+    assert (len(pa), len(pb), len(pc)) == (1, 2, 1)
+
+    released = await b.tool("box_release")
+    assert released["structuredContent"]["closed_windows"] == 2
+    live = set(await browser_pages())
+    assert not (pb & live) and not rig.owned(b) and pa <= live and pc <= live
+    again = await b.tool("browser_navigate", {"url": page("B3")})
+    assert not again["isError"] and len(rig.owned(b)) == 1, "the next call opens a fresh window"
+    pb = rig.owned(b)
+
+    child_c = await child_of(rig, c)
+    assert await c.delete() == 200
+    live = set(await browser_pages())
+    assert not (pc & live) and pa <= live and pb <= live, "DELETE closes that session's windows only"
+    assert child_c not in child_pids(), "and stops its Playwright"
+    status, _ = await c.post("tools/list")
+    assert status == 404
+
+    rig.session(b).last_used = time.time() - 61 * 60  # session_idle_minutes defaults to 60
+    assert await rig.gateway.reap() == 1
+    live = set(await browser_pages())
+    assert not (pb & live) and pa <= live, "an idle session expires and only its windows close"
+    assert [s["id"] for s in mcp.sessions(BOX)] == [a.public_id()]
+
+
+async def test_quiet_session_loses_playwright_but_keeps_its_windows(browser_rig):
+    rig = browser_rig
+    a = await rig.client("agent-a")
+    await a.tool("browser_navigate", {"url": page("A")})
+    child, pa = await child_of(rig, a), rig.owned(a)
+    rig.session(a).last_used = time.time() - 11 * 60  # KITTYBOX_PLAYWRIGHT_IDLE_S defaults to 10 min
+    assert await rig.gateway.reap() == 0, "the session itself is not expired"
+    assert child not in child_pids() and pa <= set(await browser_pages())
+    snap = await a.tool("browser_snapshot")
+    assert not snap["isError"] and "add A" in snap["text"] and rig.owned(a) == pa
+
+
+async def test_closing_everything_never_closes_the_browser(browser_rig):
+    rig = browser_rig
+    a = await rig.client("agent-a")
+    await a.tool("browser_navigate", {"url": page("A")})
+    foreign = set(await browser_pages()) - rig.owned(a)
+    await windows.close_targets(CDP_PORT, foreign)  # leave A's window as the browser's last one
+    assert set(await browser_pages()) == rig.owned(a)
+    identity = await windows.debugger_url(CDP_PORT)
+    assert await a.delete() == 200
+    await asyncio.sleep(1)
+    left = await browser_pages()
+    assert await windows.debugger_url(CDP_PORT) == identity and len(left) == 1
+    assert [p["url"] for p in left.values()] == ["about:blank"], "a blank window keeps the browser alive"
+
+
+async def test_windows_of_a_vanished_session_are_closed_by_the_next_one(browser_rig):
+    rig = browser_rig
+    a = await rig.client("agent-a")
+    await a.tool("browser_navigate", {"url": page("A")})
+    pa = rig.owned(a)
+    # The daemon "forgets" the session without closing anything (as after a crash).
+    s = rig.gateway.sessions.pop(a.session_id)
+    rig.gateway.by_id.pop(s.id)
+    await s._kill_child()
+    assert pa <= set(await browser_pages())
+    rig.gateway._orphans_checked.clear()
+    d = await rig.client("agent-d")
+    assert not (await d.tool("browser_navigate", {"url": page("D")}))["isError"]
+    assert not (pa & set(await browser_pages())), "leftover windows are closed on the next use of the box"
+
+
+# ---------------------------------------------------------------------- self-healing
+
+async def test_playwright_killed_between_calls_is_relaunched(browser_rig):
+    rig = browser_rig
+    a = await rig.client("agent-a")
+    await a.tool("browser_navigate", {"url": page("A")})
+    os.kill(await child_of(rig, a), signal.SIGKILL)
+    await asyncio.sleep(0.5)
+    snap = await a.tool("browser_snapshot")
+    assert not snap["isError"] and "add A" in snap["text"], "same window, new Playwright"
+    assert len(rig.owned(a)) == 1
+
+
+async def test_playwright_killed_mid_call_retries_only_read_only_calls(browser_rig):
+    rig = browser_rig
+    a = await rig.client("agent-a")
+    await a.tool("browser_navigate", {"url": page("A")})
+
+    revives = rig.runtime.revive_calls
+    waiting = asyncio.create_task(a.tool("browser_wait_for", {"time": 4}))  # read-only
+    await asyncio.sleep(1.5)
+    os.kill(await child_of(rig, a), signal.SIGKILL)
+    result = await waiting
+    assert not result["isError"], result["text"]
+    assert rig.runtime.revive_calls == revives + 1, "the box was revived before retrying"
+
+    acting = asyncio.create_task(a.tool("browser_evaluate", {
+        "function": "() => new Promise(r => setTimeout(() => { document.title = 'done'; r(1) }, 4000))"}))
+    await asyncio.sleep(1.5)
+    os.kill(await child_of(rig, a), signal.SIGKILL)
+    result = await acting
+    assert result["code"] == "not_retried", result["text"]
+    assert result["structuredContent"]["reason"] == "playwright_exited"
+    assert result["structuredContent"]["tool"] == "browser_evaluate"
+    snap = await a.tool("browser_snapshot")
+    assert not snap["isError"] and "add A" in snap["text"], "and the session works again right after"
+
+
+async def test_browser_killed_is_revived(browser_rig):
+    rig = browser_rig
+    a = await rig.client("agent-a")
+    await a.tool("browser_navigate", {"url": page("A")})
+    before = await windows.debugger_url(CDP_PORT)
+
+    rig.runtime.kill_browser()
+    nav = await a.tool("browser_navigate", {"url": page("A2")})  # idempotent: goes through
+    assert not nav["isError"] and "A2:0" in nav["text"], nav["text"]
+    after = await windows.debugger_url(CDP_PORT)
+    assert after and after != before, "a new browser is running"
+    assert titles(await browser_pages(), rig.owned(a)) == ["A2:0"], "old windows are forgotten, the new one is A's"
+
+    # Killed in the middle of an action: revived, but the action is not repeated.
+    acting = asyncio.create_task(a.tool("browser_evaluate", {
+        "function": "() => new Promise(r => setTimeout(() => r(1), 5000))"}))
+    await asyncio.sleep(1.5)
+    rig.runtime.kill_browser()
+    result = await acting
+    assert result["code"] == "not_retried", result["text"]
+    assert await windows.debugger_url(CDP_PORT), "the box is up again"
+    assert not (await a.tool("browser_navigate", {"url": page("A3")}))["isError"]
+
+    # Restarted behind our back between calls: Playwright is relaunched before the next call.
+    child = await child_of(rig, a)
+    rig.runtime.kill_browser()
+    await rig.runtime.ensure_up(rig.box)
+    snap = await a.tool("browser_snapshot")
+    assert not snap["isError"], snap["text"]
+    assert await child_of(rig, a) != child
+
+    revive = await a.tool("box_revive")
+    assert not revive["isError"] and revive["structuredContent"]["browser_up"]
+
+
+async def test_revive_failure_is_reported(browser_rig):
+    rig = browser_rig
+    a = await rig.client("agent-a")
+    await a.tool("browser_navigate", {"url": page("A")})
+    rig.runtime.fail_revive = True
+    try:
+        acting = asyncio.create_task(a.tool("browser_wait_for", {"time": 4}))
+        await asyncio.sleep(1.5)
+        os.kill(await child_of(rig, a), signal.SIGKILL)
+        assert (await acting)["code"] == "revive_failed"
+        assert (await a.tool("box_revive"))["code"] == "revive_failed"
+    finally:
+        rig.runtime.fail_revive = False
+    assert not (await a.tool("browser_snapshot"))["isError"]
+
+
+async def test_a_call_over_the_timeout_is_cut(browser_rig, monkeypatch):
+    rig = browser_rig
+    a = await rig.client("agent-a")
+    await a.tool("browser_navigate", {"url": page("A")})
+    child = await child_of(rig, a)
+    monkeypatch.setattr(session_mod, "CALL_TIMEOUT_S", 2.0)
+    started = time.time()
+    result = await a.tool("browser_wait_for", {"time": 20})
+    assert result["code"] == "call_timeout" and time.time() - started < 10
+    assert child not in child_pids(), "the stuck Playwright was stopped"
+    monkeypatch.undo()
+    assert not (await a.tool("browser_snapshot"))["isError"], "and the next call starts a new one"
+
+
+async def test_cancelled_request_stops_waiting(browser_rig):
+    rig = browser_rig
+    a = await rig.client("agent-a")
+    await a.tool("browser_navigate", {"url": page("A")})
+    a._ids += 1
+    call_id = a._ids
+    body = {"jsonrpc": "2.0", "id": call_id, "method": "tools/call",
+            "params": {"name": "browser_wait_for", "arguments": {"time": 30}}}
+
+    async def post():
+        async with rig.http.post(a.url, json=body, headers=a.headers()) as r:
+            return await McpClient.read(r)
+
+    pending = asyncio.create_task(post())
+    assert await until(lambda: call_id in rig.session(a).calls)
+    await a.post("notifications/cancelled", {"requestId": call_id}, notification=True)
+    reply = await asyncio.wait_for(pending, 5)
+    assert reply["result"]["isError"] and '"cancelled"' in reply["result"]["content"][0]["text"]
+
+
+# ---------------------------------------------------------------------- real mouse and keyboard
+
+async def test_screen_tools_use_the_real_mouse_and_keyboard(browser_rig):
+    rig = browser_rig
+    a, b = await rig.client("agent-a"), await rig.client("agent-b")
+    form = ("data:text/html,<meta charset=utf-8><title>empty</title><body style='margin:0'>"
+            "<input style='position:fixed;left:0;top:0;width:100vw;height:100vh;font-size:40px' "
+            "oninput='document.title=this.value' onkeydown=\"if(event.key=='Enter')document.title+='!'\">"
+            "<div style='height:5000px'></div>")
+    await b.tool("browser_navigate", {"url": page("B")})  # opened first, so A's window ends up on top
+    await a.tool("browser_navigate", {"url": form})
+
+    shot = await a.tool("screen_capture")
+    assert not shot["isError"], shot["text"]
+    image = next(c for c in shot["content"] if c["type"] == "image")
+    png = base64.b64decode(image["data"])
+    assert image["mimeType"] == "image/png" and png.startswith(b"\x89PNG") and len(png) > 2000
+    assert shot["structuredContent"]["width"] == 1280 and shot["structuredContent"]["height"] == 800
+    focus = rig.state.focus()
+    assert focus["session"] == a.public_id() and focus["implicit"]
+    assert 0 < focus["until"] - time.time() <= 5, "the screen was A's for the call; only a short grace is left"
+    assert (rig.runtime.top_window() or "").startswith("empty"), "its window was raised for the capture"
+
+    assert not (await a.tool("screen_click", {"x": 500, "y": 400}))["isError"]
+    assert not (await a.tool("screen_type", {"text": "hello kittybox"}))["isError"]
+
+    async def title() -> str:
+        return titles(await browser_pages(), rig.owned(a))[0]
+
+    async def typed() -> bool:
+        return await title() == "hello kittybox"
+
+    assert await until(typed), await title()
+    assert not (await a.tool("screen_key", {"keys": "Return"}))["isError"]
+
+    async def entered() -> bool:
+        return await title() == "hello kittybox!"
+
+    assert await until(entered), await title()
+    assert not (await a.tool("screen_scroll", {"direction": "down", "amount": 2}))["isError"]
+
+    # Another session does not get focus_held: its call waits out A's grace, then acts on ITS window.
+    started = time.time()
+    assert not (await b.tool("screen_click", {"x": 500, "y": 400}))["isError"]
+    assert time.time() - started < 8, "it waited for seconds, not for minutes"
+    assert (rig.runtime.top_window() or "").startswith("B:"), "B's window was raised before B's click"
+    assert not (await b.tool("screen_key", {"keys": "x"}))["isError"]
+    assert await title() == "hello kittybox!", "B's mouse and keyboard never landed on A's page"
+    assert rig.state.focus()["session"] == b.public_id()
+
+    # And back: A's next call raises A's window again and types into A's page.
+    assert not (await a.tool("screen_type", {"text": " again"}))["isError"]
+    assert (rig.runtime.top_window() or "").startswith("hello"), "A's window is on top for A's call"
+
+    async def typed_again() -> bool:
+        return await title() == "hello kittybox again"
+
+    assert await until(typed_again), await title()
+    assert (await a.tool("screen_click", {"x": "left"}))["code"] == "invalid_arguments"
+    assert (await a.tool("screen_scroll", {"direction": "sideways"}))["code"] == "invalid_arguments"
+
+    # Two sessions calling at the same moment both get served, one after the other.
+    both = await asyncio.gather(a.tool("screen_capture"), b.tool("screen_capture"))
+    assert not both[0]["isError"] and not both[1]["isError"], (both[0]["text"][:200], both[1]["text"][:200])
+
+    # An explicit hold is still a long one: the other session is told so at once, and the holder's own
+    # screen_* calls do not cut it short.
+    held = (await a.tool("box_focus", {"action": "acquire"}))["structuredContent"]["focus_until"]
+    assert not (await a.tool("screen_capture"))["isError"]
+    assert rig.state.focus()["until"] == held and "implicit" not in rig.state.focus()
+    started = time.time()
+    assert (await b.tool("screen_click", {"x": 500, "y": 400}))["code"] == "focus_held"
+    assert time.time() - started < 2, "no waiting for a hold that lasts minutes"
+    assert await title() == "hello kittybox again"
+
+    await a.tool("box_focus", {"action": "release"})
+    assert not (await b.tool("screen_capture"))["isError"]
+    assert (rig.runtime.top_window() or "").startswith("B:"), "now B's window is the one on screen"
+
+
+# ---------------------------------------------------------------------- the single endpoint (/mcp)
+
+HUB_URL = f"http://127.0.0.1:{HTTP_PORT}/mcp"
+
+
+async def test_the_single_endpoint_drives_a_box_by_name(browser_rig):
+    """A session of ``/mcp`` works in the box it names, in windows of its own, beside a box session."""
+    rig = browser_rig
+    hub, direct = McpClient(rig.http, "hub-agent", HUB_URL), await rig.client("box-agent")
+    await hub.initialize()
+    try:
+        assert not rig.gateway.list_sessions(BOX)[1:], "connecting to /mcp opens nothing in the box"
+        ra, rb = await asyncio.gather(hub.tool("browser_navigate", {"box": BOX, "url": page("H")}),
+                                      direct.tool("browser_navigate", {"url": page("D")}))
+        assert not ra["isError"] and not rb["isError"], (ra["text"], rb["text"])
+        assert "H:0" in ra["text"] and "D:0" not in ra["text"], "the box argument is taken out before Playwright"
+        inner = rig.gateway.hubs[hub.session_id].inner[BOX]
+        mine, theirs = rig.state.owned_by(inner.id), rig.owned(direct)
+        pages = await browser_pages()
+        assert len(mine) == 1 and len(theirs) == 1 and mine != theirs
+        assert pages[next(iter(mine))]["window"] != pages[next(iter(theirs))]["window"]
+
+        snap = await hub.tool("browser_snapshot", {"box": BOX})
+        assert "add H" in snap["text"] and "add D" not in snap["text"]
+        click = await hub.tool("browser_click", {"box": BOX, "element": "add H", "target": ref(snap["text"], "add H")})
+        assert not click["isError"], click["text"]
+        assert titles(await browser_pages(), mine) == ["H:1"] and titles(await browser_pages(), theirs) == ["D:0"]
+
+        info = (await hub.tool("box_info", {"box": BOX}))["structuredContent"]
+        assert info["my_windows"] == 1 and info["state"] == "running" and info["session"] == inner.id
+        assert [o["client"] for o in info["other_sessions"]] == ["box-agent 1"]
+        shot = await hub.tool("screen_capture", {"box": BOX})
+        assert not shot["isError"] and any(c.get("type") == "image" for c in shot["content"])
+        assert rig.runtime.top_window() == "H:1", "a screen call puts this session's own window on top"
+
+        wrong = await hub.tool("browser_snapshot", {"box": "nope"})
+        assert wrong["code"] == "unknown_box" and BOX in wrong["text"]
+        assert (await hub.tool("browser_snapshot"))["code"] == "invalid_arguments"
+
+        released = (await hub.tool("box_release"))["structuredContent"]
+        assert released == {"closed_windows": 1, "boxes": {BOX: 1}, "message": released["message"]}
+        left = await browser_pages()
+        assert not mine & set(left) and theirs <= set(left), "only its own windows were closed"
+        assert [s["client"] for s in rig.gateway.list_sessions(BOX)] == ["box-agent 1"], \
+            "after box_release nothing of that client lingers in the box"
+        assert await until(lambda: len(child_pids()) == 1), "its Playwright process went with it"
+        again = await hub.tool("browser_navigate", {"box": BOX, "url": page("H2")})
+        assert "H2:0" in again["text"], "the next call simply opens a new session there"
+    finally:
+        assert await hub.delete() == 200
+    assert [s["client"] for s in rig.gateway.list_sessions(BOX)] == ["box-agent 1"], "DELETE ends it in every box"
+    assert not rig.gateway.hubs
+
+
+async def test_two_sessions_of_the_single_endpoint_do_not_see_each_other(browser_rig):
+    rig = browser_rig
+    a, b = McpClient(rig.http, "hub-a", HUB_URL), McpClient(rig.http, "hub-b", HUB_URL)
+    await a.initialize(), await b.initialize()
+    try:
+        ra, rb = await asyncio.gather(a.tool("browser_navigate", {"box": BOX, "url": page("HA")}),
+                                      b.tool("browser_navigate", {"box": BOX, "url": page("HB")}))
+        assert "HA:0" in ra["text"] and "HB:0" in rb["text"]
+        ta = await a.tool("browser_tabs", {"box": BOX, "action": "list"})
+        assert "HA:0" in ta["text"] and "HB:0" not in ta["text"]
+        assert not (await a.tool("box_focus", {"box": BOX, "action": "acquire"}))["isError"]
+        assert (await b.tool("box_focus", {"box": BOX, "action": "acquire"}))["code"] == "focus_held"
+        assert not (await b.tool("browser_snapshot", {"box": BOX}))["isError"], "browser tools do not need the screen"
+        boxes = (await b.tool("boxes_list"))["structuredContent"]["boxes"]
+        assert boxes[0]["state"] == "running" and "hub-a 1" in boxes[0]["screen"]
+        assert sorted((s["client"], s["windows"], s["yours"]) for s in boxes[0]["sessions"]) == [
+            ("hub-a 1", 1, False), ("hub-b 1", 1, True)]
+    finally:
+        assert await a.delete() == 200 and await b.delete() == 200
+    assert not rig.gateway.list_sessions(BOX)

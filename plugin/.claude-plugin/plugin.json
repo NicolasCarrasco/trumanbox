@@ -1,0 +1,62 @@
+{
+  "name": "kittybox",
+  "version": "0.1.0",
+  "description": "Give Claude its own browsers: real Chromium boxes with persistent logins, driven over MCP, with a side panel that shows every box live.",
+  "author": {
+    "name": "KittyBox contributors"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "browser",
+    "mcp",
+    "chromium",
+    "automation",
+    "boxes"
+  ],
+  "userConfig": {
+    "url": {
+      "type": "string",
+      "title": "KittyBox URL",
+      "description": "Where KittyBox listens. Leave the default unless you changed the port or run it on another machine.",
+      "default": "http://localhost:6900"
+    },
+    "token": {
+      "type": "string",
+      "title": "Agent token",
+      "description": "The bearer token agents use. /kittybox:connect fetches and saves it for you; paste it here only if KittyBox runs somewhere Docker on this machine cannot reach.",
+      "sensitive": true
+    },
+    "boxes": {
+      "type": "string",
+      "multiple": true,
+      "title": "Boxes",
+      "description": "Box names to connect and show. Leave empty for every box.",
+      "default": []
+    },
+    "panel": {
+      "type": "string",
+      "title": "Side panel",
+      "description": "When the panel opens: auto (the first time Claude uses a box), always (when a session starts) or manual (only with /kittybox).",
+      "options": [
+        "auto",
+        "always",
+        "manual"
+      ],
+      "default": "auto"
+    },
+    "thumbnails": {
+      "type": "boolean",
+      "title": "Screen thumbnails",
+      "description": "Show a small live picture of each box's screen where the app can draw one.",
+      "default": true
+    },
+    "refresh_seconds": {
+      "type": "number",
+      "title": "Refresh interval",
+      "description": "Seconds between panel refreshes while it is open.",
+      "default": 5,
+      "min": 2,
+      "max": 120
+    }
+  }
+}

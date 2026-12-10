@@ -1,0 +1,25 @@
+<!-- Icons come from the shared sprite assets/icons.svg (see assets/ICONS.md). -->
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="{{home}}" aria-label="{{s.brand_aria}}">
+      <img src="{{assets}}mark.svg" alt="" width="28" height="28">
+      KittyBox
+    </a>
+    <nav class="nav" aria-label="{{s.nav_aria}}">
+      <a href="{{home}}how-it-works/"{{cur.how-it-works}}>{{s.nav.how}}</a>
+      <a href="{{home}}use-cases/"{{cur.use-cases}}>{{s.nav.use}}</a>
+      <a href="{{home}}install/"{{cur.install}}>{{s.nav.install}}</a>
+    </nav>
+    <div class="header-tools">
+      <div class="lang" role="group" aria-label="{{s.lang_aria}}">
+        <a href="{{link_en}}" lang="en" hreflang="en"{{lang_attr_en}}>EN</a>
+        <a href="{{link_es}}" lang="es" hreflang="es"{{lang_attr_es}}>ES</a>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="{{s.theme_aria}}">
+        <svg class="i-moon" aria-hidden="true"><use href="{{assets}}icons.svg#i-moon"/></svg>
+        <svg class="i-sun" aria-hidden="true"><use href="{{assets}}icons.svg#i-sun"/></svg>
+      </button>
+      <a class="btn btn-sm" href="{{s.repo}}" aria-label="{{s.gh_aria}}"><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-gh"/></svg><span>GitHub</span></a>
+    </div>
+  </div>
+</header>
