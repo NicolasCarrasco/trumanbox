@@ -421,6 +421,10 @@ No. Es un Chromium sin modificar con tu sesión normal, y los términos de cada 
 Sí, por una red privada como Tailscale, un túnel SSH o un proxy inverso con TLS. Nunca abriendo los puertos.
 Ver [docs/es/remote-access.md](docs/es/remote-access.md).
 
+**Quedó detenido después de reiniciar el servidor.**
+En Linux, cuando se publica en una dirección de Tailscale o WireGuard, Docker puede partir antes de que esa
+dirección exista. Un ajuste del sistema lo resuelve para siempre: ver [las preguntas frecuentes](docs/es/faq.md#trumanbox-quedó-detenido-después-de-reiniciar-el-servidor-por-qué).
+
 **¿Dónde están mis datos y cómo los respaldo?**
 En el volumen de Docker `trumanbox-data`: configuración, secretos y el perfil de cada box. Respaldar ese volumen
 es respaldar todo. Ver [docs/es/boxes.md](docs/es/boxes.md#respaldar-y-restaurar).
@@ -432,6 +436,8 @@ Más en [docs/es/faq.md](docs/es/faq.md).
 - **Un escritorio completo por box.** Archivos, una terminal, cualquier aplicación, no solo el navegador.
 - **Cuentas de RDP por usuario.** Un usuario y una contraseña reales por box en vez de la de 8 caracteres.
 - **Un túnel administrado** para el acceso remoto, y con él ChatGPT y otros clientes que se conectan desde la nube.
+- **Acceso remoto que resiste reinicios.** Una opción del instalador que publica TrumanBox en tu dirección de
+  Tailscale o WireGuard y se encarga del orden de arranque.
 - **Plantillas de box.** Partir una box desde una configuración conocida.
 - **Memoria por box.** Notas que la box guarda sobre sus cuentas y costumbres, para el agente que la use después.
 

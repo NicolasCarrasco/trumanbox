@@ -402,6 +402,10 @@ No. It is an unmodified Chromium with your normal session, and each site's terms
 Yes, through a private network such as Tailscale, an SSH tunnel, or a TLS reverse proxy. Never by opening the
 ports. See [docs/remote-access.md](docs/remote-access.md).
 
+**It was stopped after the server rebooted.**
+On Linux, when it is published on a Tailscale or WireGuard address, Docker can start before that address
+exists. One system setting fixes it for good: see [the FAQ](docs/faq.md#trumanbox-was-stopped-after-the-server-rebooted-why).
+
 **Where is my data, and how do I back it up?**
 In the `trumanbox-data` Docker volume: configuration, secrets and every box's profile. Backing up that volume
 backs up everything. See [docs/boxes.md](docs/boxes.md#back-up-and-restore).
@@ -413,6 +417,8 @@ More in [docs/faq.md](docs/faq.md).
 - **A full desktop per box.** Files, a terminal, any app, not only the browser.
 - **Per-user RDP accounts.** A real user and password per box instead of the 8-character one.
 - **A managed tunnel** for remote access, and with it ChatGPT and other cloud-side clients.
+- **Remote access that survives reboots.** An installer option that publishes TrumanBox on your Tailscale or
+  WireGuard address and handles the boot order for you.
 - **Box templates.** Start a box from a known setup.
 - **Memory per box.** Notes a box keeps about its own accounts and habits, for whichever agent uses it next.
 

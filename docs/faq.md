@@ -157,6 +157,24 @@ Back up the volume, restore it there, start the container. See [Boxes](boxes.md#
 Yes, if the ports stay on localhost and you reach them through an SSH tunnel or a private network, and the disk
 is encrypted or you accept what a disk copy means. See [Remote access](remote-access.md).
 
+## TrumanBox was stopped after the server rebooted. Why?
+
+It happens on Linux when TrumanBox is published on a private network address (Tailscale, WireGuard) instead of
+localhost. At boot Docker can start before that network has its address, cannot publish the ports on it, leaves
+the container stopped and does not try again. `docker ps -a` shows it as `Exited`.
+
+The best fix is a one-time system setting that lets Docker reserve an address that is not up yet:
+
+```bash
+echo 'net.ipv4.ip_nonlocal_bind = 1' | sudo tee /etc/sysctl.d/99-trumanbox.conf
+sudo sysctl --system
+```
+
+Installations that keep the default `127.0.0.1` (the installer, an SSH tunnel, a reverse proxy) are not
+affected. To recover now, and if the panel still does not answer after a restart, see
+[Remote access](remote-access.md#2-a-private-network-tailscale-wireguard). A future installer option will set
+up remote access over a private network with this already handled.
+
 ## Is Chromium's sandbox on?
 
 It depends on how you start the container. With the plain `docker run`, no: Docker's default settings block it,

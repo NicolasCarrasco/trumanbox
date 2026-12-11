@@ -161,6 +161,25 @@ Respalda el volumen, restáuralo allá y levanta el contenedor. Ver [Boxes](boxe
 Sí, si los puertos se quedan en localhost y llegas por un túnel SSH o una red privada, y si el disco está
 cifrado o aceptas lo que significa una copia del disco. Ver [Acceso remoto](remote-access.md).
 
+## TrumanBox quedó detenido después de reiniciar el servidor. ¿Por qué?
+
+Pasa en Linux cuando TrumanBox se publica en la dirección de una red privada (Tailscale, WireGuard) en vez de
+localhost. Al arrancar, Docker puede partir antes de que esa red tenga su dirección, no logra publicar los
+puertos en ella, deja el contenedor detenido y no vuelve a intentarlo. `docker ps -a` lo muestra como `Exited`.
+
+La mejor solución es un ajuste del sistema, una sola vez, que deja a Docker reservar una dirección que aún no
+existe:
+
+```bash
+echo 'net.ipv4.ip_nonlocal_bind = 1' | sudo tee /etc/sysctl.d/99-trumanbox.conf
+sudo sysctl --system
+```
+
+Las instalaciones que se quedan en `127.0.0.1` (el instalador, un túnel SSH, un proxy inverso) no se ven
+afectadas. Para recuperarlo ahora, y si el panel sigue sin responder tras reiniciarlo, ver
+[Acceso remoto](remote-access.md#2-una-red-privada-tailscale-wireguard). Una próxima opción del instalador
+dejará listo el acceso remoto por una red privada con esto resuelto.
+
 ## ¿Está encendido el sandbox de Chromium?
 
 Depende de cómo levantes el contenedor. Con el `docker run` simple, no: la configuración por defecto de Docker
