@@ -33,39 +33,74 @@ the server itself is connected by the installer.
 
 ## 2. A private network (Tailscale, WireGuard)
 
-Put the server and your devices on the same private network, then publish TrumanBox on the server's private
-address instead of localhost, and tell TrumanBox the name people use:
+Put the server and your devices on the same private network and let the installer do the rest. Both options
+below keep TrumanBox up after the server reboots.
+
+**Tailscale.** On the server, with Tailscale connected:
 
 ```bash
-docker run -d --name trumanbox --restart unless-stopped \
-  --shm-size=1g --stop-timeout 30 \
-  -p 100.64.0.10:6900:6900 -p 100.64.0.10:3390-3399:3390-3399 \
-  -e TRUMANBOX_PUBLIC_HOST=my-server \
-  -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox
+curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh -s -- --remote tailscale
 ```
 
-Add `--security-opt seccomp=seccomp.json` as in the [quick start](quickstart.md#docker-by-hand) to keep
-Chromium's sandbox on.
+The container stays on `127.0.0.1`, as in a normal install. The installer asks Tailscale to forward ports 6900
+and 3390-3399 of the server's tailnet address to it (`tailscale serve --bg --tcp 6900 tcp://127.0.0.1:6900`,
+and one per RDP port) and tells TrumanBox the server's MagicDNS name (for example
+`my-server.tail1234.ts.net`), so the panel's links and commands use it. Tailscale keeps the forwards in its own
+settings and brings them back after a reboot, and Docker only ever publishes on `127.0.0.1`, which exists from
+the first instant: there is nothing to start in the right order. If this user may not change Tailscale's
+settings, the installer uses `sudo tailscale` (or run `sudo tailscale set --operator=$USER` once). Only devices
+on your tailnet reach the forwards; it is not Funnel, nothing goes to the internet. `tailscale serve status`
+lists them.
 
-Replace `100.64.0.10` with the server's address on the private network (`tailscale ip -4` on Tailscale) and
-`my-server` with the name or address your devices use for it. `TRUMANBOX_PUBLIC_HOST` is what the panel puts in
-its links and commands, and what the browser-origin checks accept.
+**WireGuard, a LAN, or Tailscale without `tailscale serve`.** Give the server's private address:
 
-**On Linux, make it survive a reboot.** At boot Docker can start before the private network has its address.
-Docker then cannot publish the ports on that address, leaves TrumanBox stopped and does not try again. Let the
-system reserve an address that is not up yet, once:
+```bash
+curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh -s -- --bind 10.8.0.1
+```
+
+TrumanBox is then published on `127.0.0.1` and on that address. The installer refuses `0.0.0.0` and any
+address outside the private ranges (10.x, 172.16-31.x, 192.168.x, 100.64-127.x, fc00::/7). Add
+`--public-host my-server` when your devices use a name instead of the address.
+
+On Linux, Docker can start at boot before the private network has its address. It then cannot publish the
+ports on it, leaves TrumanBox stopped and does not try again. So with `--bind` the installer offers to write
+one system setting that lets Docker reserve an address that is not up yet
+(`/etc/sysctl.d/99-trumanbox.conf` with `net.ipv4.ip_nonlocal_bind = 1`, through sudo). Say yes, or `--yes`
+answers it. If you say no, it prints the two commands to run later:
 
 ```bash
 echo 'net.ipv4.ip_nonlocal_bind = 1' | sudo tee /etc/sysctl.d/99-trumanbox.conf
 sudo sysctl --system
 ```
 
-If it already happened, `docker ps -a` shows TrumanBox as `Exited` and `journalctl -u docker` shows
-`cannot assign requested address`. Run `docker restart trumanbox`; if the panel still does not answer, run
-`docker network connect bridge trumanbox` and restart it again.
+Running the installer again keeps the address and the name. `--local` goes back to this machine only: it
+publishes on `127.0.0.1` alone and removes the Tailscale forwards it made. `--uninstall` removes them too.
+The installer options are for macOS and Linux; on Windows, use the command below.
+
+**By hand.** The same as `--bind`, written out (add `--security-opt seccomp=seccomp.json` as in the
+[quick start](quickstart.md#docker-by-hand) to keep Chromium's sandbox on):
+
+```bash
+docker run -d --name trumanbox --restart unless-stopped \
+  --shm-size=1g --stop-timeout 30 \
+  -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 \
+  -p 100.64.0.10:6900:6900 -p 100.64.0.10:3390-3399:3390-3399 \
+  -e TRUMANBOX_PUBLIC_HOST=my-server \
+  -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox
+```
+
+Replace `100.64.0.10` with the server's private address and `my-server` with the name or address your devices
+use for it. `TRUMANBOX_PUBLIC_HOST` is what the panel puts in its links and commands, and what the
+browser-origin checks accept. On Linux, add the system setting above so it survives a reboot.
+
+**If it already happened** (TrumanBox stopped after a reboot): `docker ps -a` shows it as `Exited` and
+`journalctl -u docker` shows `cannot assign requested address`. Run `docker restart trumanbox`; if the panel
+still does not answer, run `docker network connect bridge trumanbox` and restart it again. Then run the
+installer with `--remote tailscale`, or with no option to be offered the setting, so it does not happen again.
 
 Then, from any device on that network: the panel at `http://my-server:6900`, RDP at `my-server:3390`, agents at
-`http://my-server:6900/mcp`. The private network encrypts the traffic; only its members can connect.
+`http://my-server:6900/mcp`. The installer prints these addresses. The private network encrypts the traffic;
+only its members can connect.
 
 Best for: phones, several devices, a small team that already shares a tailnet.
 

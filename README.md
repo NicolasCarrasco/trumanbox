@@ -127,7 +127,7 @@ irm https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.ps1
 The installer checks Docker (and asks once before installing it), starts the container on this machine only,
 creates the boxes `work` and `personal`, connects Claude Code and Codex CLI if they are installed, and prints
 the panel address and the admin password it generated (once: save it). Run it again to update; your data
-stays. Options: `--yes`, `--port N`, `--uninstall`. Read it first if you like: [`install.sh`](install.sh),
+stays. Options: `--yes`, `--port N`, `--remote tailscale`, `--bind <address>`, `--uninstall`. Read it first if you like: [`install.sh`](install.sh),
 [`install.ps1`](install.ps1).
 
 **3. Docker by hand.** The reference:
@@ -317,7 +317,7 @@ from about 434 MB awake to about 15 MB asleep, and woke in about half a second.
 | macOS | Docker Desktop; RDP with Windows App | Coming soon |
 | Windows 11 | Docker Desktop with WSL2 | Tested: install, panel, viewer and agents. RDP with `mstsc`: coming soon |
 | Linux arm64, Apple Silicon | Docker Engine or Docker Desktop | Coming soon: every dependency has an arm64 build, and the first published image will carry one |
-| From another device | Tailscale, an SSH tunnel, or a TLS reverse proxy you control | [docs/remote-access.md](docs/remote-access.md) |
+| From another device | Tailscale (`--remote tailscale`), WireGuard (`--bind`), an SSH tunnel, or a TLS reverse proxy you control | [docs/remote-access.md](docs/remote-access.md) |
 
 If you try one of the "coming soon" rows early, tell us how it went: that report is worth a lot right now.
 
@@ -403,12 +403,13 @@ waits. You do that step by hand and the agent continues from the same page.
 No. It is an unmodified Chromium with your normal session, and each site's terms apply to you.
 
 **Can I reach it from my phone or another computer?**
-Yes, through a private network such as Tailscale, an SSH tunnel, or a TLS reverse proxy. Never by opening the
-ports. See [docs/remote-access.md](docs/remote-access.md).
+Yes, through a private network such as Tailscale (the installer sets it up with `--remote tailscale`), an SSH
+tunnel, or a TLS reverse proxy. Never by opening the ports. See [docs/remote-access.md](docs/remote-access.md).
 
 **It was stopped after the server rebooted.**
 On Linux, when it is published on a Tailscale or WireGuard address, Docker can start before that address
-exists. One system setting fixes it for good: see [the FAQ](docs/faq.md#trumanbox-was-stopped-after-the-server-rebooted-why).
+exists. Run the installer again with `--remote tailscale` or `--bind <address>`, which handle it: see
+[the FAQ](docs/faq.md#trumanbox-was-stopped-after-the-server-rebooted-why).
 
 **Where is my data, and how do I back it up?**
 In the `trumanbox-data` Docker volume: configuration, secrets and every box's profile. Backing up that volume
@@ -421,8 +422,6 @@ More in [docs/faq.md](docs/faq.md).
 - **A full desktop per box.** Files, a terminal, any app, not only the browser.
 - **Per-user RDP accounts.** A real user and password per box instead of the 8-character one.
 - **A managed tunnel** for remote access, and with it ChatGPT and other cloud-side clients.
-- **Remote access that survives reboots.** An installer option that publishes TrumanBox on your Tailscale or
-  WireGuard address and handles the boot order for you.
 - **Box templates.** Start a box from a known setup.
 - **Memory per box.** Notes a box keeps about its own accounts and habits, for whichever agent uses it next.
 

@@ -4,6 +4,17 @@ Notable changes to TrumanBox. The format follows [Keep a Changelog](https://keep
 versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor versions may change interfaces;
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) always describes the current ones.
 
+## [Unreleased]
+
+### Added
+
+- **Remote access that survives reboots, from the installer** (macOS and Linux). `--remote tailscale` keeps
+  TrumanBox on `127.0.0.1` and has Tailscale forward ports 6900 and 3390-3399 to it (`tailscale serve`), with
+  the MagicDNS name as `TRUMANBOX_PUBLIC_HOST`: no boot race, nothing to set in the system. `--bind <address>`
+  publishes on a private address too (WireGuard, a LAN; public addresses and `0.0.0.0` are refused) and offers
+  the `net.ipv4.ip_nonlocal_bind` setting that keeps it starting after a reboot. `--public-host` names it,
+  `--local` undoes both, re-runs and updates keep them, and `--uninstall` removes the Tailscale forwards.
+
 ## [0.2.0] - 2026-12-10
 
 ### Changed

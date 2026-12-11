@@ -36,8 +36,10 @@ its ports on this machine only, creates the boxes `work` and `personal`, connect
 they are installed, and prints the panel address, the admin password it generated (once: save it) and what to
 do next. Run it again any time to update; your data stays.
 
-Options: `--yes` (no question), `--port N` (panel port, default 6900) and `--uninstall` (add `--purge` to also
-delete the data). They go after `sh -s --`, as in `... | sh -s -- --yes --port 7000`. In PowerShell set
+Options: `--yes` (no question), `--port N` (panel port, default 6900), `--remote tailscale` or
+`--bind <address>` (reach it from your other devices over a private network: see
+[Remote access](remote-access.md#2-a-private-network-tailscale-wireguard)) and `--uninstall` (add `--purge` to
+also delete the data). They go after `sh -s --`, as in `... | sh -s -- --yes --port 7000`. In PowerShell set
 `$env:TRUMANBOX_YES = 1` or `$env:TRUMANBOX_PORT` first, or save the file and run `.\install.ps1 -Yes`. Read the
 scripts before you run them: [`install.sh`](../install.sh), [`install.ps1`](../install.ps1).
 

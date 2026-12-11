@@ -33,40 +33,76 @@ servidor lo conecta el instalador.
 
 ## 2. Una red privada (Tailscale, WireGuard)
 
-Pon el servidor y tus dispositivos en la misma red privada, publica TrumanBox en la dirección privada del
-servidor en vez de localhost, y dile a TrumanBox con qué nombre lo van a buscar:
+Pon el servidor y tus dispositivos en la misma red privada y deja el resto al instalador. Las dos opciones de
+abajo mantienen TrumanBox arriba después de reiniciar el servidor.
+
+**Tailscale.** En el servidor, con Tailscale conectado:
 
 ```bash
-docker run -d --name trumanbox --restart unless-stopped \
-  --shm-size=1g --stop-timeout 30 \
-  -p 100.64.0.10:6900:6900 -p 100.64.0.10:3390-3399:3390-3399 \
-  -e TRUMANBOX_PUBLIC_HOST=mi-servidor \
-  -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox
+curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh -s -- --remote tailscale
 ```
 
-Agrega `--security-opt seccomp=seccomp.json`, como en el [inicio rápido](quickstart.md#docker-a-mano),
-para mantener encendido el sandbox de Chromium.
+El contenedor se queda en `127.0.0.1`, como en una instalación normal. El instalador le pide a Tailscale que
+reenvíe hacia él los puertos 6900 y 3390-3399 de la dirección del servidor en la tailnet
+(`tailscale serve --bg --tcp 6900 tcp://127.0.0.1:6900`, y uno por cada puerto de RDP) y le dice a TrumanBox el
+nombre MagicDNS del servidor (por ejemplo `mi-servidor.tail1234.ts.net`), para que los enlaces y comandos del
+panel lo usen. Tailscale guarda los reenvíos en sus propios ajustes y los recupera después de un reinicio, y
+Docker solo publica en `127.0.0.1`, que existe desde el primer instante: no hay nada que deba partir en orden.
+Si este usuario no puede cambiar los ajustes de Tailscale, el instalador usa `sudo tailscale` (o ejecuta una vez
+`sudo tailscale set --operator=$USER`). Solo los dispositivos de tu tailnet llegan a los reenvíos; no es
+Funnel, nada sale a internet. `tailscale serve status` los muestra.
 
-Cambia `100.64.0.10` por la dirección del servidor en la red privada (`tailscale ip -4` en Tailscale) y
-`mi-servidor` por el nombre o la dirección con que tus dispositivos lo encuentran. `TRUMANBOX_PUBLIC_HOST` es lo
-que el panel pone en sus enlaces y comandos, y lo que aceptan las comprobaciones de origen del navegador.
+**WireGuard, una red local, o Tailscale sin `tailscale serve`.** Indica la dirección privada del servidor:
 
-**En Linux, haz que resista un reinicio.** Al arrancar, Docker puede partir antes de que la red privada tenga
-su dirección. Entonces no logra publicar los puertos en esa dirección, deja TrumanBox detenido y no vuelve a
-intentarlo. Permite que el sistema reserve una dirección que aún no existe, una sola vez:
+```bash
+curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh -s -- --bind 10.8.0.1
+```
+
+TrumanBox queda publicado en `127.0.0.1` y en esa dirección. El instalador rechaza `0.0.0.0` y cualquier
+dirección fuera de los rangos privados (10.x, 172.16-31.x, 192.168.x, 100.64-127.x, fc00::/7). Agrega
+`--public-host mi-servidor` si tus dispositivos usan un nombre en vez de la dirección.
+
+En Linux, Docker puede partir al arrancar antes de que la red privada tenga su dirección. Entonces no logra
+publicar los puertos en ella, deja TrumanBox detenido y no vuelve a intentarlo. Por eso, con `--bind` el
+instalador ofrece escribir un ajuste del sistema que permite a Docker reservar una dirección que aún no existe
+(`/etc/sysctl.d/99-trumanbox.conf` con `net.ipv4.ip_nonlocal_bind = 1`, con sudo). Responde que sí, o `--yes`
+lo responde por ti. Si respondes que no, muestra los dos comandos para ejecutarlos después:
 
 ```bash
 echo 'net.ipv4.ip_nonlocal_bind = 1' | sudo tee /etc/sysctl.d/99-trumanbox.conf
 sudo sysctl --system
 ```
 
-Si ya pasó, `docker ps -a` muestra TrumanBox como `Exited` y `journalctl -u docker` muestra
-`cannot assign requested address`. Ejecuta `docker restart trumanbox`; si el panel sigue sin responder, ejecuta
-`docker network connect bridge trumanbox` y reinícialo otra vez.
+Si vuelves a ejecutar el instalador, conserva la dirección y el nombre. `--local` vuelve a este computador
+solamente: publica solo en `127.0.0.1` y quita los reenvíos de Tailscale que creó. `--uninstall` también los
+quita. Las opciones del instalador son para macOS y Linux; en Windows, usa el comando de abajo.
+
+**A mano.** Lo mismo que `--bind`, escrito completo (agrega `--security-opt seccomp=seccomp.json`, como en el
+[inicio rápido](quickstart.md#docker-a-mano), para mantener encendido el sandbox de Chromium):
+
+```bash
+docker run -d --name trumanbox --restart unless-stopped \
+  --shm-size=1g --stop-timeout 30 \
+  -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 \
+  -p 100.64.0.10:6900:6900 -p 100.64.0.10:3390-3399:3390-3399 \
+  -e TRUMANBOX_PUBLIC_HOST=mi-servidor \
+  -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox
+```
+
+Cambia `100.64.0.10` por la dirección privada del servidor y `mi-servidor` por el nombre o la dirección con que
+tus dispositivos lo encuentran. `TRUMANBOX_PUBLIC_HOST` es lo que el panel pone en sus enlaces y comandos, y lo
+que aceptan las comprobaciones de origen del navegador. En Linux, agrega el ajuste del sistema de arriba para
+que resista un reinicio.
+
+**Si ya pasó** (TrumanBox detenido tras un reinicio): `docker ps -a` lo muestra como `Exited` y
+`journalctl -u docker` muestra `cannot assign requested address`. Ejecuta `docker restart trumanbox`; si el
+panel sigue sin responder, ejecuta `docker network connect bridge trumanbox` y reinícialo otra vez. Después
+ejecuta el instalador con `--remote tailscale`, o sin opciones para que te ofrezca el ajuste, y no volverá a
+pasar.
 
 Después, desde cualquier dispositivo de esa red: el panel en `http://mi-servidor:6900`, el RDP en
-`mi-servidor:3390` y los agentes en `http://mi-servidor:6900/mcp`. La red privada cifra el tráfico y solo
-sus miembros pueden conectarse.
+`mi-servidor:3390` y los agentes en `http://mi-servidor:6900/mcp`. El instalador muestra estas direcciones. La
+red privada cifra el tráfico y solo sus miembros pueden conectarse.
 
 Ideal para: teléfonos, varios dispositivos, un equipo chico que ya comparte una red de Tailscale.
 

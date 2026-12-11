@@ -170,17 +170,16 @@ It happens on Linux when TrumanBox is published on a private network address (Ta
 localhost. At boot Docker can start before that network has its address, cannot publish the ports on it, leaves
 the container stopped and does not try again. `docker ps -a` shows it as `Exited`.
 
-The best fix is a one-time system setting that lets Docker reserve an address that is not up yet:
+Run the installer again with the option for remote access, which handles it:
 
-```bash
-echo 'net.ipv4.ip_nonlocal_bind = 1' | sudo tee /etc/sysctl.d/99-trumanbox.conf
-sudo sysctl --system
-```
+- On Tailscale, `--remote tailscale`: TrumanBox stays on `127.0.0.1` and Tailscale forwards its ports to it, so
+  there is no boot order to get wrong.
+- On WireGuard or another private network, `--bind <address>`: the installer offers the one system setting
+  that lets Docker reserve an address that is not up yet (`net.ipv4.ip_nonlocal_bind = 1`).
 
-Installations that keep the default `127.0.0.1` (the installer, an SSH tunnel, a reverse proxy) are not
-affected. To recover now, and if the panel still does not answer after a restart, see
-[Remote access](remote-access.md#2-a-private-network-tailscale-wireguard). A future installer option will set
-up remote access over a private network with this already handled.
+Installations that keep the default `127.0.0.1` (the installer without options, an SSH tunnel, a reverse proxy)
+are not affected. To recover now, and if the panel still does not answer after a restart, see
+[Remote access](remote-access.md#2-a-private-network-tailscale-wireguard).
 
 ## Is Chromium's sandbox on?
 

@@ -175,18 +175,16 @@ Pasa en Linux cuando TrumanBox se publica en la dirección de una red privada (T
 localhost. Al arrancar, Docker puede partir antes de que esa red tenga su dirección, no logra publicar los
 puertos en ella, deja el contenedor detenido y no vuelve a intentarlo. `docker ps -a` lo muestra como `Exited`.
 
-La mejor solución es un ajuste del sistema, una sola vez, que deja a Docker reservar una dirección que aún no
-existe:
+Vuelve a ejecutar el instalador con la opción de acceso remoto, que lo resuelve:
 
-```bash
-echo 'net.ipv4.ip_nonlocal_bind = 1' | sudo tee /etc/sysctl.d/99-trumanbox.conf
-sudo sysctl --system
-```
+- En Tailscale, `--remote tailscale`: TrumanBox se queda en `127.0.0.1` y Tailscale le reenvía sus puertos, así
+  que no hay orden de arranque que pueda fallar.
+- En WireGuard u otra red privada, `--bind <dirección>`: el instalador ofrece el ajuste del sistema que permite
+  a Docker reservar una dirección que aún no existe (`net.ipv4.ip_nonlocal_bind = 1`).
 
-Las instalaciones que se quedan en `127.0.0.1` (el instalador, un túnel SSH, un proxy inverso) no se ven
-afectadas. Para recuperarlo ahora, y si el panel sigue sin responder tras reiniciarlo, ver
-[Acceso remoto](remote-access.md#2-una-red-privada-tailscale-wireguard). Una próxima opción del instalador
-dejará listo el acceso remoto por una red privada con esto resuelto.
+Las instalaciones que se quedan en `127.0.0.1` (el instalador sin opciones, un túnel SSH, un proxy inverso) no
+se ven afectadas. Para recuperarlo ahora, y si el panel sigue sin responder tras reiniciarlo, ver
+[Acceso remoto](remote-access.md#2-una-red-privada-tailscale-wireguard).
 
 ## ¿Está encendido el sandbox de Chromium?
 

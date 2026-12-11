@@ -37,8 +37,10 @@ puertos solo en este computador, crea las boxes `work` y `personal`, conecta Cla
 instalados, y muestra la dirección del panel, la contraseña de administrador que generó (una sola vez:
 guárdala) y qué hacer después. Ejecútalo de nuevo cuando quieras para actualizar; tus datos quedan.
 
-Opciones: `--yes` (sin pregunta), `--port N` (puerto del panel, 6900 por defecto) y `--uninstall` (agrega
-`--purge` para borrar también los datos). Van después de `sh -s --`, como en `... | sh -s -- --yes --port 7000`.
+Opciones: `--yes` (sin pregunta), `--port N` (puerto del panel, 6900 por defecto), `--remote tailscale` o
+`--bind <dirección>` (entrar desde tus otros dispositivos por una red privada: ver
+[Acceso remoto](remote-access.md#2-una-red-privada-tailscale-wireguard)) y `--uninstall` (agrega `--purge`
+para borrar también los datos). Van después de `sh -s --`, como en `... | sh -s -- --yes --port 7000`.
 En PowerShell define antes `$env:TRUMANBOX_YES = 1` o `$env:TRUMANBOX_PORT`, o guarda el archivo y ejecuta
 `.\install.ps1 -Yes`. Lee los scripts antes de ejecutarlos: [`install.sh`](../../install.sh),
 [`install.ps1`](../../install.ps1).

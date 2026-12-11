@@ -7,13 +7,24 @@
 # It checks Docker, starts the container `trumanbox` (panel and MCP on 127.0.0.1 only), does the first-run
 # setup (an admin password and the boxes work and personal), registers the one MCP server `trumanbox` in
 # Claude Code and Codex when their commands are on the PATH, and prints what to do next.
-# Safe to run again: it updates the image and keeps the data. Nothing is exposed to the network.
+# Safe to run again: it updates the image and keeps the data. Nothing is exposed to the network unless
+# --remote or --bind asks for it, and then only to a private network.
 #
 # Options:
-#   --yes         answer yes to the one question (installing Docker on Linux); also TRUMANBOX_YES=1
-#   --port N      port of the panel and MCP on this machine (default 6900); also TRUMANBOX_PORT
-#   --uninstall   stop and remove the container; the data stays unless --purge is added
-#   --help        show this text
+#   --yes               answer yes to the questions (installing Docker, the reboot setting); also TRUMANBOX_YES=1
+#   --port N            port of the panel and MCP on this machine (default 6900); also TRUMANBOX_PORT
+#   --remote tailscale  reach TrumanBox from the devices on your tailnet, through `tailscale serve`
+#   --bind ADDRESS      also publish on this private address (WireGuard, a LAN); on Linux it offers the
+#                       setting that keeps TrumanBox up after a reboot
+#   --public-host NAME  the name other devices use (default: the MagicDNS name, or the --bind address)
+#   --local             back to this machine only: undoes --remote and --bind
+#   --uninstall         stop and remove the container; the data stays unless --purge is added
+#   --help              show this text
+#
+# Why two mechanisms (docs/remote-access.md, section 2): published on a private address, Docker can start
+# at boot before that address exists, fail with "cannot assign requested address" and never try again.
+# With --remote tailscale the ports stay on 127.0.0.1 and tailscaled forwards its own ports to them, so
+# there is no race; --bind keeps the private address and asks for net.ipv4.ip_nonlocal_bind instead.
 #
 # This file and install.ps1 are the one place the installation steps live: the instructions for AI
 # agents (docs/install-with-your-agent.md) and the Claude Code plugin run them instead of repeating them.
@@ -37,6 +48,12 @@ PORT_SET=0
 VOLUME_SET=0
 RDP_SET=0
 SUDO=0
+REMOTE=""       # tailscale, local, or empty: keep what the container has
+BIND=""         # private address published next to 127.0.0.1
+BIND_SET=0
+PUBLIC_HOST=""  # TRUMANBOX_PUBLIC_HOST
+HOST_SET=0
+TS_SUDO=0
 [ "${TRUMANBOX_YES:-}" = 1 ] && YES=1
 [ "${TRUMANBOX_NO_AGENT:-}" = 1 ] && NO_AGENT=1
 [ -n "${TRUMANBOX_PORT:-}" ] && PORT_SET=1
@@ -64,10 +81,14 @@ TrumanBox installer for macOS and Linux.
   curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh -s -- --yes
 
 Options:
-  --yes         answer yes to the one question (installing Docker on Linux)
-  --port N      port of the panel and MCP on this machine (default 6900)
-  --uninstall   stop and remove the container; the data stays unless --purge is added
-  --help        show this text
+  --yes               answer yes to the questions (installing Docker, the reboot setting)
+  --port N            port of the panel and MCP on this machine (default 6900)
+  --remote tailscale  reach TrumanBox from the devices on your tailnet (survives reboots)
+  --bind ADDRESS      also publish on this private address (WireGuard, a LAN)
+  --public-host NAME  the name other devices use (default: the MagicDNS name, or the --bind address)
+  --local             back to this machine only: undoes --remote and --bind
+  --uninstall         stop and remove the container; the data stays unless --purge is added
+  --help              show this text
 USAGE
 }
 
@@ -85,6 +106,13 @@ while [ $# -gt 0 ]; do
     --purge) PURGE=1 ;;
     --port) need_value "$@"; PORT="$2"; PORT_SET=1; shift ;;
     --port=*) PORT="${1#*=}"; PORT_SET=1 ;;
+    --remote) need_value "$@"; REMOTE="$2"; shift ;;
+    --remote=*) REMOTE="${1#*=}" ;;
+    --bind) need_value "$@"; BIND="$2"; BIND_SET=1; shift ;;
+    --bind=*) BIND="${1#*=}"; BIND_SET=1 ;;
+    --public-host) need_value "$@"; PUBLIC_HOST="$2"; HOST_SET=1; shift ;;
+    --public-host=*) PUBLIC_HOST="${1#*=}"; HOST_SET=1 ;;
+    --local) REMOTE=local ;;
     --image) need_value "$@"; IMAGE="$2"; shift ;;
     --image=*) IMAGE="${1#*=}" ;;
     --name) need_value "$@"; NAME="$2"; shift ;;
@@ -108,6 +136,54 @@ case "$VOLUME" in
   '' | *[!A-Za-z0-9_.-]*) die "--volume takes letters, digits, dots, dashes and underscores." \
     "--volume lleva letras, dígitos, puntos, guiones y guiones bajos." ;;
 esac
+
+case "$REMOTE" in
+  '' | tailscale | local) : ;;
+  *) die "--remote takes tailscale (for WireGuard or another private network, use --bind ADDRESS)." \
+    "--remote lleva tailscale (para WireGuard u otra red privada, usa --bind DIRECCIÓN)." ;;
+esac
+if [ "$BIND_SET" = 1 ] && [ -n "$REMOTE" ]; then
+  die "Choose one: --bind, --remote tailscale or --local." "Elige una: --bind, --remote tailscale o --local."
+fi
+if [ "$HOST_SET" = 1 ] && [ "$REMOTE" = local ]; then
+  die "--public-host does not go with --local." "--public-host no va con --local."
+fi
+case "$PUBLIC_HOST" in
+  *[!A-Za-z0-9.:-]*) die "--public-host takes a host name or an address." "--public-host lleva un nombre de host o una dirección." ;;
+esac
+
+# private_address ADDRESS: true for the ranges a private network uses. A public address, or 0.0.0.0,
+# would put signed-in browsers on the internet: the installer refuses those.
+private_address() {
+  case "$1" in
+    *:*)
+      case "$1" in
+        [fF][cCdD]*:*) return 0 ;; # IPv6 unique local (Tailscale's fd7a:115c:a1e0::/48 included)
+        *) return 1 ;;
+      esac
+      ;;
+  esac
+  printf '%s\n' "$1" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' || return 1
+  a="${1%%.*}"
+  rest="${1#*.}"
+  b="${rest%%.*}"
+  case "$a" in
+    10 | 127) return 0 ;;
+    192) [ "$b" = 168 ] ;;
+    172) [ "$b" -ge 16 ] && [ "$b" -le 31 ] ;;
+    100) [ "$b" -ge 64 ] && [ "$b" -le 127 ] ;; # carrier-grade NAT range, the one Tailscale uses
+    *) return 1 ;;
+  esac
+}
+
+if [ "$BIND_SET" = 1 ]; then
+  BIND="${BIND#[}"
+  BIND="${BIND%]}"
+  if ! private_address "$BIND"; then
+    die "--bind takes a private address (10.x, 172.16-31.x, 192.168.x, 100.64-127.x, fc00::/7). Never 0.0.0.0 or a public address: see docs/remote-access.md." \
+      "--bind lleva una dirección privada (10.x, 172.16-31.x, 192.168.x, 100.64-127.x, fc00::/7). Nunca 0.0.0.0 ni una dirección pública: mira docs/es/remote-access.md."
+  fi
+fi
 
 OS="$(uname -s 2>/dev/null || echo unknown)"
 
@@ -167,6 +243,120 @@ download() {
   else
     return 1
   fi
+}
+
+# ---------------------------------------------------------------------------- private networks
+
+# tailscale, through sudo once it turned out this user may not change Tailscale's settings.
+tsx() {
+  if [ "$TS_SUDO" = 1 ]; then sudo tailscale "$@"; else tailscale "$@"; fi
+}
+
+# ts_try ARGS...: run a tailscale command; on "access denied" switch to sudo once and try again.
+ts_try() {
+  ts_out="$(tsx "$@" 2>&1)" && return 0
+  if [ "$TS_SUDO" = 0 ] && [ "$(id -u)" != 0 ] && have sudo; then
+    case "$ts_out" in
+      *[Aa]ccess\ denied* | *[Pp]ermission* | *operator* | *[Nn]ot\ permitted*)
+        say "Tailscale needs sudo to change its settings here (or once: sudo tailscale set --operator=\$USER)." \
+          "Tailscale pide sudo para cambiar sus ajustes aquí (o una vez: sudo tailscale set --operator=\$USER)."
+        TS_SUDO=1
+        ts_out="$(tsx "$@" 2>&1)" && return 0
+        ;;
+    esac
+  fi
+  return 1
+}
+
+# The tailnet name of this machine (MagicDNS), or its Tailscale IPv4 address when MagicDNS is off.
+tailscale_name() {
+  json="$(tailscale status --json 2>/dev/null || true)"
+  dns="$(printf '%s\n' "$json" | awk '/"Self": *\{/ { self = 1 } self && /"DNSName":/ { print; exit }' |
+    sed -n 's/.*"DNSName": *"\([^"]*\)".*/\1/p')"
+  dns="${dns%.}"
+  if [ -n "$dns" ] && ! printf '%s\n' "$json" | grep -q '"MagicDNSEnabled": *false'; then
+    printf '%s\n' "$dns"
+  else
+    tailscale ip -4 2>/dev/null | sed -n 1p
+  fi
+}
+
+# rdp_ports: the RDP ports this installation publishes (none with --no-rdp).
+rdp_ports() {
+  [ "$NO_RDP" = 1 ] && return 0
+  p=3390
+  while [ "$p" -le 3399 ]; do
+    printf '%s\n' "$p"
+    p=$((p + 1))
+  done
+}
+
+# tailscale_serve: tailscaled listens on PORT and 3390-3399 of the tailnet address and forwards each one to
+# 127.0.0.1, where Docker publishes TrumanBox. The setting lives in tailscaled and comes back with it after a
+# reboot; Docker only ever binds 127.0.0.1, which exists from the first instant, so there is no boot race.
+tailscale_serve() {
+  TS_OK=1
+  for p in "$PORT" $(rdp_ports); do
+    if ! ts_try serve --bg --yes --tcp "$p" "tcp://127.0.0.1:$p"; then
+      case "$ts_out" in
+        *"flag provided but not defined: -yes"*) ts_try serve --bg --tcp "$p" "tcp://127.0.0.1:$p" && continue ;;
+      esac
+      TS_OK=0
+      printf '%s\n' "$ts_out" >&2
+      break
+    fi
+  done
+}
+
+# tailscale_unserve PORT: remove the forwards tailscale_serve made (and only those).
+tailscale_unserve() {
+  have tailscale || return 0
+  status="$(tailscale serve status --json 2>/dev/null || true)"
+  removed=0
+  for p in "$1" 3390 3391 3392 3393 3394 3395 3396 3397 3398 3399; do
+    if printf '%s\n' "$status" | grep -q "\"TCPForward\": *\"127.0.0.1:$p\""; then
+      ts_try serve --tcp="$p" off && removed=1
+    fi
+  done
+  if [ "$removed" = 1 ]; then
+    say "Removed the Tailscale forwards to TrumanBox (tailscale serve)." \
+      "Se quitaron los reenvíos de Tailscale hacia TrumanBox (tailscale serve)."
+  fi
+}
+
+# Linux keeps TrumanBox up after a reboot on a private address only with this setting: see the header.
+SYSCTL_FILE=/etc/sysctl.d/99-trumanbox.conf
+nonlocal_key() {
+  case "$BIND" in
+    *:*) echo net.ipv6.ip_nonlocal_bind ;;
+    *) echo net.ipv4.ip_nonlocal_bind ;;
+  esac
+}
+
+nonlocal_ok() {
+  [ "$(cat "/proc/sys/$(nonlocal_key | tr . /)" 2>/dev/null || echo 0)" = 1 ]
+}
+
+# reboot_setting: offer to write the setting; print it when the answer is no.
+REBOOT_OK=1
+reboot_setting() {
+  [ "$OS" = Linux ] || return 0
+  nonlocal_ok && return 0
+  key="$(nonlocal_key)"
+  question="To keep TrumanBox up after a reboot, Linux must let Docker reserve $BIND before the private network brings it up. Write $SYSCTL_FILE ($key = 1, needs sudo)?"
+  [ "$L" = es ] && question="Para que TrumanBox siga arriba tras un reinicio, Linux debe dejar que Docker reserve $BIND antes de que la red privada la levante. ¿Escribo $SYSCTL_FILE ($key = 1, pide sudo)?"
+  if confirm "$question"; then
+    as_root=""
+    [ "$(id -u)" != 0 ] && as_root=sudo
+    # Both families, so a later --bind with the other kind of address is covered too.
+    if printf '# Written by the TrumanBox installer (--bind): Docker may publish on a private address\n# before the network brings it up, so TrumanBox starts after a reboot.\nnet.ipv4.ip_nonlocal_bind = 1\nnet.ipv6.ip_nonlocal_bind = 1\n' |
+      $as_root tee "$SYSCTL_FILE" >/dev/null && $as_root sysctl -q -p "$SYSCTL_FILE" >/dev/null; then
+      say "Written $SYSCTL_FILE: TrumanBox will start after a reboot even if the private network comes up later." \
+        "Escrito $SYSCTL_FILE: TrumanBox partirá tras un reinicio aunque la red privada llegue después."
+      return 0
+    fi
+  fi
+  REBOOT_OK=0
 }
 
 # ---------------------------------------------------------------------------- Docker
@@ -241,8 +431,10 @@ if [ "$UNINSTALL" = 1 ]; then
     fi
   fi
   if dk inspect "$NAME" >/dev/null 2>&1; then
+    old_port="$(dk port "$NAME" 6900/tcp 2>/dev/null | sed -n '1s/.*:\([0-9][0-9]*\)$/\1/p')"
     dk rm -f "$NAME" >/dev/null
     say "Container $NAME stopped and removed." "Contenedor $NAME detenido y eliminado."
+    tailscale_unserve "${old_port:-$PORT}"
   else
     say "There is no container named $NAME." "No hay un contenedor llamado $NAME."
   fi
@@ -252,6 +444,10 @@ if [ "$UNINSTALL" = 1 ]; then
         "Volumen $VOLUME borrado: las boxes y sus sesiones ya no existen."
     else
       say "There was no volume named $VOLUME (or it is in use)." "No había un volumen llamado $VOLUME (o está en uso)."
+    fi
+    if [ -f "$SYSCTL_FILE" ]; then
+      say "$SYSCTL_FILE stays (other services may rely on it): delete it by hand if nothing else needs it." \
+        "$SYSCTL_FILE se queda (otros servicios pueden depender de él): bórralo a mano si nada más lo necesita."
     fi
   else
     say "The data stays in the Docker volume $VOLUME (boxes, logins, settings). Add --purge to delete it too." \
@@ -301,10 +497,54 @@ if dk inspect "$NAME" >/dev/null 2>&1; then
     old_volume="$(dk inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$NAME" 2>/dev/null || true)"
     [ -n "$old_volume" ] && VOLUME="$old_volume"
   fi
+  # The private address and the public name it was given, so an update keeps them.
+  CUR_BIND="$(dk port "$NAME" 6900/tcp 2>/dev/null | sed 's/:[0-9]*$//; s/^\[//; s/\]$//' |
+    grep -v -x -e 127.0.0.1 -e ::1 -e 0.0.0.0 -e :: | sed -n 1p || true)"
+  CUR_HOST="$(dk inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$NAME" 2>/dev/null |
+    sed -n 's/^TRUMANBOX_PUBLIC_HOST=//p' | sed -n 1p || true)"
   if [ "$RDP_SET" = 0 ] && [ -z "$(dk port "$NAME" 3390/tcp 2>/dev/null || true)" ] &&
     [ "$(dk inspect --format '{{.State.Running}}' "$NAME" 2>/dev/null || true)" = true ]; then
     NO_RDP=1
   fi
+fi
+
+# What the container should look like: where it is published and the name it shows.
+CUR_BIND="${CUR_BIND:-}"
+CUR_HOST="${CUR_HOST:-}"
+case "$REMOTE" in
+  local)
+    BIND=""
+    PUBLIC_HOST=""
+    ;;
+  tailscale)
+    have tailscale || die "The tailscale command is not on the PATH. Install Tailscale (https://tailscale.com/download), sign in, and run this again." \
+      "El comando tailscale no está en el PATH. Instala Tailscale (https://tailscale.com/download), inicia sesión y vuelve a ejecutar esto."
+    if [ -z "$(tailscale ip -4 2>/dev/null | sed -n 1p)" ]; then
+      die "Tailscale is not connected on this machine (tailscale ip -4 gives nothing). Run tailscale up, then this again." \
+        "Tailscale no está conectado en este computador (tailscale ip -4 no da nada). Ejecuta tailscale up y luego esto de nuevo."
+    fi
+    BIND=""
+    [ "$HOST_SET" = 1 ] || PUBLIC_HOST="$(tailscale_name)"
+    ;;
+  *)
+    if [ "$BIND_SET" = 1 ]; then
+      [ "$HOST_SET" = 1 ] || { if [ "$BIND" = "$CUR_BIND" ] && [ -n "$CUR_HOST" ]; then PUBLIC_HOST="$CUR_HOST"; else PUBLIC_HOST="$BIND"; fi; }
+    else
+      BIND="$CUR_BIND"
+      [ "$HOST_SET" = 1 ] || PUBLIC_HOST="$CUR_HOST"
+    fi
+    ;;
+esac
+RECREATE=0
+if [ "$EXISTS" = 1 ] && { [ "$BIND" != "$CUR_BIND" ] || [ "$PUBLIC_HOST" != "$CUR_HOST" ]; }; then
+  RECREATE=1
+fi
+
+# A new private address must exist now (or the reboot setting must be on), or docker run fails.
+if [ -n "$BIND" ] && [ "$BIND" != "$CUR_BIND" ] && [ "$OS" = Linux ] && have ip &&
+  ! ip -o addr show 2>/dev/null | grep -Fq " $BIND/" && ! nonlocal_ok; then
+  die "This machine has no address $BIND right now. Bring the private network up (or check the address) and run this again." \
+    "Este computador no tiene la dirección $BIND ahora. Levanta la red privada (o revisa la dirección) y vuelve a ejecutar esto."
 fi
 
 listening() {
@@ -356,7 +596,14 @@ start_container() {
   if [ -n "$profile" ]; then set -- "$@" --security-opt "seccomp=$profile"; fi
   set -- "$@" -p "127.0.0.1:$PORT:6900"
   if [ "$NO_RDP" = 0 ]; then set -- "$@" -p 127.0.0.1:3390-3399:3390-3399; fi
+  if [ -n "$BIND" ]; then
+    host="$BIND"
+    case "$BIND" in *:*) host="[$BIND]" ;; esac
+    set -- "$@" -p "$host:$PORT:6900"
+    if [ "$NO_RDP" = 0 ]; then set -- "$@" -p "$host:3390-3399:3390-3399"; fi
+  fi
   if [ "$PORT" != 6900 ]; then set -- "$@" -e "TRUMANBOX_PUBLIC_PORT=$PORT"; fi
+  if [ -n "$PUBLIC_HOST" ]; then set -- "$@" -e "TRUMANBOX_PUBLIC_HOST=$PUBLIC_HOST"; fi
   set -- "$@" -v "$VOLUME:/data" "$IMAGE"
   dk "$@"
 }
@@ -389,6 +636,12 @@ if [ "$EXISTS" = 1 ]; then
     dk rm -f "$NAME" >/dev/null
     create
     UPDATED=1
+  elif [ "$RECREATE" = 1 ]; then
+    say "Applying the new network settings: the container is made again; the data stays in the volume $VOLUME." \
+      "Aplicando los ajustes de red nuevos: el contenedor se vuelve a crear; los datos quedan en el volumen $VOLUME."
+    dk stop "$NAME" >/dev/null 2>&1 || true
+    dk rm -f "$NAME" >/dev/null
+    create
   elif [ "$(dk inspect --format '{{.State.Running}}' "$NAME" 2>/dev/null || true)" != true ]; then
     dk start "$NAME" >/dev/null
   fi
@@ -417,6 +670,17 @@ if [ "$healthy" = 0 ]; then
   die "TrumanBox did not answer on port $PORT within two minutes. Its last log lines are above." \
     "TrumanBox no respondió en el puerto $PORT en dos minutos. Sus últimas líneas de log están arriba."
 fi
+
+# Remote access: forwards in Tailscale, or the setting that keeps a private address working after a reboot.
+TS_OK=1
+if [ "$REMOTE" = tailscale ]; then
+  say "Asking Tailscale to forward port $PORT$( [ "$NO_RDP" = 0 ] && echo ' and 3390-3399') to TrumanBox (tailscale serve)..." \
+    "Pidiéndole a Tailscale que reenvíe el puerto $PORT$( [ "$NO_RDP" = 0 ] && echo ' y 3390-3399') a TrumanBox (tailscale serve)..."
+  tailscale_serve
+elif [ "$REMOTE" = local ]; then
+  tailscale_unserve "$PORT"
+fi
+if [ -n "$BIND" ]; then reboot_setting; fi
 
 # First-run setup: the admin password and the first two boxes. It works once.
 PASSWORD=""
@@ -497,6 +761,22 @@ if [ -n "$PASSWORD" ]; then
 else
   say "  Password:  the one chosen when TrumanBox was first set up." \
     "  Contraseña:  la que se eligió cuando TrumanBox se configuró por primera vez."
+fi
+if [ -n "$PUBLIC_HOST" ]; then
+  REMOTE_URL="http://$PUBLIC_HOST:$PORT"
+  case "$PUBLIC_HOST" in *:*) REMOTE_URL="http://[$PUBLIC_HOST]:$PORT" ;; esac
+  say "  From your other devices: $REMOTE_URL (agents: $REMOTE_URL/mcp)" \
+    "  Desde tus otros dispositivos: $REMOTE_URL (agentes: $REMOTE_URL/mcp)"
+  if [ "$TS_OK" = 0 ]; then
+    say "             Tailscale did not accept the forwards (see its message above). Run, for each port:" \
+      "               Tailscale no aceptó los reenvíos (mira su mensaje arriba). Ejecuta, por cada puerto:"
+    echo "               tailscale serve --bg --tcp $PORT tcp://127.0.0.1:$PORT"
+  fi
+  if [ "$REBOOT_OK" = 0 ]; then
+    say "             After a reboot Docker may start before $BIND exists and leave TrumanBox stopped. To prevent it:" \
+      "               Tras un reinicio Docker puede partir antes de que exista $BIND y dejar TrumanBox detenido. Para evitarlo:"
+    echo "               echo '$(nonlocal_key) = 1' | sudo tee $SYSCTL_FILE && sudo sysctl --system"
+  fi
 fi
 if [ "$CLAUDE_OK" = 1 ]; then
   say "  Claude Code: connected (MCP server \"trumanbox\")." "  Claude Code: conectado (servidor MCP \"trumanbox\")."

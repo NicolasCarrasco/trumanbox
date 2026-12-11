@@ -589,6 +589,15 @@ instructions for AI agents (`docs/install-with-your-agent.md`) and the plugin's 
 scripts; the README shows the one-line form. `tests/test_plugin_files.py` fails when the scripts stop
 agreeing with the daemon on the image, the setup command or the server name.
 
+Remote access over a private network is an `install.sh` option, because the boot order is a Linux problem: a
+port published on an address that does not exist yet makes Docker fail the start at boot and never retry.
+`--remote tailscale` avoids the race instead of fixing it: the container stays on `127.0.0.1` and
+`tailscale serve --tcp` forwards the tailnet ports to it, a setting tailscaled keeps across reboots.
+`--bind <address>` publishes on `127.0.0.1` and the private address and offers
+`/etc/sysctl.d/99-trumanbox.conf` (`ip_nonlocal_bind`), the one general fix for other networks. Both store
+their choice in the container (published ports, `TRUMANBOX_PUBLIC_HOST`), so a later run reads it back.
+`tests/test_install_sh.py` covers the checks that run before Docker.
+
 The version is written in `trumanbox/__init__.py` and nowhere else by hand except
 `plugin/.claude-plugin/plugin.json`, which CI compares with it. Pushing a tag `vX.Y.Z` builds the image for
 amd64 and arm64 and publishes it to GHCR as `X.Y.Z`, `X.Y` and `latest` (`.github/workflows/image.yml`);
