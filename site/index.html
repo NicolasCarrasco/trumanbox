@@ -4,16 +4,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TrumanBox — a robot, using a computer, inside your computer</title>
-<meta name="description" content="TrumanBox gives every AI agent a small computer inside yours: a real Chromium browser with its own screen, keyboard and mouse, in a box. Your agent works there; you watch live or take over. Open source.">
+<title>TrumanBox — a self-hosted browser hypervisor for AI agents</title>
+<meta name="description" content="A self-hosted browser hypervisor for AI agents: many isolated, signed-in Chromium desktops on one server, one MCP endpoint for any agent, and you step in only when a site asks for a code. Open source.">
 <link rel="canonical" href="https://nicolascarrasco.github.io/trumanbox/">
 <link rel="alternate" hreflang="en" href="https://nicolascarrasco.github.io/trumanbox/">
 <link rel="alternate" hreflang="es" href="https://nicolascarrasco.github.io/trumanbox/es/">
 <link rel="alternate" hreflang="x-default" href="https://nicolascarrasco.github.io/trumanbox/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="TrumanBox">
-<meta property="og:title" content="TrumanBox — a robot, using a computer, inside your computer">
-<meta property="og:description" content="TrumanBox gives every AI agent a small computer inside yours: a real Chromium browser with its own screen, keyboard and mouse, in a box. Your agent works there; you watch live or take over. Open source.">
+<meta property="og:title" content="TrumanBox — a self-hosted browser hypervisor for AI agents">
+<meta property="og:description" content="A self-hosted browser hypervisor for AI agents: many isolated, signed-in Chromium desktops on one server, one MCP endpoint for any agent, and you step in only when a site asks for a code. Open source.">
 <meta property="og:url" content="https://nicolascarrasco.github.io/trumanbox/">
 <meta property="og:image" content="https://nicolascarrasco.github.io/trumanbox/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -22,8 +22,8 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="es_419">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="TrumanBox — a robot, using a computer, inside your computer">
-<meta name="twitter:description" content="TrumanBox gives every AI agent a small computer inside yours: a real Chromium browser with its own screen, keyboard and mouse, in a box. Your agent works there; you watch live or take over. Open source.">
+<meta name="twitter:title" content="TrumanBox — a self-hosted browser hypervisor for AI agents">
+<meta name="twitter:description" content="A self-hosted browser hypervisor for AI agents: many isolated, signed-in Chromium desktops on one server, one MCP endpoint for any agent, and you step in only when a site asks for a code. Open source.">
 <meta name="twitter:image" content="https://nicolascarrasco.github.io/trumanbox/assets/og.png">
 <meta name="theme-color" content="#0a0a0a">
 <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
@@ -32,7 +32,7 @@
 <link rel="stylesheet" href="assets/site.css">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
- {"@type":"SoftwareSourceCode","@id":"https://github.com/NicolasCarrasco/trumanbox#software","name":"TrumanBox","description":"TrumanBox gives every AI agent a small computer inside yours: a real Chromium browser with its own screen, keyboard and mouse, in a box. Your agent works there; you watch live or take over. Open source.","url":"https://nicolascarrasco.github.io/trumanbox/","inLanguage":"en","codeRepository":"https://github.com/NicolasCarrasco/trumanbox","license":"https://www.apache.org/licenses/LICENSE-2.0","runtimePlatform":"Docker","keywords":"AI agents, MCP, Claude Code, Codex, Chromium, browser automation","subjectOf":{"@type":"BlogPosting","url":"https://nicocarrasco.dev/en/blog/trumanbox-computers-for-ai-agents/"},"author":{"@id":"https://nicocarrasco.dev/#person"},"creator":{"@id":"https://nicocarrasco.dev/#person"}},
+ {"@type":"SoftwareSourceCode","@id":"https://github.com/NicolasCarrasco/trumanbox#software","name":"TrumanBox","description":"A self-hosted browser hypervisor for AI agents: many isolated, signed-in Chromium desktops on one server, one MCP endpoint for any agent, and you step in only when a site asks for a code. Open source.","url":"https://nicolascarrasco.github.io/trumanbox/","inLanguage":"en","codeRepository":"https://github.com/NicolasCarrasco/trumanbox","license":"https://www.apache.org/licenses/LICENSE-2.0","runtimePlatform":"Docker","keywords":"browser hypervisor, AI agents, agent sandbox, MCP, Claude Code, Codex, Chromium, browser automation","subjectOf":{"@type":"BlogPosting","url":"https://nicocarrasco.dev/en/blog/trumanbox-computers-for-ai-agents/"},"author":{"@id":"https://nicocarrasco.dev/#person"},"creator":{"@id":"https://nicocarrasco.dev/#person"}},
  {"@type":"Person","@id":"https://nicocarrasco.dev/#person","name":"Nicolás Carrasco","alternateName":"Nicolás Carrasco Escobar","url":"https://nicocarrasco.dev","jobTitle":"Software engineer, digital forensics expert and consultant in cybersecurity and applied AI","address":{"@type":"PostalAddress","addressLocality":"Santiago","addressCountry":"CL"},"worksFor":{"@type":"Organization","@id":"https://apolloti.cl/#organization","name":"Apollo.TI","url":"https://apolloti.cl"},"sameAs":["https://www.linkedin.com/in/nicolascarrascoe","https://github.com/NicolasCarrasco","https://apolloti.cl/nicolas-carrasco","https://www.wikidata.org/wiki/Q139624394"]}
 ]}
 </script>
@@ -73,9 +73,9 @@
   <div class="wrap">
     <div class="hero-grid">
       <div class="hero-copy">
-        <p class="eyebrow">TrumanBox · computers for AI agents</p>
+        <p class="eyebrow">TrumanBox · a browser hypervisor for AI agents</p>
         <h1 id="h-hero"><span>A robot,</span> <span>using a computer,</span> <span><em>inside your computer.</em></span></h1>
-        <p class="lede">Browsers were made for hands and eyes. TrumanBox gives your agent its own: a <strong>real Chromium browser</strong> with its own screen, keyboard and mouse, in a box on your computer. It plugs into the agent you already use, like Claude Code or Codex: nothing to switch to.</p>
+        <p class="lede">A self-hosted <strong>browser hypervisor</strong>: many isolated, signed-in desktops with a real Chromium on one server, and <strong>one MCP endpoint</strong> for any agent, like Claude Code or Codex. You step in only when a site asks for a code.</p>
         <div class="ask itabs" id="quick" data-itabs>
   <div class="itab-list" role="tablist" aria-label="Ways to install">
     <button type="button" role="tab" id="quick-t-assistant" aria-controls="quick-p-assistant" data-tab="assistant" aria-selected="true"><svg aria-hidden="true"><use href="assets/icons.svg#b-claude"/></svg>Assistant</button>

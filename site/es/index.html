@@ -4,16 +4,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TrumanBox — un robot, usando un computador, dentro de tu computador</title>
-<meta name="description" content="TrumanBox le da a cada agente de IA un computador pequeño dentro del tuyo: un navegador Chromium real con su propia pantalla, teclado y mouse, en una box. Tu agente trabaja ahí; tú miras en vivo o tomas el control. Código abierto.">
+<title>TrumanBox — un hipervisor de navegadores para agentes de IA</title>
+<meta name="description" content="Un hipervisor de navegadores para agentes de IA, en tu propio servidor: muchos escritorios Chromium aislados y con sesión iniciada, un endpoint MCP para cualquier agente, y tú entras solo cuando un sitio pide un código. Código abierto.">
 <link rel="canonical" href="https://nicolascarrasco.github.io/trumanbox/es/">
 <link rel="alternate" hreflang="en" href="https://nicolascarrasco.github.io/trumanbox/">
 <link rel="alternate" hreflang="es" href="https://nicolascarrasco.github.io/trumanbox/es/">
 <link rel="alternate" hreflang="x-default" href="https://nicolascarrasco.github.io/trumanbox/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="TrumanBox">
-<meta property="og:title" content="TrumanBox — un robot, usando un computador, dentro de tu computador">
-<meta property="og:description" content="TrumanBox le da a cada agente de IA un computador pequeño dentro del tuyo: un navegador Chromium real con su propia pantalla, teclado y mouse, en una box. Tu agente trabaja ahí; tú miras en vivo o tomas el control. Código abierto.">
+<meta property="og:title" content="TrumanBox — un hipervisor de navegadores para agentes de IA">
+<meta property="og:description" content="Un hipervisor de navegadores para agentes de IA, en tu propio servidor: muchos escritorios Chromium aislados y con sesión iniciada, un endpoint MCP para cualquier agente, y tú entras solo cuando un sitio pide un código. Código abierto.">
 <meta property="og:url" content="https://nicolascarrasco.github.io/trumanbox/es/">
 <meta property="og:image" content="https://nicolascarrasco.github.io/trumanbox/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -22,8 +22,8 @@
 <meta property="og:locale" content="es_419">
 <meta property="og:locale:alternate" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="TrumanBox — un robot, usando un computador, dentro de tu computador">
-<meta name="twitter:description" content="TrumanBox le da a cada agente de IA un computador pequeño dentro del tuyo: un navegador Chromium real con su propia pantalla, teclado y mouse, en una box. Tu agente trabaja ahí; tú miras en vivo o tomas el control. Código abierto.">
+<meta name="twitter:title" content="TrumanBox — un hipervisor de navegadores para agentes de IA">
+<meta name="twitter:description" content="Un hipervisor de navegadores para agentes de IA, en tu propio servidor: muchos escritorios Chromium aislados y con sesión iniciada, un endpoint MCP para cualquier agente, y tú entras solo cuando un sitio pide un código. Código abierto.">
 <meta name="twitter:image" content="https://nicolascarrasco.github.io/trumanbox/assets/og.png">
 <meta name="theme-color" content="#0a0a0a">
 <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
@@ -32,7 +32,7 @@
 <link rel="stylesheet" href="../assets/site.css">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
- {"@type":"SoftwareSourceCode","@id":"https://github.com/NicolasCarrasco/trumanbox#software","name":"TrumanBox","description":"TrumanBox le da a cada agente de IA un computador pequeño dentro del tuyo: un navegador Chromium real con su propia pantalla, teclado y mouse, en una box. Tu agente trabaja ahí; tú miras en vivo o tomas el control. Código abierto.","url":"https://nicolascarrasco.github.io/trumanbox/es/","inLanguage":"es","codeRepository":"https://github.com/NicolasCarrasco/trumanbox","license":"https://www.apache.org/licenses/LICENSE-2.0","runtimePlatform":"Docker","keywords":"AI agents, MCP, Claude Code, Codex, Chromium, browser automation","subjectOf":{"@type":"BlogPosting","url":"https://nicocarrasco.dev/blog/trumanbox-computador-para-agentes-de-ia/"},"author":{"@id":"https://nicocarrasco.dev/#person"},"creator":{"@id":"https://nicocarrasco.dev/#person"}},
+ {"@type":"SoftwareSourceCode","@id":"https://github.com/NicolasCarrasco/trumanbox#software","name":"TrumanBox","description":"Un hipervisor de navegadores para agentes de IA, en tu propio servidor: muchos escritorios Chromium aislados y con sesión iniciada, un endpoint MCP para cualquier agente, y tú entras solo cuando un sitio pide un código. Código abierto.","url":"https://nicolascarrasco.github.io/trumanbox/es/","inLanguage":"es","codeRepository":"https://github.com/NicolasCarrasco/trumanbox","license":"https://www.apache.org/licenses/LICENSE-2.0","runtimePlatform":"Docker","keywords":"browser hypervisor, AI agents, agent sandbox, MCP, Claude Code, Codex, Chromium, browser automation","subjectOf":{"@type":"BlogPosting","url":"https://nicocarrasco.dev/blog/trumanbox-computador-para-agentes-de-ia/"},"author":{"@id":"https://nicocarrasco.dev/#person"},"creator":{"@id":"https://nicocarrasco.dev/#person"}},
  {"@type":"Person","@id":"https://nicocarrasco.dev/#person","name":"Nicolás Carrasco","alternateName":"Nicolás Carrasco Escobar","url":"https://nicocarrasco.dev","jobTitle":"Ingeniero de software, perito informático y consultor en ciberseguridad e IA aplicada","address":{"@type":"PostalAddress","addressLocality":"Santiago","addressCountry":"CL"},"worksFor":{"@type":"Organization","@id":"https://apolloti.cl/#organization","name":"Apollo.TI","url":"https://apolloti.cl"},"sameAs":["https://www.linkedin.com/in/nicolascarrascoe","https://github.com/NicolasCarrasco","https://apolloti.cl/nicolas-carrasco","https://www.wikidata.org/wiki/Q139624394"]}
 ]}
 </script>
@@ -73,9 +73,9 @@
   <div class="wrap">
     <div class="hero-grid">
       <div class="hero-copy">
-        <p class="eyebrow">TrumanBox · computadores para agentes de IA</p>
+        <p class="eyebrow">TrumanBox · un hipervisor de navegadores para agentes de IA</p>
         <h1 id="h-hero"><span>Un robot,</span> <span>usando un computador,</span> <span><em>dentro de tu computador.</em></span></h1>
-        <p class="lede">Los navegadores se hicieron para manos y ojos. TrumanBox le da los suyos a tu agente: un <strong>navegador Chromium real</strong> con su propia pantalla, teclado y mouse, en una box dentro de tu computador. Se suma al agente que ya usas, como Claude Code o Codex: no cambias de herramienta.</p>
+        <p class="lede">Un <strong>hipervisor de navegadores</strong> en tu propio servidor: muchos escritorios aislados y con sesión iniciada, cada uno con un Chromium real, y <strong>un solo endpoint MCP</strong> para cualquier agente, como Claude Code o Codex. Tú entras solo cuando un sitio pide un código.</p>
         <div class="ask itabs" id="quick" data-itabs>
   <div class="itab-list" role="tablist" aria-label="Formas de instalar">
     <button type="button" role="tab" id="quick-t-assistant" aria-controls="quick-p-assistant" data-tab="assistant" aria-selected="true"><svg aria-hidden="true"><use href="../assets/icons.svg#b-claude"/></svg>Asistente</button>

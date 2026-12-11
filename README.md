@@ -4,8 +4,9 @@
 
 <h1 align="center">TrumanBox</h1>
 
-<p align="center"><strong>Give every AI agent its own computer.</strong><br>
-A real Chromium, logins that stay, and you one click away. Self-hosted, open source.</p>
+<p align="center"><strong>A self-hosted browser hypervisor for AI agents.</strong><br>
+Many isolated, signed-in desktops on one server, one MCP endpoint for any agent,<br>
+and you step in only when a site asks for a code. Open source.</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
@@ -28,6 +29,10 @@ A real Chromium, logins that stay, and you one click away. Self-hosted, open sou
 A **box** is a small, real computer on your own machine: a screen, a real keyboard and mouse, a real Chromium,
 saved logins and a downloads folder. Agents drive it over [MCP](https://modelcontextprotocol.io). You watch the
 same screen, or take it, through a web viewer or a normal remote desktop client.
+
+Think of it as a hypervisor, but for agent browsers: one layer that runs many boxes side by side, keeps each
+one's logins apart, puts idle ones to sleep and wakes them on demand. It is an analogy, not virtual machines:
+each box is a Linux user with its own display and Chromium, inside a single container.
 
 TrumanBox brings no agent of its own. It plugs into the one you already use, such as Claude Code or Codex.
 
@@ -68,7 +73,7 @@ supplier portal asks for a code, you open the link on your phone and type it.
 - **Many agents per box, without collisions.** Each agent session works in its own windows and cannot see or
   touch another session's tabs. Popups belong to whoever opened them.
 - **Always on, light when idle.** Boxes are supervised and revive themselves. A box nobody has used for
-  30 minutes goes to sleep (about 440 MB down to about 15 MB) and wakes in about half a second on the next use.
+  30 minutes goes to sleep (about 434 MB down to about 15 MB) and wakes in about half a second on the next use.
 - **Yours, and private.** One container on your own computer or server. Your logins and files stay there:
   TrumanBox itself sends nothing out. Localhost only by default, no cloud account, no telemetry, and every line
   is open to read.
@@ -296,7 +301,7 @@ The full contract is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the MCP de
 
 Measured on the system TrumanBox grew out of: an idle box uses 110–360 MB of memory; one with several sessions
 and heavy tabs uses 1–2 GB. A sleeping box keeps only its screen: in one measurement, a box with three tabs went
-from about 440 MB awake to about 15 MB asleep, and woke in about half a second.
+from about 434 MB awake to about 15 MB asleep, and woke in about half a second.
 
 ### Where it runs
 

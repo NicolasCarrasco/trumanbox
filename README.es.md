@@ -4,8 +4,9 @@
 
 <h1 align="center">TrumanBox</h1>
 
-<p align="center"><strong>Dale a cada agente de IA su propio computador.</strong><br>
-Un Chromium de verdad, sesiones que se quedan y tú a un clic. En tu máquina, de código abierto.</p>
+<p align="center"><strong>Un hipervisor de navegadores para agentes de IA, en tu propio servidor.</strong><br>
+Muchos escritorios aislados y con sesión iniciada en una sola máquina, un endpoint MCP para cualquier agente,<br>
+y tú entras solo cuando un sitio pide un código. De código abierto.</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="Licencia: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
@@ -29,6 +30,11 @@ Una **box** es un computador pequeño y real en tu propia máquina: una pantalla
 Chromium de verdad, sesiones guardadas y una carpeta de descargas. Los agentes lo manejan por
 [MCP](https://modelcontextprotocol.io). Tú miras esa misma pantalla, o la tomas, desde un visor web o desde un
 cliente de escritorio remoto común.
+
+Piénsalo como un hipervisor, pero de navegadores para agentes: una capa que corre muchas boxes lado a lado,
+mantiene separadas las sesiones de cada una, duerme las que no se usan y las despierta cuando se necesitan. Es
+una analogía, no son máquinas virtuales: cada box es un usuario Linux con su propia pantalla y su Chromium,
+dentro de un solo contenedor.
 
 TrumanBox no trae un agente propio. Se suma al que ya usas, como Claude Code o Codex.
 
@@ -70,7 +76,7 @@ teléfono y lo escribes.
 - **Varios agentes por box, sin pisarse.** Cada sesión de agente trabaja en sus propias ventanas y no puede ver
   ni tocar las pestañas de otra. Las ventanas emergentes son de quien las abrió.
 - **Siempre encendido, liviano sin uso.** Las boxes se supervisan y se reviven solas. Una box que nadie usa
-  hace 30 minutos se duerme (de cerca de 440 MB a cerca de 15 MB) y despierta en cerca de medio segundo al
+  hace 30 minutos se duerme (de cerca de 434 MB a cerca de 15 MB) y despierta en cerca de medio segundo al
   siguiente uso.
 - **Tuyo, y privado.** Un contenedor en tu propio computador o servidor. Tus sesiones y archivos se quedan ahí:
   TrumanBox no envía nada hacia afuera. Solo en localhost por defecto, sin cuenta en la nube, sin telemetría, y
@@ -309,7 +315,7 @@ El contrato completo está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) y el 
 
 Medido en el sistema del que nació TrumanBox: una box sin uso ocupa entre 110 y 360 MB de memoria; una con varias
 sesiones y pestañas pesadas, entre 1 y 2 GB. Una box dormida conserva solo su pantalla: en una medición, una box
-con tres pestañas pasó de cerca de 440 MB despierta a cerca de 15 MB dormida, y despertó en cerca de medio
+con tres pestañas pasó de cerca de 434 MB despierta a cerca de 15 MB dormida, y despertó en cerca de medio
 segundo.
 
 ### Dónde corre

@@ -1,0 +1,43 @@
+# TrumanBox
+
+> A self-hosted browser hypervisor for AI agents: many isolated, signed-in desktops on one server, one MCP endpoint for any agent, and you step in only when a site asks for a code. Open source (Apache-2.0).
+
+"Hypervisor" is an analogy, not a claim about virtual machines. TrumanBox is one Docker container that holds up to 10 boxes. Each box is a Linux user with its own virtual screen, a real Chromium with a persistent profile, a downloads folder, a web viewer and an RDP port. Agents drive the boxes through one MCP endpoint (Streamable HTTP with a bearer token); a person watches the same screen, or takes it, through the web viewer or a regular remote desktop client. Idle boxes go to sleep (about 434 MB down to about 15 MB in our measurement) and wake in about half a second on the next use, still signed in.
+
+TrumanBox brings no agent of its own. It plugs into the one you already use: Claude Code and Codex CLI are tested end to end, and any client that supports a remote MCP server can connect.
+
+## Who it is for
+
+- People who run several agents at the same time, on accounts that must stay signed in and apart from each other: work, personal, one box per client.
+- Agents that work every day on a machine that stays on (a home server or a VPS), so the boxes keep going when the laptop is closed.
+- Not needed for one agent doing one task on your own laptop: the browser built into Claude's desktop app or Codex is enough for that.
+
+## What it does not do
+
+- No anti-detection or stealth patches, and no captcha solver. It is an unmodified Chromium driven through the DevTools protocol. When a site asks for a password, a 2FA code or a captcha, the agent hands the box over to you and carries on in the same tab afterwards.
+- Nothing is sent to a cloud of ours: no account, no telemetry. It runs on your machine or your server.
+
+## Docs
+
+- [README](https://github.com/NicolasCarrasco/trumanbox/blob/main/README.md): what it is, quick start, how it works
+- [FAQ](https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/faq.md): includes "Doesn't Claude's desktop app or Codex already do this?", sharing boxes, memory, logins, 2FA, detection, platforms
+- [Using TrumanBox safely](https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/security.md): what an agent can do, which accounts go in which box, prompt injection, autonomy, network
+- [Documentation index](https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/README.md)
+- [Quick start](https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/quickstart.md)
+- [Connect your agent](https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/connect-your-agent.md)
+- [MCP tools](https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/MCP.md)
+- [Architecture](https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/ARCHITECTURE.md)
+- [Install with your agent](https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/install-with-your-agent.md): a guide an agent can follow to install TrumanBox for you
+
+## Site
+
+- [Home](https://nicolascarrasco.github.io/trumanbox/)
+- [How it works](https://nicolascarrasco.github.io/trumanbox/how-it-works/)
+- [Use cases](https://nicolascarrasco.github.io/trumanbox/use-cases/)
+- [Install](https://nicolascarrasco.github.io/trumanbox/install/)
+- [En español](https://nicolascarrasco.github.io/trumanbox/es/)
+
+## Optional
+
+- [Source code](https://github.com/NicolasCarrasco/trumanbox)
+- [Container image](https://github.com/NicolasCarrasco/trumanbox/pkgs/container/trumanbox): ghcr.io/nicolascarrasco/trumanbox
