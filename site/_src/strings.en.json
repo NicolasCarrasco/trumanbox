@@ -28,7 +28,10 @@
     "docs": "Docs",
     "license": "License",
     "other_lang": "Español",
-    "fine": "Chromium and Chrome are trademarks of Google LLC. Windows is a trademark of the Microsoft group of companies. Other product names belong to their owners and are used only to say what TrumanBox connects to. TrumanBox is not affiliated with any of them. This page loads no trackers and makes no third-party requests; the Geist typeface is self-hosted under the SIL Open Font License. All trademarks and logos belong to their respective owners. TrumanBox is an independent open-source project, not affiliated with or endorsed by them."
+    "fine": "Chromium and Chrome are trademarks of Google LLC. Windows is a trademark of the Microsoft group of companies. Other product names belong to their owners and are used only to say what TrumanBox connects to. TrumanBox is not affiliated with any of them. This page loads no trackers and makes no third-party requests; the Geist typeface is self-hosted under the SIL Open Font License. All trademarks and logos belong to their respective owners. TrumanBox is an independent open-source project, not affiliated with or endorsed by them.",
+    "post_url": "https://nicocarrasco.dev/en/blog/trumanbox-computers-for-ai-agents/",
+    "post_label": "Why I built it",
+    "author_title": "Software engineer, digital forensics expert and consultant in cybersecurity and applied AI"
   },
   "install": {
     "aria": "Ways to install",

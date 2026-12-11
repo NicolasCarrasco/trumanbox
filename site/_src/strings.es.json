@@ -28,7 +28,10 @@
     "docs": "Documentación",
     "license": "Licencia",
     "other_lang": "English",
-    "fine": "Chromium y Chrome son marcas de Google LLC. Windows es una marca del grupo de empresas Microsoft. Los demás nombres de productos pertenecen a sus dueños y se usan solo para decir a qué se conecta TrumanBox, que no está afiliado a ninguno de ellos. Esta página no carga rastreadores ni hace solicitudes a terceros; la tipografía Geist está alojada aquí mismo bajo la SIL Open Font License. Todas las marcas y logotipos pertenecen a sus respectivos dueños. TrumanBox es un proyecto independiente de código abierto, sin afiliación con ellos ni respaldo de su parte."
+    "fine": "Chromium y Chrome son marcas de Google LLC. Windows es una marca del grupo de empresas Microsoft. Los demás nombres de productos pertenecen a sus dueños y se usan solo para decir a qué se conecta TrumanBox, que no está afiliado a ninguno de ellos. Esta página no carga rastreadores ni hace solicitudes a terceros; la tipografía Geist está alojada aquí mismo bajo la SIL Open Font License. Todas las marcas y logotipos pertenecen a sus respectivos dueños. TrumanBox es un proyecto independiente de código abierto, sin afiliación con ellos ni respaldo de su parte.",
+    "post_url": "https://nicocarrasco.dev/blog/trumanbox-computador-para-agentes-de-ia/",
+    "post_label": "Por qué lo hice",
+    "author_title": "Ingeniero de software, perito informático y consultor en ciberseguridad e IA aplicada"
   },
   "install": {
     "aria": "Formas de instalar",
