@@ -14,7 +14,8 @@ Template syntax, kept small on purpose:
     {{name}} {{s.nav.install}} {{c.terminal_unix}}   a value (c.* is HTML-escaped)
     {{> install-tabs id=quick}}                      a partial; its arguments are {{p.id}}
 
-Output goes to site/index.html, site/<page>/index.html and the same under site/es/.
+Output goes to site/index.html, site/<page>/index.html and the same under site/es/,
+plus site/sitemap.xml (every page with its hreflang alternates, and the demo).
 """
 import html
 import json
@@ -105,7 +106,24 @@ def pages():
             }
             text = render(read(SRC / "_partials" / "page.html"), ctx, str(src.relative_to(SITE)))
             out[SITE / rel / "index.html"] = text.rstrip("\n") + "\n"
+    out[SITE / "sitemap.xml"] = sitemap(site)
     return out
+
+
+def sitemap(site):
+    """One <url> per page and language, each listing its translations, plus the demo."""
+    langs = site["languages"]
+    rows = []
+    for page in site["pages"]:
+        slug = "" if page == "home" else page + "/"
+        urls = {l: site["site_url"] + "/" + ("" if l == langs[0] else l + "/") + slug for l in langs}
+        alts = "".join(f'\n    <xhtml:link rel="alternate" hreflang="{l}" href="{u}"/>' for l, u in urls.items())
+        alts += f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{urls[langs[0]]}"/>'
+        rows += [f"  <url>\n    <loc>{u}</loc>{alts}\n  </url>" for u in urls.values()]
+    rows.append(f"  <url>\n    <loc>{site['site_url']}/demo/</loc>\n  </url>")
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+            'xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + "\n".join(rows) + "\n</urlset>\n")
 
 
 def main(argv):

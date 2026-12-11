@@ -50,6 +50,14 @@ cliente que admita un servidor MCP remoto puede usar el JSON genérico de
 [Conecta tu agente](connect-your-agent.md#cualquier-otro-cliente); el proyecto todavía no los prueba. ChatGPT
 necesita una dirección pública y llega con el túnel administrado de la hoja de ruta.
 
+## ¿Mi agente puede usar un perfil de Chrome con la sesión iniciada? ¿Puedo importar el mío?
+
+Eso es una box: un perfil de Chromium persistente, con sus propias cookies y sesiones, que Claude Code, Codex o
+cualquier cliente MCP puede usar, y que varios agentes pueden compartir a la vez. Lo llenas iniciando sesión a
+mano, una vez, en el visor web o por RDP ([iniciar sesión](logging-in.md)). No se puede importar un perfil de
+Chrome existente: nada de tu navegador de todos los días llega a la box, así que el agente solo ve las cuentas
+que pusiste ahí.
+
 ## ¿Chromium o Chrome? ¿Funciona el video con DRM?
 
 Chromium por defecto: el paquete `chromium` de Debian, una compilación común, que se actualiza al reconstruir

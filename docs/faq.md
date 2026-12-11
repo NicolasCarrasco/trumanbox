@@ -48,6 +48,13 @@ supports a remote MCP server can use the generic JSON in
 [Connect your agent](connect-your-agent.md#any-other-client); the project does not test those yet. ChatGPT
 needs a public address and comes with the managed tunnel on the roadmap.
 
+## Can my agent use a Chrome profile that stays signed in? Can I import mine?
+
+A box is that: a persistent Chromium profile, with its own cookies and saved logins, that Claude Code, Codex or
+any MCP client can use, and that several agents can share at once. You fill it by signing in by hand, once, in
+the web viewer or over RDP ([logging in](logging-in.md)). Importing an existing Chrome profile is not supported:
+nothing from your everyday browser reaches the box, so the agent only sees the accounts you put there.
+
 ## Chromium or Chrome? Does video with DRM work?
 
 Chromium by default: Debian's `chromium` package, an ordinary build, updated when the image is rebuilt. It

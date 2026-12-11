@@ -89,6 +89,11 @@ Una box es como un perfil de navegador que nunca se cierra. Si ya mantienes perf
 uno vive en su propio computador siempre encendido, que tus agentes pueden usar. No se importa nada; inicias
 sesión una vez, dentro de la box.
 
+Dicho de otro modo, una box es un perfil de Chromium persistente y con la sesión iniciada para Claude Code, Codex
+o cualquier agente MCP: la misma idea que un perfil de Chrome aparte para tu agente, pero en una máquina siempre
+encendida, aislado de tu navegador y compartible por varios agentes a la vez. No se puede importar un perfil de
+Chrome existente.
+
 - **Tu perfil de trabajo.** El correo de la empresa, el calendario, los documentos y las herramientas internas
   que no tienen API quedan con la sesión iniciada. Los agentes ordenan la bandeja de entrada, bajan las facturas
   del mes a la carpeta de descargas y llenan los reportes.

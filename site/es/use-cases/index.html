@@ -4,16 +4,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Casos de uso de TrumanBox — una box por perfil</title>
-<meta name="description" content="Qué se corre en una box: el perfil del trabajo, una bandeja siempre abierta, una box por cliente, QA, portales sin API. Y cómo se compara TrumanBox con un navegador en la nube.">
+<title>Casos de uso de TrumanBox — un perfil de navegador con sesión iniciada para cada agente de IA</title>
+<meta name="description" content="Una box es un perfil de Chromium con la sesión iniciada que Claude Code, Codex o cualquier agente MCP puede usar: el perfil del trabajo, una bandeja siempre abierta, una box por cliente. Inicias sesión a mano una vez.">
 <link rel="canonical" href="https://nicolascarrasco.github.io/trumanbox/es/use-cases/">
 <link rel="alternate" hreflang="en" href="https://nicolascarrasco.github.io/trumanbox/use-cases/">
 <link rel="alternate" hreflang="es" href="https://nicolascarrasco.github.io/trumanbox/es/use-cases/">
 <link rel="alternate" hreflang="x-default" href="https://nicolascarrasco.github.io/trumanbox/use-cases/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="TrumanBox">
-<meta property="og:title" content="Casos de uso de TrumanBox — una box por perfil">
-<meta property="og:description" content="Qué se corre en una box: el perfil del trabajo, una bandeja siempre abierta, una box por cliente, QA, portales sin API. Y cómo se compara TrumanBox con un navegador en la nube.">
+<meta property="og:title" content="Casos de uso de TrumanBox — un perfil de navegador con sesión iniciada para cada agente de IA">
+<meta property="og:description" content="Una box es un perfil de Chromium con la sesión iniciada que Claude Code, Codex o cualquier agente MCP puede usar: el perfil del trabajo, una bandeja siempre abierta, una box por cliente. Inicias sesión a mano una vez.">
 <meta property="og:url" content="https://nicolascarrasco.github.io/trumanbox/es/use-cases/">
 <meta property="og:image" content="https://nicolascarrasco.github.io/trumanbox/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -22,8 +22,8 @@
 <meta property="og:locale" content="es_419">
 <meta property="og:locale:alternate" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Casos de uso de TrumanBox — una box por perfil">
-<meta name="twitter:description" content="Qué se corre en una box: el perfil del trabajo, una bandeja siempre abierta, una box por cliente, QA, portales sin API. Y cómo se compara TrumanBox con un navegador en la nube.">
+<meta name="twitter:title" content="Casos de uso de TrumanBox — un perfil de navegador con sesión iniciada para cada agente de IA">
+<meta name="twitter:description" content="Una box es un perfil de Chromium con la sesión iniciada que Claude Code, Codex o cualquier agente MCP puede usar: el perfil del trabajo, una bandeja siempre abierta, una box por cliente. Inicias sesión a mano una vez.">
 <meta name="twitter:image" content="https://nicolascarrasco.github.io/trumanbox/assets/og.png">
 <meta name="theme-color" content="#0a0a0a">
 <link rel="icon" href="../../assets/mark.svg" type="image/svg+xml">
@@ -32,7 +32,7 @@
 <link rel="stylesheet" href="../../assets/site.css">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
- {"@type":"SoftwareSourceCode","@id":"https://github.com/NicolasCarrasco/trumanbox#software","name":"TrumanBox","description":"Qué se corre en una box: el perfil del trabajo, una bandeja siempre abierta, una box por cliente, QA, portales sin API. Y cómo se compara TrumanBox con un navegador en la nube.","url":"https://nicolascarrasco.github.io/trumanbox/es/use-cases/","inLanguage":"es","codeRepository":"https://github.com/NicolasCarrasco/trumanbox","license":"https://www.apache.org/licenses/LICENSE-2.0","runtimePlatform":"Docker","keywords":"browser hypervisor, AI agents, agent sandbox, MCP, Claude Code, Codex, Chromium, browser automation","subjectOf":{"@type":"BlogPosting","url":"https://nicocarrasco.dev/blog/trumanbox-computador-para-agentes-de-ia/"},"author":{"@id":"https://nicocarrasco.dev/#person"},"creator":{"@id":"https://nicocarrasco.dev/#person"}},
+ {"@type":"SoftwareSourceCode","@id":"https://github.com/NicolasCarrasco/trumanbox#software","name":"TrumanBox","description":"Una box es un perfil de Chromium con la sesión iniciada que Claude Code, Codex o cualquier agente MCP puede usar: el perfil del trabajo, una bandeja siempre abierta, una box por cliente. Inicias sesión a mano una vez.","url":"https://nicolascarrasco.github.io/trumanbox/es/use-cases/","inLanguage":"es","codeRepository":"https://github.com/NicolasCarrasco/trumanbox","license":"https://www.apache.org/licenses/LICENSE-2.0","runtimePlatform":"Docker","keywords":"browser hypervisor, AI agents, agent sandbox, MCP, Claude Code, Codex, Chromium, browser automation","subjectOf":{"@type":"BlogPosting","url":"https://nicocarrasco.dev/blog/trumanbox-computador-para-agentes-de-ia/"},"author":{"@id":"https://nicocarrasco.dev/#person"},"creator":{"@id":"https://nicocarrasco.dev/#person"}},
  {"@type":"Person","@id":"https://nicocarrasco.dev/#person","name":"Nicolás Carrasco","alternateName":"Nicolás Carrasco Escobar","url":"https://nicocarrasco.dev","jobTitle":"Ingeniero de software, perito informático y consultor en ciberseguridad e IA aplicada","address":{"@type":"PostalAddress","addressLocality":"Santiago","addressCountry":"CL"},"worksFor":{"@type":"Organization","@id":"https://apolloti.cl/#organization","name":"Apollo.TI","url":"https://apolloti.cl"},"sameAs":["https://www.linkedin.com/in/nicolascarrascoe","https://github.com/NicolasCarrasco","https://apolloti.cl/nicolas-carrasco","https://www.wikidata.org/wiki/Q139624394"]}
 ]}
 </script>
@@ -201,6 +201,39 @@
     </ol>
     <p class="note-line">Son ejemplos de uso, no historias de clientes: las pantallas son dibujos, y las apps, personas y empresas que aparecen son inventadas. Una box hace lo que pueda hacer la cuenta que tiene la sesión iniciada.</p>
   </div>
+</section>
+
+<section id="browser-profiles" aria-labelledby="h-profiles">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Perfiles de navegador para agentes de IA</p>
+      <h2 id="h-profiles">Un perfil de navegador con sesión iniciada que tu agente puede usar</h2>
+      <p class="lede">Si buscabas cómo darle a Claude Code, Codex u otro agente MCP un perfil de Chrome que se quede con la sesión iniciada, eso es una box.</p>
+    </div>
+      <div class="qa">
+        <h3>¿Una box es un perfil de navegador?</h3>
+        <p>Sí. Cada box guarda su propio perfil de Chromium en tu disco, con sus cookies, su historial y sus sesiones, y corre como su propio usuario de Linux. A diferencia de un perfil de tu Chrome de todos los días, queda abierto en una máquina siempre encendida y tu agente llega a él por MCP, sin pedirte prestado el navegador.</p>
+      </div>
+      <div class="qa">
+        <h3>¿Cómo recibe el agente mis sesiones?</h3>
+        <p>Abres la box en el visor web o por RDP e inicias sesión a mano en cada sitio, una vez. La sesión queda en el perfil de la box y sobrevive a reinicios y actualizaciones. El agente nunca necesita tu contraseña; cuando un sitio vuelve a pedir un código, te pasa la box.</p>
+      </div>
+      <div class="qa">
+        <h3>¿Puedo importar mi perfil de Chrome actual?</h3>
+        <p>Hoy no. No se importa nada: inicias sesión dentro de la box. Así tu navegador de todos los días, con el banco y el correo personal, queda fuera del alcance del agente, y cada box tiene solo las cuentas que pusiste en ella.</p>
+      </div>
+      <div class="qa">
+        <h3>¿Pueden varios agentes compartir un perfil con sesión iniciada?</h3>
+        <p>Sí. Varias sesiones de Claude Code, Codex o cualquier cliente MCP pueden trabajar en la misma box a la vez, cada una en sus propias ventanas, y las ventanas emergentes siguen a quien las abrió. Las cuentas que deben estar separadas van en boxes distintas.</p>
+      </div>
+      <div class="qa">
+        <h3>¿Chromium o Google Chrome?</h3>
+        <p>Chromium por defecto, una versión normal. Google Chrome es opcional: agrégalo a la imagen y define <code>TRUMANBOX_BROWSER=chrome</code>. Más en las <a href="https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/faq.md">preguntas frecuentes</a>.</p>
+      </div>
+  </div>
+  <script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": "es", "mainEntity": [{"@type": "Question", "name": "¿Una box es un perfil de navegador?", "acceptedAnswer": {"@type": "Answer", "text": "Sí. Cada box guarda su propio perfil de Chromium en tu disco, con sus cookies, su historial y sus sesiones, y corre como su propio usuario de Linux. A diferencia de un perfil de tu Chrome de todos los días, queda abierto en una máquina siempre encendida y tu agente llega a él por MCP, sin pedirte prestado el navegador."}}, {"@type": "Question", "name": "¿Cómo recibe el agente mis sesiones?", "acceptedAnswer": {"@type": "Answer", "text": "Abres la box en el visor web o por RDP e inicias sesión a mano en cada sitio, una vez. La sesión queda en el perfil de la box y sobrevive a reinicios y actualizaciones. El agente nunca necesita tu contraseña; cuando un sitio vuelve a pedir un código, te pasa la box."}}, {"@type": "Question", "name": "¿Puedo importar mi perfil de Chrome actual?", "acceptedAnswer": {"@type": "Answer", "text": "Hoy no. No se importa nada: inicias sesión dentro de la box. Así tu navegador de todos los días, con el banco y el correo personal, queda fuera del alcance del agente, y cada box tiene solo las cuentas que pusiste en ella."}}, {"@type": "Question", "name": "¿Pueden varios agentes compartir un perfil con sesión iniciada?", "acceptedAnswer": {"@type": "Answer", "text": "Sí. Varias sesiones de Claude Code, Codex o cualquier cliente MCP pueden trabajar en la misma box a la vez, cada una en sus propias ventanas, y las ventanas emergentes siguen a quien las abrió. Las cuentas que deben estar separadas van en boxes distintas."}}, {"@type": "Question", "name": "¿Chromium o Google Chrome?", "acceptedAnswer": {"@type": "Answer", "text": "Chromium por defecto, una versión normal. Google Chrome es opcional: agrégalo a la imagen y define TRUMANBOX_BROWSER=chrome. Más en las preguntas frecuentes."}}]}
+  </script>
 </section>
 
 <section id="compare">

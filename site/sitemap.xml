@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://nicolascarrasco.github.io/trumanbox/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://nicolascarrasco.github.io/trumanbox/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://nicolascarrasco.github.io/trumanbox/es/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nicolascarrasco.github.io/trumanbox/"/>
+  </url>
+  <url>
+    <loc>https://nicolascarrasco.github.io/trumanbox/es/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://nicolascarrasco.github.io/trumanbox/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://nicolascarrasco.github.io/trumanbox/es/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nicolascarrasco.github.io/trumanbox/"/>
+  </url>
+  <url>
+    <loc>https://nicolascarrasco.github.io/trumanbox/how-it-works/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://nicolascarrasco.github.io/trumanbox/how-it-works/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://nicolascarrasco.github.io/trumanbox/es/how-it-works/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nicolascarrasco.github.io/trumanbox/how-it-works/"/>
+  </url>
+  <url>
+    <loc>https://nicolascarrasco.github.io/trumanbox/es/how-it-works/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://nicolascarrasco.github.io/trumanbox/how-it-works/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://nicolascarrasco.github.io/trumanbox/es/how-it-works/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nicolascarrasco.github.io/trumanbox/how-it-works/"/>
+  </url>
+  <url>
+    <loc>https://nicolascarrasco.github.io/trumanbox/use-cases/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://nicolascarrasco.github.io/trumanbox/use-cases/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://nicolascarrasco.github.io/trumanbox/es/use-cases/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nicolascarrasco.github.io/trumanbox/use-cases/"/>
+  </url>
+  <url>
+    <loc>https://nicolascarrasco.github.io/trumanbox/es/use-cases/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://nicolascarrasco.github.io/trumanbox/use-cases/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://nicolascarrasco.github.io/trumanbox/es/use-cases/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nicolascarrasco.github.io/trumanbox/use-cases/"/>
+  </url>
+  <url>
+    <loc>https://nicolascarrasco.github.io/trumanbox/install/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://nicolascarrasco.github.io/trumanbox/install/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://nicolascarrasco.github.io/trumanbox/es/install/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nicolascarrasco.github.io/trumanbox/install/"/>
+  </url>
+  <url>
+    <loc>https://nicolascarrasco.github.io/trumanbox/es/install/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://nicolascarrasco.github.io/trumanbox/install/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://nicolascarrasco.github.io/trumanbox/es/install/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nicolascarrasco.github.io/trumanbox/install/"/>
+  </url>
+  <url>
+    <loc>https://nicolascarrasco.github.io/trumanbox/demo/</loc>
+  </url>
+</urlset>

@@ -1,4 +1,4 @@
-<!--meta {"title": "TrumanBox use cases — one box per profile", "description": "What people run in a box: a work profile, an inbox that stays open, one box per client, QA, portals without an API. And how TrumanBox compares with a cloud browser."} -->
+<!--meta {"title": "TrumanBox use cases — a signed-in browser profile for each AI agent", "description": "A box is a Chromium profile that stays signed in and that Claude Code, Codex or any MCP agent can use: a work profile, an inbox that stays open, one box per client. Sign in once by hand. And how it compares with a cloud browser."} -->
 
 <section class="hero sub">
   <div class="wrap">
@@ -133,6 +133,39 @@
     </ol>
     <p class="note-line">These are examples of use, not customer stories: the screens are drawn, and the apps, people and companies in them are invented. A box does whatever the account signed in there can do.</p>
   </div>
+</section>
+
+<section id="browser-profiles" aria-labelledby="h-profiles">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Browser profiles for AI agents</p>
+      <h2 id="h-profiles">A signed-in browser profile your agent can use</h2>
+      <p class="lede">If you searched for a way to give Claude Code, Codex or another MCP agent a Chrome profile that stays logged in, this is what a box is.</p>
+    </div>
+      <div class="qa">
+        <h3>Is a box a browser profile?</h3>
+        <p>Yes. Each box keeps its own Chromium profile on your disk, with its cookies, history and saved logins, and runs as its own Linux user. Unlike a profile in your everyday Chrome, it stays open on a machine that is always on, and your agent reaches it over MCP instead of borrowing your browser.</p>
+      </div>
+      <div class="qa">
+        <h3>How does the agent get my logins?</h3>
+        <p>You open the box in the web viewer or over RDP and sign in to each site by hand, once. The session is saved in the box's profile and survives restarts and updates. The agent never needs your password; when a site asks for a code again, it hands the box back to you.</p>
+      </div>
+      <div class="qa">
+        <h3>Can I import my existing Chrome profile?</h3>
+        <p>Not today. Nothing is imported: you sign in inside the box. That keeps your everyday browser, with your bank and personal mail, out of the agent's reach, and each box holds only the accounts you put in it.</p>
+      </div>
+      <div class="qa">
+        <h3>Can several agents share one signed-in profile?</h3>
+        <p>Yes. Several sessions of Claude Code, Codex or any MCP client can work in the same box at the same time, each in its own windows, and popups follow whoever opened them. Accounts that must stay apart go in different boxes.</p>
+      </div>
+      <div class="qa">
+        <h3>Chromium or Google Chrome?</h3>
+        <p>Chromium by default, an ordinary build. Google Chrome is optional: add it to the image and set <code>TRUMANBOX_BROWSER=chrome</code>. More in the <a href="https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/faq.md">FAQ</a>.</p>
+      </div>
+  </div>
+  <script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": "en", "mainEntity": [{"@type": "Question", "name": "Is a box a browser profile?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Each box keeps its own Chromium profile on your disk, with its cookies, history and saved logins, and runs as its own Linux user. Unlike a profile in your everyday Chrome, it stays open on a machine that is always on, and your agent reaches it over MCP instead of borrowing your browser."}}, {"@type": "Question", "name": "How does the agent get my logins?", "acceptedAnswer": {"@type": "Answer", "text": "You open the box in the web viewer or over RDP and sign in to each site by hand, once. The session is saved in the box's profile and survives restarts and updates. The agent never needs your password; when a site asks for a code again, it hands the box back to you."}}, {"@type": "Question", "name": "Can I import my existing Chrome profile?", "acceptedAnswer": {"@type": "Answer", "text": "Not today. Nothing is imported: you sign in inside the box. That keeps your everyday browser, with your bank and personal mail, out of the agent's reach, and each box holds only the accounts you put in it."}}, {"@type": "Question", "name": "Can several agents share one signed-in profile?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Several sessions of Claude Code, Codex or any MCP client can work in the same box at the same time, each in its own windows, and popups follow whoever opened them. Accounts that must stay apart go in different boxes."}}, {"@type": "Question", "name": "Chromium or Google Chrome?", "acceptedAnswer": {"@type": "Answer", "text": "Chromium by default, an ordinary build. Google Chrome is optional: add it to the image and set TRUMANBOX_BROWSER=chrome. More in the FAQ."}}]}
+  </script>
 </section>
 
 <section id="compare">

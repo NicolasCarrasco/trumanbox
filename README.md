@@ -84,6 +84,10 @@ A box is like a browser profile that never closes. If you already keep separate 
 personal, one for a client), you already know how to organise boxes: the same split, except each one lives on
 its own always-on computer that your agents can use. Nothing is imported; you sign in once, inside the box.
 
+In other words, a box is a persistent, signed-in Chromium profile for Claude Code, Codex or any MCP agent: the
+same idea as a separate Chrome profile for your agent, but on a machine that stays on, isolated from your own
+browser, and shareable by several agents at once. Importing an existing Chrome profile is not supported.
+
 - **Your work profile.** Company mail, calendar, docs and the internal tools that have no API stay signed in.
   Agents triage the inbox, pull this month's invoices into the downloads folder and fill in the reports.
 - **Your messaging and inbox, always open.** WhatsApp Web, your mail and your conversations stay open in a box,

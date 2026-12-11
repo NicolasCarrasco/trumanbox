@@ -4,6 +4,8 @@
 
 "Hypervisor" is an analogy, not a claim about virtual machines. TrumanBox is one Docker container that holds up to 10 boxes. Each box is a Linux user with its own virtual screen, a real Chromium with a persistent profile, a downloads folder, a web viewer and an RDP port. Agents drive the boxes through one MCP endpoint (Streamable HTTP with a bearer token); a person watches the same screen, or takes it, through the web viewer or a regular remote desktop client. Idle boxes go to sleep (about 434 MB down to about 15 MB in our measurement) and wake in about half a second on the next use, still signed in.
 
+In other words, each box is a persistent, signed-in browser profile (Chromium) for an AI agent: you sign in by hand once in the box, and importing an existing Chrome profile is not supported.
+
 TrumanBox brings no agent of its own. It plugs into the one you already use: Claude Code and Codex CLI are tested end to end, and any client that supports a remote MCP server can connect.
 
 ## Who it is for
