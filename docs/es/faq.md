@@ -13,6 +13,17 @@ agentes trabajando al mismo tiempo, cada uno en su computador aislado con sus pr
 que queda encendida, sin ocupar tu pantalla ni tu mouse. Las mismas boxes sirven para Claude Code, Codex o
 cualquier otro cliente MCP.
 
+Lo que tienes acá y un navegador incorporado no te da:
+
+- **Cuentas separadas, lado a lado.** Trabajo, personal y cada cliente viven en boxes distintas. Un agente en
+  una no llega a las otras.
+- **Pestañas con dueño.** Varios agentes comparten una box sin ver ni cerrar las pestañas del otro.
+- **Un escritorio completo, no una pestaña.** Mouse y teclado reales en una pantalla real, carpeta de
+  descargas y escritorio remoto (RDP) para ti.
+- **No vive en tu notebook.** Ponlo en un servidor y las boxes siguen encendidas, con la sesión iniciada,
+  cuando cierras la tapa. Miras o entras desde cualquier navegador, incluido el teléfono.
+- **Cualquier agente.** Las mismas boxes sirven para Claude Code, Codex y cualquier otro cliente MCP.
+
 Un caso concreto: un agente saca facturas del portal de un proveedor en la box del trabajo, otro revisa la
 cuenta de anuncios de un cliente en la box de ese cliente, y un tercero responde mensajes en otra box. Todo a
 la vez, mientras tú usas tu navegador. Cuando un sitio pide un código, lo escribes desde el teléfono y el

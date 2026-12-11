@@ -40,6 +40,17 @@ una página una vez, el navegador que ya trae la app de escritorio de Claude o C
 Se gana su lugar cuando corres **varios agentes al mismo tiempo**, sobre cuentas que deben seguir con la sesión
 iniciada y separadas entre sí, sin ceder tu propia pantalla.
 
+Lo que tienes acá y un navegador incorporado no te da:
+
+- **Cuentas separadas, lado a lado.** Trabajo, personal y cada cliente viven en boxes distintas. Un agente en
+  una no llega a las otras.
+- **Pestañas con dueño.** Varios agentes comparten una box sin ver ni cerrar las pestañas del otro.
+- **Un escritorio completo, no una pestaña.** Mouse y teclado reales en una pantalla real, carpeta de
+  descargas y escritorio remoto (RDP) para ti.
+- **No vive en tu notebook.** Ponlo en un servidor y las boxes siguen encendidas, con la sesión iniciada,
+  cuando cierras la tapa. Miras o entras desde cualquier navegador, incluido el teléfono.
+- **Cualquier agente.** Las mismas boxes sirven para Claude Code, Codex y cualquier otro cliente MCP.
+
 **Una mañana concreta.** Un agente descarga las facturas del mes pasado del portal de un proveedor, en la box
 del trabajo. Otro revisa la cuenta de anuncios de un cliente, en la box de ese cliente. Un tercero responde
 mensajes de clientes en la box de mensajes. Los tres corren a la vez, en una máquina que queda encendida. Tú

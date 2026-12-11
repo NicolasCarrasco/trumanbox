@@ -39,6 +39,17 @@ the browser that already comes with Claude's desktop app or with Codex is enough
 It earns its place when you run **several agents at the same time**, on accounts that must stay signed in and
 apart from each other, without giving up your own screen.
 
+What you get here that a built-in browser does not give you:
+
+- **Separate accounts, side by side.** Work, personal and each client live in different boxes. An agent in one
+  cannot reach the others.
+- **Tabs with an owner.** Several agents share a box without seeing or closing each other's tabs.
+- **A whole desktop, not a tab.** Real mouse and keyboard on a real screen, a downloads folder, and remote
+  desktop (RDP) for you.
+- **It does not live on your laptop.** Put it on a server and the boxes stay on, signed in, when you close the
+  lid. You watch or step in from any browser, your phone included.
+- **Any agent.** The same boxes serve Claude Code, Codex and any other MCP client.
+
 **A concrete morning.** One agent downloads last month's invoices from a supplier portal in the work box.
 Another checks a client's ad account in that client's box. A third answers customer messages in the messages
 box. All three run at once, on a machine that stays on. You keep working in your own browser, and when the

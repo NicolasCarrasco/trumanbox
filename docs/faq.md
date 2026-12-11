@@ -13,6 +13,17 @@ cover: several agents working at the same time, each in its own isolated compute
 accounts, on a machine that stays on, without taking your screen or your mouse. The same boxes serve Claude
 Code, Codex or any other MCP client.
 
+What you get here that a built-in browser does not give you:
+
+- **Separate accounts, side by side.** Work, personal and each client live in different boxes. An agent in one
+  cannot reach the others.
+- **Tabs with an owner.** Several agents share a box without seeing or closing each other's tabs.
+- **A whole desktop, not a tab.** Real mouse and keyboard on a real screen, a downloads folder, and remote
+  desktop (RDP) for you.
+- **It does not live on your laptop.** Put it on a server and the boxes stay on, signed in, when you close the
+  lid. You watch or step in from any browser, your phone included.
+- **Any agent.** The same boxes serve Claude Code, Codex and any other MCP client.
+
 A concrete case: one agent pulls invoices from a supplier portal in the work box, another checks a client's ad
 account in that client's box, a third answers messages in a third box. All at once, while you use your own
 browser. When a site asks for a code, you type it from your phone and the agent carries on.
