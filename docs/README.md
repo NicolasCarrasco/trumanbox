@@ -14,6 +14,7 @@ Short, task-first pages. Start at the top; stop when your agent is working.
 | [Updating](updating.md) | Update (your agent can do it), pin a version, go back |
 | [Remote access](remote-access.md) | Reach TrumanBox from another machine without exposing it |
 | [Troubleshooting](troubleshooting.md) | Something is down or refuses to connect |
+| [Using TrumanBox safely](security.md) | What an agent can and cannot do, which accounts go in which box, prompt injection |
 | [FAQ](faq.md) | Short answers |
 
 Reference, for contributors and the curious:

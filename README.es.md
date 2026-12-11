@@ -356,6 +356,9 @@ ahora.
 - **Sin camuflaje y sin solucionador de captchas.** El navegador es un Chromium sin modificar y TrumanBox no
   esconde la automatización. Cuando un captcha detiene al agente, una persona toma la pantalla.
 
+Qué puede y qué no puede hacer un agente en una box, qué cuentas poner en cada una y la inyección de
+instrucciones desde correos y páginas: [docs/es/security.md](docs/es/security.md).
+
 ¿Encontraste una vulnerabilidad? Repórtala en privado: [SECURITY.md](SECURITY.md).
 
 ## Comparación

@@ -340,6 +340,9 @@ If you try one of the "coming soon" rows early, tell us how it went: that report
 - **No stealth, no captcha solver.** The browser is an unmodified Chromium and TrumanBox does not hide
   automation. When a captcha stops the agent, a person takes the screen.
 
+What an agent in a box can and cannot do, which accounts to put where, and prompt injection from mail and web
+pages: [docs/security.md](docs/security.md).
+
 Found a vulnerability? Please report it privately: [SECURITY.md](SECURITY.md).
 
 ## Comparison

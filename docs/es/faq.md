@@ -6,6 +6,12 @@ Un usuario de Linux, una pantalla virtual y un Chromium con su propio perfil, de
 TrumanBox. Desde afuera se comporta como un computador pequeño: tiene una pantalla que puedes mirar, teclado y
 mouse, un navegador que conserva las sesiones y una carpeta de descargas.
 
+## ¿Hay un contenedor por agente?
+
+No. Un contenedor tiene muchas boxes. Cada box es su propio usuario de Linux con su pantalla, su navegador y su
+perfil, así que los agentes en boxes distintas no se ven entre sí. Es mucho más liviano que un contenedor por
+agente, y cualquier cantidad de agentes puede usar las mismas boxes.
+
 ## ¿Esto no lo hace ya la app de escritorio de Claude, o Codex?
 
 Para una tarea a la vez, sí, y si eso te alcanza no necesitas TrumanBox. Es para el caso que no cubren: varios
@@ -56,10 +62,17 @@ Hasta 10 por contenedor. El límite real es la memoria: como regla práctica, ca
 1 GB por cada una adicional. Medido en el sistema del que nació TrumanBox, una box sin uso ocupa entre 110 y
 360 MB, y una con pestañas pesadas, entre 1 y 2 GB.
 
+## ¿Cómo crece la memoria al sumar agentes?
+
+Pagas por las boxes despiertas, no por las que existen. Las boxes nacen dormidas y se vuelven a dormir cuando
+nadie las usa. Medido en una box con tres pestañas: cerca de 434 MB despierta, cerca de 15 MB dormida, y cerca de
+medio segundo para despertar hasta que el navegador responde. Varios agentes que comparten una box comparten su
+navegador: suman pestañas, no navegadores.
+
 ## ¿Qué pasa con una box que nadie está usando?
 
 Se duerme a los 30 minutos: su navegador se cierra y libera la memoria, y las sesiones quedan en disco. En una
-medición, una box con tres pestañas pasó de cerca de 440 MB a cerca de 15 MB. Cualquier llamada de un agente,
+medición, una box con tres pestañas pasó de cerca de 434 MB a cerca de 15 MB. Cualquier llamada de un agente,
 abrir el visor, conectarse por RDP o **Despertar** la trae de vuelta en cerca de medio segundo, con sus pestañas
 recargadas (un formulario a medio llenar no se conserva). El límite se cambia por box o para toda la
 instalación: [Boxes](boxes.md#dormir).
@@ -75,30 +88,58 @@ persona. El mouse y el teclado reales también se comparten, y los agentes se tu
 No. Una box por identidad o por rol: las cuentas del trabajo, las personales, una limpia para pruebas, una por
 cliente. Evita que un agente use la cuenta equivocada, y borrar una box elimina exactamente una identidad.
 
+## ¿Cómo dejo una box limpia, como nueva?
+
+Bórrala junto con su perfil y vuelve a crearla con el mismo nombre. En el panel: **Eliminar**, marca **Eliminar
+también el perfil del navegador** y crea la box de nuevo. Desde la línea de comandos:
+
+```bash
+docker exec trumanbox trumanbox rm ads --purge    # borra perfil, descargas y salidas; no se puede deshacer
+docker exec trumanbox trumanbox add ads "Cuentas de anuncios"
+```
+
+La box nueva tiene un perfil limpio, sin sesiones y con otra contraseña RDP. Los agentes no pueden hacerlo: no
+hay herramienta MCP para borrar una box. Ver [Boxes](boxes.md#borrar-una-box).
+
+## ¿Las sesiones sobreviven a reiniciar el contenedor?
+
+Sí. Los perfiles viven en el volumen `trumanbox-data`, así que `docker restart`, un reinicio de la máquina o una
+actualización de la imagen los conservan. Cuando el contenedor se detiene, primero se cierra Chromium de forma
+limpia, que es cuando escribe en disco las cookies recientes. Una box que estaba despierta vuelve con las
+pestañas que una persona dejó abiertas.
+
 ## ¿Qué hace el agente cuando se topa con un inicio de sesión, un código o un captcha?
 
 Trabaja la página con las mismas herramientas que cualquier otra. Cuando se queda atascado, o necesita algo que
 solo tú tienes (una contraseña, un código en tu teléfono), te la entrega: `box_view` trae su ventana al frente y
-te da el enlace del visor y la dirección RDP; tú haces ese paso y el agente sigue. TrumanBox no trae
-solucionador de captchas ni camuflaje.
+te da el enlace del visor y la dirección RDP; tú haces ese paso y el agente sigue en la misma pestaña, con la
+misma sesión. Nada se reinicia. TrumanBox no trae solucionador de captchas ni camuflaje.
 
 ## ¿Puede un agente hacer daño?
 
 Un agente en una box puede hacer todo lo que pueden hacer las cuentas con sesión ahí. Cada box tiene un ajuste
 de autonomía: *pregunta primero* le indica al agente que te consulte antes de enviar, pagar, publicar o borrar,
 y *total* le indica que siga adelante. Es una instrucción que el agente lee, no un candado. El control firme es
-qué cuentas pones en qué box.
+qué cuentas pones en qué box. Más en [Usar TrumanBox con seguridad](security.md).
 
 ## ¿Los sitios lo detectan como automatización?
 
 TrumanBox no intenta esconderse. Es un Chromium sin modificar, en una pantalla común, con tu sesión de siempre, manejado
 por el protocolo de DevTools. Los términos de cada sitio valen para ti, hagas clic tú o tu agente.
 
-## ¿Funciona en Mac, en Windows, en una Raspberry Pi?
+## ¿Qué hace con robots.txt?
 
-Está probado en Linux (amd64). macOS y Windows con Docker Desktop llegan próximamente, y también arm64 (Apple
-Silicon, placas y servidores ARM): todas las dependencias tienen versión arm64, y la primera imagen publicada
-la va a incluir. Si pruebas alguno antes, cuéntanos cómo te va.
+Nada especial. Una box es un navegador común: abre lo que el agente le pide, igual que si tú escribieras la
+dirección, y no lee ni aplica robots.txt. Respetar los términos de cada sitio, y robots.txt si lo usas para
+recorrer sitios, le corresponde a quien lo usa.
+
+## ¿Funciona en Ubuntu, en Windows o WSL, en Mac, en una Raspberry Pi?
+
+Linux amd64 con Docker Engine es el camino principal y está probado; Ubuntu no se distingue de cualquier otra
+distribución acá. Windows 11 con Docker Desktop, que corre sobre WSL2, también está probado: instalación, panel,
+visor y agentes. El RDP desde Windows con `mstsc` todavía no se prueba. macOS llega próximamente, y también
+arm64 (Apple Silicon, placas y servidores ARM): todas las dependencias tienen versión arm64. Si pruebas alguno
+antes, cuéntanos cómo te va.
 
 ## ¿Se puede correr sin Docker?
 

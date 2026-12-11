@@ -6,6 +6,12 @@ A Linux user, a virtual screen and one Chromium with its own profile, inside the
 outside it behaves like a small computer: it has a screen you can look at, a keyboard and mouse, a browser that
 stays signed in, and a downloads folder.
 
+## Is there one container per agent?
+
+No. One container holds many boxes. Each box is its own Linux user with its own screen, browser and profile, so
+agents in different boxes do not see each other. It is much lighter than a container per agent, and any number
+of agents can use the same boxes.
+
 ## Doesn't Claude's desktop app or Codex already do this?
 
 For one task at a time, yes, and if that covers you, you do not need TrumanBox. It is for the case they do not
@@ -54,10 +60,17 @@ Up to 10 per container. Memory is the real limit: as a rule of thumb, count 2 GB
 for each extra one. Measured on the system TrumanBox grew out of, an idle box uses 110–360 MB and one with heavy
 tabs 1–2 GB.
 
+## How does memory grow as I add agents?
+
+You pay for the boxes that are awake, not for the ones that exist. Boxes start asleep and sleep again when
+nobody uses them. Measured on one box with three tabs: about 434 MB awake, about 15 MB asleep, and about half a
+second to wake until the browser answers. Several agents sharing one box share its browser, so they add tabs,
+not browsers.
+
 ## What happens to a box nobody is using?
 
 It goes to sleep after 30 minutes: its browser exits and the memory is freed, while logins stay on disk. In one
-measurement a box with three tabs went from about 440 MB to about 15 MB. Any agent call, opening the viewer,
+measurement a box with three tabs went from about 434 MB to about 15 MB. Any agent call, opening the viewer,
 connecting over RDP or **Wake** brings it back in about half a second, with its tabs reloaded (a half-filled
 form is not kept). Change the limit per box or for the whole installation: [Boxes](boxes.md#sleep).
 
@@ -72,30 +85,57 @@ and keyboard are shared too, and agents take turns on them automatically.
 No. One box per identity or role: work accounts, personal accounts, a clean one for testing, one per client.
 It keeps agents from using the wrong account, and deleting a box removes exactly one identity.
 
+## How do I wipe a box and start fresh?
+
+Delete it together with its profile, then create it again with the same name. In the panel: **Delete**, tick
+**Also delete the browser profile**, then create the box again. From the command line:
+
+```bash
+docker exec trumanbox trumanbox rm ads --purge    # deletes profile, downloads and output; cannot be undone
+docker exec trumanbox trumanbox add ads "Ad accounts"
+```
+
+The new box has a clean profile, no logins and a new RDP password. Agents cannot do this: there is no MCP tool to
+delete a box. See [Boxes](boxes.md#delete-a-box).
+
+## Do logins survive restarting the container?
+
+Yes. Profiles live in the `trumanbox-data` volume, so `docker restart`, a reboot or an image update keep them.
+When the container stops, Chromium is closed cleanly first, which is when it writes fresh cookies to disk. A box
+that was awake comes back with the tabs a person left open.
+
 ## What does the agent do when it meets a login, a 2FA prompt or a captcha?
 
 It works the page with the same tools as any other page. When it is stuck, or needs something only you have
 (a password, a code on your phone), it hands over: `box_view` brings its window to the front and gives you the
-viewer link and RDP address; you do that step and it continues. TrumanBox has no captcha solver and no stealth
-patches.
+viewer link and RDP address; you do that step and it continues in the same tab, with the same session. Nothing
+restarts. TrumanBox has no captcha solver and no stealth patches.
 
 ## Can an agent do damage?
 
 An agent in a box can do whatever the accounts signed in there can do. Each box has an autonomy setting: *ask
 first* tells the agent to check with you before it sends, pays, publishes or deletes, and *full* tells it to
 carry on. It is an instruction the agent reads, not a lock. The firm control is which accounts you put in which
-box.
+box. More in [Using TrumanBox safely](security.md).
 
 ## Will sites detect it as automation?
 
 TrumanBox does not try to hide. It is an unmodified Chromium, on a regular screen, with your regular session,
 driven through the DevTools protocol. Each site's terms apply to you whether you click or your agent does.
 
-## Does it work on a Mac, on Windows, on a Raspberry Pi?
+## What does it do with robots.txt?
 
-It is tested on Linux (amd64). macOS and Windows through Docker Desktop are coming soon, and so is arm64 (Apple
-Silicon, ARM boards and servers): every dependency has an arm64 build, and the first published image will
-carry one. If you try any of these early, tell us how it goes.
+Nothing special. A box is a regular browser: it opens what the agent asks for, as it would if you typed the
+address, and it does not read or apply robots.txt. Respecting each site's terms, and robots.txt if you use it to
+crawl, is up to whoever runs it.
+
+## Does it work on Ubuntu, on Windows or WSL, on a Mac, on a Raspberry Pi?
+
+Linux amd64 with Docker Engine is the main path and is tested; Ubuntu is no different from any other
+distribution here. Windows 11 with Docker Desktop, which runs on WSL2, is tested too: install, panel, viewer and
+agents. RDP from Windows with `mstsc` is not tested yet. macOS is
+coming soon, and so is arm64 (Apple Silicon, ARM boards and servers): every dependency has an arm64 build. If
+you try any of these early, tell us how it goes.
 
 ## Can I run it without Docker?
 

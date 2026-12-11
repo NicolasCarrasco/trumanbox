@@ -3,6 +3,9 @@
 TrumanBox holds browser profiles that are signed in to real accounts. Security reports are taken seriously and
 handled first.
 
+This page is for reporting vulnerabilities. For how to use TrumanBox safely (what an agent can and cannot do,
+which accounts to put in which box, prompt injection), see [docs/security.md](docs/security.md).
+
 ## Reporting a vulnerability
 
 **Please do not open a public issue.** Report privately through GitHub Security Advisories:

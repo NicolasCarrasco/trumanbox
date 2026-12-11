@@ -14,6 +14,7 @@ Páginas cortas, pensadas para hacer cosas. Parte por arriba y detente cuando tu
 | [Actualizar](updating.md) | Actualizar (tu agente puede hacerlo), fijar una versión, volver atrás |
 | [Acceso remoto](remote-access.md) | Llegar a TrumanBox desde otra máquina sin exponerlo |
 | [Solución de problemas](troubleshooting.md) | Algo está caído o no conecta |
+| [Usar TrumanBox con seguridad](security.md) | Qué puede y qué no puede hacer un agente, qué cuentas van en cada box, inyección de instrucciones |
 | [Preguntas frecuentes](faq.md) | Respuestas cortas |
 
 Referencia, para quienes contribuyen o tienen curiosidad (en inglés):
