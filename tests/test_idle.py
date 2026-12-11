@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from kittybox import api, config, daemon, runtime
+from trumanbox import api, config, daemon, runtime
 
 
 class Recorder:
@@ -36,7 +36,7 @@ class Recorder:
 
 @pytest.fixture
 def rec(monkeypatch, tmp_path):
-    monkeypatch.setenv("KITTYBOX_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("TRUMANBOX_DATA", str(tmp_path / "data"))
     r = Recorder()
     for name in ("cdp_version", "sleep", "ensure_up"):
         monkeypatch.setattr(runtime, name, getattr(r, name))

@@ -1,4 +1,4 @@
-/* kittybox landing. No dependencies, no network calls. */
+/* trumanbox landing. No dependencies, no network calls. */
 (function () {
   'use strict';
 
@@ -26,7 +26,7 @@
       (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
     var next = cur === 'light' ? 'dark' : 'light';
     root.setAttribute('data-theme', next);
-    try { localStorage.setItem('kittybox-theme', next); } catch (e) {}
+    try { localStorage.setItem('trumanbox-theme', next); } catch (e) {}
   });
 
   /* copy buttons */
@@ -75,22 +75,22 @@
       var tabs = Array.prototype.slice.call(bl.querySelectorAll('[role="tab"]:not([aria-disabled="true"])'));
       tabs.forEach(function (t, i) {
         var name = t.getAttribute('data-tab');
-        t.addEventListener('click', function () { setTab(name); store('kittybox-install-tab', name); });
+        t.addEventListener('click', function () { setTab(name); store('trumanbox-install-tab', name); });
         t.addEventListener('keydown', function (e) {
           var j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -2;
           if (j === -2) return;
           e.preventDefault();
           var n = tabs[(j + tabs.length) % tabs.length].getAttribute('data-tab');
-          setTab(n, bl); store('kittybox-install-tab', n);
+          setTab(n, bl); store('trumanbox-install-tab', n);
         });
       });
       bl.querySelectorAll('.os-sw button').forEach(function (o) {
-        o.addEventListener('click', function () { var os = o.getAttribute('data-os'); setOs(os); store('kittybox-install-os', os); });
+        o.addEventListener('click', function () { var os = o.getAttribute('data-os'); setOs(os); store('trumanbox-install-os', os); });
       });
     });
-    var savedOs = store('kittybox-install-os');
+    var savedOs = store('trumanbox-install-os');
     setOs(savedOs === 'win' || savedOs === 'unix' ? savedOs : /Windows/.test(navigator.userAgent || '') ? 'win' : 'unix');
-    var savedTab = store('kittybox-install-tab'); if (savedTab) setTab(savedTab);
+    var savedTab = store('trumanbox-install-tab'); if (savedTab) setTab(savedTab);
   }
 
   /* "Docker, by hand" is collapsed on the install page: links to it open it */

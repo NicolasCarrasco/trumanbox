@@ -1254,7 +1254,7 @@
         "setns"
       ],
       "action": "SCMP_ACT_ALLOW",
-      "comment": "KittyBox: lets Chromium build its own sandbox out of user, PID and network namespaces. This is the only change from Docker's default profile."
+      "comment": "TrumanBox: lets Chromium build its own sandbox out of user, PID and network namespaces. This is the only change from Docker's default profile."
     }
   ]
 }

@@ -1,10 +1,10 @@
-"""Mock of the KittyBox HTTP API, to develop and screenshot the web panel without a container.
+"""Mock of the TrumanBox HTTP API, to develop and screenshot the web panel without a container.
 
 It follows the "HTTP surface" table of docs/ARCHITECTURE.md with fake boxes and generated
-thumbnails, and mirrors the response shapes of kittybox/api.py. Nothing here starts a browser.
+thumbnails, and mirrors the response shapes of trumanbox/api.py. Nothing here starts a browser.
 
     .venv/bin/python tests/mock_api.py                # first run: setup wizard
-    .venv/bin/python tests/mock_api.py --ready        # already set up (password: kittybox-dev)
+    .venv/bin/python tests/mock_api.py --ready        # already set up (password: trumanbox-dev)
     .venv/bin/python tests/mock_api.py --port 16971
 
 The fake bay (--ready) has one box in each state the panel draws: an agent working (work), a person
@@ -36,10 +36,10 @@ from pathlib import Path
 
 from aiohttp import web
 
-WEB_DIR = Path(__file__).resolve().parent.parent / "kittybox" / "web"
+WEB_DIR = Path(__file__).resolve().parent.parent / "trumanbox" / "web"
 NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,23}$")
-COOKIE = "kittybox_session"
-DEV_PASSWORD = "kittybox-dev"
+COOKIE = "trumanbox_session"
+DEV_PASSWORD = "trumanbox-dev"
 
 # Stand-in for the vendored noVNC: same events and methods the viewer uses, no real VNC.
 FAKE_RFB_JS = r"""
@@ -115,7 +115,7 @@ class State:
         self.extra_commands = {str(k): str(v) for k, v in (commands or {}).items()}
         self.idle_sleep_minutes = 30
         self.admin_password: str | None = DEV_PASSWORD if ready else None
-        self.agent_token = "kb_" + secrets.token_urlsafe(24)
+        self.agent_token = "tb_" + secrets.token_urlsafe(24)
         self.sessions: set[str] = set()
         self.boxes: dict[str, dict] = {}
         if ready and not empty:
@@ -298,7 +298,7 @@ async def state(request: web.Request) -> web.Response:
                               "public_port": int(port or 80), "public_rdp_base": 3389, **extra, "boxes": boxes})
 
 
-PLUGIN = "claude plugin marketplace add example/kittybox\nclaude plugin install kittybox@kittybox"  # mock data
+PLUGIN = "claude plugin marketplace add example/trumanbox\nclaude plugin install trumanbox@trumanbox"  # mock data
 
 
 async def agent(request: web.Request) -> web.Response:
@@ -306,9 +306,9 @@ async def agent(request: web.Request) -> web.Response:
     if STATE.legacy:  # a daemon from before the single server: one MCP address per box, only the plugin here
         return web.json_response({"agent_token": STATE.agent_token, "mcp_url": f"{base}/mcp/<box>",
                                   "commands": {"plugin": PLUGIN}})
-    commands = {key: value for key, value in commands_of("kittybox", f"{base}/mcp", STATE.agent_token, "", 0, "", "").items()
+    commands = {key: value for key, value in commands_of("trumanbox", f"{base}/mcp", STATE.agent_token, "", 0, "", "").items()
                 if not key.startswith("rdp_")}
-    return web.json_response({"agent_token": STATE.agent_token, "mcp_url": f"{base}/mcp", "server": "kittybox",
+    return web.json_response({"agent_token": STATE.agent_token, "mcp_url": f"{base}/mcp", "server": "trumanbox",
                               "box_mcp_url": f"{base}/mcp/<box>", "commands": commands})
 
 
@@ -440,7 +440,7 @@ def secrets_of(request: web.Request, box: dict) -> dict:
     rdp_port = 3389 + box["index"]
     base = f"{request.scheme}://{request.host}"
     mcp_url = f"{base}/mcp/{name}"
-    server = f"kittybox-{name}"
+    server = f"trumanbox-{name}"
     return {
         "box": name,
         "password": password,
@@ -453,7 +453,7 @@ def secrets_of(request: web.Request, box: dict) -> dict:
 
 
 def commands_of(server: str, mcp_url: str, token: str, host: str, rdp_port: int, name: str, password: str) -> dict:
-    """Same keys and kinds of text as kittybox/api.py: shell, TOML or a JSON document per client."""
+    """Same keys and kinds of text as trumanbox/api.py: shell, TOML or a JSON document per client."""
     bearer = {"Authorization": f"Bearer {token}"}
 
     def doc(value: dict) -> str:
@@ -471,8 +471,8 @@ def commands_of(server: str, mcp_url: str, token: str, host: str, rdp_port: int,
         return base
     return {
         **base,
-        "codex": f'[mcp_servers.{server}]\nurl = "{mcp_url}"\nbearer_token_env_var = "KITTYBOX_TOKEN"',
-        "codex_env": f"export KITTYBOX_TOKEN={token}",
+        "codex": f'[mcp_servers.{server}]\nurl = "{mcp_url}"\nbearer_token_env_var = "TRUMANBOX_TOKEN"',
+        "codex_env": f"export TRUMANBOX_TOKEN={token}",
         "claude_headless": f'--allowedTools "mcp__{server}"',
         "codex_headless": 'default_tools_approval_mode = "approve"',
         "gemini": doc({"mcpServers": {server: {"httpUrl": mcp_url, "headers": bearer}}}),

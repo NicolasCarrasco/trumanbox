@@ -1,4 +1,4 @@
-/* kittybox — landing styles. No build step, no dependencies. */
+/* trumanbox — landing styles. No build step, no dependencies. */
 
 @font-face { font-family: "Geist"; src: url("fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Geist Mono"; src: url("fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
@@ -641,7 +641,7 @@ td { color: var(--muted); }
 }
 @media print { .site-header, .bay { display: none; } }
 
-/* ================= v2: KittyBox ================= */
+/* ================= v2: TrumanBox ================= */
 .site-footer > .wrap { padding-block: 34px 44px; }
 .code .k { color: #fff; font-weight: 500; } .code .f { color: #c8f03c; } .code .s { color: #ffb37a; } .code .bs { color: #6f6f6f; }
 .code { border-color: #262626; }
@@ -1197,7 +1197,7 @@ main > section.hero.sub > .wrap { padding-block: clamp(36px, 5vw, 72px) clamp(40
 .nest-box .kbox-bar { font-size: clamp(8.5px, 2cqw, 12px); padding: 1.4cqw 2cqw; gap: 1.6cqw; }
 .nest-box .pill { font-size: clamp(7.5px, 1.7cqw, 10.5px); padding: .5cqw 1.3cqw; }
 .nest-room { background: #141414; padding: 3.4cqw 3cqw 0; }
-.nest-cat { display: block; width: 100%; height: auto; aspect-ratio: 480 / 296; object-fit: contain; object-position: bottom; }
+.nest-bot { display: block; width: 100%; height: auto; aspect-ratio: 480 / 296; object-fit: contain; object-position: bottom; }
 .nest-term { position: absolute; left: 4%; bottom: 5%; width: 52%; border: 1px solid #262626; border-radius: 1.8cqw; background: #0f0f0f; padding: 2cqw 2.4cqw; font-size: clamp(8px, 1.9cqw, 11.5px); line-height: 1.6; display: grid; gap: .3cqw; }
 .nest-term p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nest-term .q { color: #fff; }

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from kittybox import config
+from trumanbox import config
 
 from mcp_support import HTTP_PORT, BOX, TOKEN, McpClient, child_pids, rig  # noqa: F401
 
@@ -27,7 +27,7 @@ def modern(method: str, params: dict | None = None, version: str = "2026-07-28")
 def modern_headers(method: str, handle: str | None = "agent-a", **extra: str) -> dict:
     h = {**AUTH, "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": method, **extra}
     if handle:
-        h["Kittybox-Session"] = handle
+        h["Trumanbox-Session"] = handle
     return h
 
 
@@ -72,7 +72,7 @@ async def test_session_lifecycle_without_starting_playwright(rig):
     c = McpClient(rig.http, "lifecycle")
     result = await c.initialize()
     assert result["protocolVersion"] == "2025-11-25"
-    assert result["serverInfo"]["name"] == "kittybox"
+    assert result["serverInfo"]["name"] == "trumanbox"
     assert "box_view" in result["instructions"]
     assert len(c.session_id) >= 32
 
@@ -136,7 +136,7 @@ async def test_stateless_client_with_a_handle(rig):
         result = (await r.json())["result"]
         assert r.status == 200 and "Mcp-Session-Id" not in r.headers
         assert result["supportedVersions"] == ["2026-07-28"] and result["resultType"] == "complete"
-        assert result["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == "kittybox"
+        assert result["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == "trumanbox"
         assert result["instructions"]
     assert not rig.gateway.sessions, "discovery alone does not open a session"
 

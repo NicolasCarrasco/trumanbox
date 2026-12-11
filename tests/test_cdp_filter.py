@@ -10,8 +10,8 @@ import pytest
 import pytest_asyncio
 
 from mcp_support import CDP_PORT, browser_pages, browser_rig, page, rig, until  # noqa: F401
-from kittybox.mcp import windows
-from kittybox.mcp.cdp_filter import CdpFilter
+from trumanbox.mcp import windows
+from trumanbox.mcp.cdp_filter import CdpFilter
 
 pytestmark = pytest.mark.asyncio(loop_scope="module")
 

@@ -21,7 +21,7 @@ import {
 } from './bay'
 import type { Bay, BoxInfo } from './bay'
 
-const PANE = 'kittybox'
+const PANE = 'trumanbox'
 // Pixels asked of the screenshot route: enough for a 40-cell box.
 const THUMB_WIDTH = 320
 // One tree's Images may hold 2 MiB together; stay well inside it.
@@ -39,7 +39,7 @@ type View =
 type Thumb = { png: string; width: number; height: number; bytes: number }
 
 // Where the token in use came from. A saved one is the person's choice and is
-// kept; one that was looked up is looked up again when KittyBox refuses it.
+// kept; one that was looked up is looked up again when TrumanBox refuses it.
 type TokenSource = 'saved' | 'env' | 'container' | 'none'
 
 // A lookup that found nothing is not repeated on every refresh.
@@ -74,9 +74,9 @@ type Session = {
 
 /**
  * The agent token when the plugin's settings hold none (a `--plugin-dir` run,
- * or before /kittybox:connect): the KITTYBOX_TOKEN variable, then, for a
- * KittyBox on this machine, its own container (`docker exec <container>
- * kittybox token`, the container named by KITTYBOX_CONTAINER or `kittybox`).
+ * or before /trumanbox:connect): the TRUMANBOX_TOKEN variable, then, for a
+ * TrumanBox on this machine, its own container (`docker exec <container>
+ * trumanbox token`, the container named by TRUMANBOX_CONTAINER or `trumanbox`).
  */
 async function lookUpToken($: EngineInterface, s: Session): Promise<void> {
   const now = await $.clock.now()
@@ -90,7 +90,7 @@ async function lookUpToken($: EngineInterface, s: Session): Promise<void> {
   }
 
   try {
-    const given = readToken((await $.env.get('KITTYBOX_TOKEN')) ?? '')
+    const given = readToken((await $.env.get('TRUMANBOX_TOKEN')) ?? '')
 
     if (given !== null) return use(given, 'env')
   } catch {
@@ -99,11 +99,11 @@ async function lookUpToken($: EngineInterface, s: Session): Promise<void> {
 
   if (!isLocal(s.base)) return
   try {
-    const container = containerName(await $.env.get('KITTYBOX_CONTAINER').catch(() => ''))
+    const container = containerName(await $.env.get('TRUMANBOX_CONTAINER').catch(() => ''))
 
     if (container === null) return
     const asked = await $.process.run(
-      ['docker', 'exec', container, 'kittybox', 'token'],
+      ['docker', 'exec', container, 'trumanbox', 'token'],
       { timeoutMs: 4000 },
     )
     const found = asked.exitCode === 0 ? readToken(asked.stdout) : null
@@ -233,7 +233,7 @@ async function refresh(
 async function open($: EngineInterface, s: Session): Promise<boolean> {
   try {
     if ((await $.session.surfaces()).length === 0) return false
-    await $.ui.open({ id: PANE, title: 'KittyBox' })
+    await $.ui.open({ id: PANE, title: 'TrumanBox' })
   } catch {
     return false
   }
@@ -261,8 +261,8 @@ const summary = (s: Session, withThumbs = false): string => {
     const boxes = shown(s, s.view.bay)
 
     return boxes.length === 0
-      ? `kittybox at ${s.base}: no boxes yet.`
-      : `kittybox at ${s.base}:\n${boxes
+      ? `trumanbox at ${s.base}: no boxes yet.`
+      : `trumanbox at ${s.base}:\n${boxes
           .map(
             box =>
               `- ${box.name}: ${box.statusText}, ${box.sessions.length} session(s)${thumbNote(s, box.name, withThumbs)}`,
@@ -271,10 +271,10 @@ const summary = (s: Session, withThumbs = false): string => {
   }
 
   return s.view.kind === 'no-token'
-    ? 'KittyBox: no agent token found. Run /kittybox:connect.'
+    ? 'TrumanBox: no agent token found. Run /trumanbox:connect.'
     : s.view.kind === 'unauthorized'
-      ? `kittybox at ${s.base} refused the agent token. Run /kittybox:connect.`
-      : `kittybox is not answering at ${s.base}. Run /kittybox:setup.`
+      ? `trumanbox at ${s.base} refused the agent token. Run /trumanbox:connect.`
+      : `trumanbox is not answering at ${s.base}. Run /trumanbox:setup.`
 }
 
 export const register: Register = (on, options) => {
@@ -313,8 +313,8 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     try {
       await $.command.register({
-        name: 'kittybox',
-        description: 'Show the KittyBox panel: each box, its screen and who is using it',
+        name: 'trumanbox',
+        description: 'Show the TrumanBox panel: each box, its screen and who is using it',
         argumentHint: '[close | check]',
         immediate: true,
       })
@@ -327,7 +327,7 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('command.run', { command: 'kittybox' }, async ($, e) => {
+  on('command.run', { command: 'trumanbox' }, async ($, e) => {
     if (e.args.trim() === 'close') {
       s.isOpen = false
       await $.ui.close({ id: PANE })
@@ -409,14 +409,14 @@ export const register: Register = (on, options) => {
     if (view.kind !== 'ok') {
       const [headline, hint] =
         view.kind === 'loading'
-          ? ['Looking for KittyBox...', base]
+          ? ['Looking for TrumanBox...', base]
           : view.kind === 'no-token'
-            ? ['No agent token found.', 'Run /kittybox:connect to fetch it and register the boxes (or set KITTYBOX_TOKEN).']
+            ? ['No agent token found.', 'Run /trumanbox:connect to fetch it and register the boxes (or set TRUMANBOX_TOKEN).']
             : view.kind === 'unauthorized'
-              ? ['KittyBox refused the agent token.', 'Run /kittybox:connect to fetch the current one.']
+              ? ['TrumanBox refused the agent token.', 'Run /trumanbox:connect to fetch the current one.']
               : view.kind === 'error'
-                ? [`kittybox answered: ${view.detail}`, base]
-                : ['KittyBox is not running.', `Nothing answers at ${base}. Run /kittybox:setup to install and start it.`]
+                ? [`trumanbox answered: ${view.detail}`, base]
+                : ['TrumanBox is not running.', `Nothing answers at ${base}. Run /trumanbox:setup to install and start it.`]
 
       if (e.props.placement === 'widget') return <Text dimColor>{headline}</Text>
 
@@ -435,7 +435,7 @@ export const register: Register = (on, options) => {
     if (e.props.placement === 'widget') {
       return (
         <Text>
-          kittybox: {boxes.length} {boxes.length === 1 ? 'box' : 'boxes'}, {busy} in use
+          trumanbox: {boxes.length} {boxes.length === 1 ? 'box' : 'boxes'}, {busy} in use
         </Text>
       )
     }
@@ -531,7 +531,7 @@ export const register: Register = (on, options) => {
 
               $.ui.toast(
                 copied.isCopied
-                  ? `Copied ${rdp}. The box's password is in the KittyBox panel.`
+                  ? `Copied ${rdp}. The box's password is in the TrumanBox panel.`
                   : `RDP address: ${rdp}`,
               )
             }}
@@ -575,7 +575,7 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column" rowGap={1}>
         <Box flexDirection="row" columnGap={1}>
-          <Text bold>KittyBox</Text>
+          <Text bold>TrumanBox</Text>
           <Text dimColor>
             {boxes.length} {boxes.length === 1 ? 'box' : 'boxes'}
             {view.bay.version === '' ? '' : ` · v${view.bay.version}`}
@@ -584,7 +584,7 @@ export const register: Register = (on, options) => {
         {boxes.length === 0 ? (
           <Text dimColor>
             {view.bay.isSetupDone
-              ? 'No boxes yet. Add one in the panel, then run /kittybox:connect.'
+              ? 'No boxes yet. Add one in the panel, then run /trumanbox:connect.'
               : 'Open the panel to finish the first-run setup.'}
           </Text>
         ) : (

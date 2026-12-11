@@ -1,8 +1,8 @@
 #!/bin/sh
-# KittyBox container entry point. tini is PID 1 and reaps orphans; kittyboxd supervises the boxes.
+# TrumanBox container entry point. tini is PID 1 and reaps orphans; trumanboxd supervises the boxes.
 set -eu
 
-DATA="${KITTYBOX_DATA:-/data}"
+DATA="${TRUMANBOX_DATA:-/data}"
 mkdir -p "$DATA"
 chmod 755 "$DATA"
 
@@ -13,4 +13,4 @@ chmod 1777 /tmp/.X11-unix
 if [ "$#" -gt 0 ]; then
     exec "$@"
 fi
-exec kittyboxd
+exec trumanboxd

@@ -2,7 +2,7 @@
 
 Versión corta: **no necesitas escribir ninguna.**
 
-- **KittyBox le dice al agente cómo usarlo.** Cuando un cliente MCP se conecta, el servidor `kittybox` le envía
+- **TrumanBox le dice al agente cómo usarlo.** Cuando un cliente MCP se conecta, el servidor `trumanbox` le envía
   sus propias instrucciones: cómo elegir una box, cómo se comparten las ventanas y la pantalla, cuándo llamar a
   una persona, qué hacer si algo se cae y que cada box tiene su propia regla de autonomía. Funciona con cualquier cliente, sin configurar nada.
 - **Claude Code con el plugin recibe más.** El plugin trae una skill, `browser-boxes`, que Claude lee por su
@@ -18,10 +18,10 @@ Pega esto en el `AGENTS.md` de tu proyecto (lo leen Codex CLI, Gemini CLI, Curso
 resto dice lo mismo que el servidor ya dice.
 
 ```markdown
-## Browser boxes (KittyBox)
+## Browser boxes (TrumanBox)
 
-Each KittyBox box is a real Chromium on its own screen, signed in to its own accounts.
-One MCP server, `kittybox`, reaches all of them: every browser and screen tool takes a `box`
+Each TrumanBox box is a real Chromium on its own screen, signed in to its own accounts.
+One MCP server, `trumanbox`, reaches all of them: every browser and screen tool takes a `box`
 argument. Use the box that matches the account:
 
 | Box | Use it for |
@@ -57,7 +57,7 @@ argument. Use the box that matches the account:
   también leen el propósito de cada box con `boxes_list` y `box_info`, así que mantén los dos alineados (el propósito se
   define en el panel, en **Ajustes** de la box).
 - **La línea de autonomía** describe el ajuste; no lo cambia. El ajuste vive en el panel, por box, y el agente
-  lo lee con `boxes_list` o `box_info`. Es una instrucción que el agente sigue, no un candado que KittyBox imponga.
+  lo lee con `boxes_list` o `box_info`. Es una instrucción que el agente sigue, no un candado que TrumanBox imponga.
 - **No pongas contraseñas ni el token de agente aquí.** Las contraseñas se escriben a mano dentro de la box,
   desde el visor. El token va en la configuración del cliente MCP ([Conecta tu agente](connect-your-agent.md)).
 
@@ -65,10 +65,10 @@ argument. Use the box that matches the account:
 
 | Qué | Quién lo recibe | Fuente |
 |---|---|---|
-| Instrucciones del servidor | Todo cliente MCP, al conectarse | `kittybox/mcp/tools.py` |
+| Instrucciones del servidor | Todo cliente MCP, al conectarse | `trumanbox/mcp/tools.py` |
 | `boxes_list`, `box_info` | Cualquier agente que las llame: propósito, regla de autonomía, estado, enlace del visor, quién más está en la box (`box_info` agrega las rutas) | el mismo archivo |
 | Skill `browser-boxes` | Claude Code con el plugin | `plugin/skills/browser-boxes/SKILL.md` |
 
 Si tu agente hace algo que estas reglas debieron evitar, vale un
-[issue](https://github.com/NicolasCarrasco/kittybox/issues): el arreglo va en el texto incluido, para que le
+[issue](https://github.com/NicolasCarrasco/trumanbox/issues): el arreglo va en el texto incluido, para que le
 llegue a todos.

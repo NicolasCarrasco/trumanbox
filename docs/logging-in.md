@@ -51,7 +51,7 @@ Do not paste passwords into a chat. The viewer is the place for them.
 | Cookies and site sessions | Yes, in the box's profile on your disk |
 | Site storage, history, permissions you granted | Yes |
 | Downloads | Yes, in the box's downloads folder |
-| Across `docker stop` / `docker start`, reboots and image updates | Yes, as long as the `kittybox-data` volume stays |
+| Across `docker stop` / `docker start`, reboots and image updates | Yes, as long as the `trumanbox-data` volume stays |
 | After deleting a box | Yes, unless you tick **Also delete the browser profile**. Creating a box with the same name brings the logins back |
 
 A site can still end a session on its side (a timeout, a "sign out everywhere"). Then you sign in again, once.

@@ -28,13 +28,13 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      # The version is written once, in kittybox/__init__.py: a tag that says something else is a mistake.
+      # The version is written once, in trumanbox/__init__.py: a tag that says something else is a mistake.
       - name: The tag is the version
         if: github.event_name == 'push'
         run: |
-          version="$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' kittybox/__init__.py)"
+          version="$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' trumanbox/__init__.py)"
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::tag $GITHUB_REF_NAME but kittybox/__init__.py says $version"
+            echo "::error::tag $GITHUB_REF_NAME but trumanbox/__init__.py says $version"
             exit 1
           fi
       - uses: docker/setup-qemu-action@v3
@@ -59,7 +59,7 @@ jobs:
             type=raw,value=latest,enable=${{ github.event_name == 'push' }}
             type=raw,value=${{ inputs.tag }},enable=${{ github.event_name == 'workflow_dispatch' }}
           labels: |
-            org.opencontainers.image.title=KittyBox
+            org.opencontainers.image.title=TrumanBox
             org.opencontainers.image.description=Give every AI agent its own computer.
             org.opencontainers.image.licenses=Apache-2.0
       - name: Build and push

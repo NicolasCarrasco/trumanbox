@@ -1,0 +1,285 @@
+"""``trumanbox``: manage a running trumanboxd from the shell.
+
+Meant to be run where the data directory is readable, usually inside the container::
+
+    docker exec trumanbox trumanbox status
+    docker exec -it trumanbox trumanbox passwd
+    docker exec trumanbox trumanbox setup --generate --boxes work,personal --json   # first run, no browser
+    docker exec trumanbox trumanbox connect-info --json                             # the same facts, later
+
+It talks to the local daemon over HTTP and proves who it is with the secrets file, which only
+root (or the user that runs the daemon) can read.
+"""
+from __future__ import annotations
+
+import argparse
+import getpass
+import json
+import os
+import secrets as _random
+import sys
+import time
+import urllib.error
+import urllib.request
+
+from . import api, config, secrets
+
+
+def _url() -> str:
+    return os.environ.get("TRUMANBOX_URL", f"http://127.0.0.1:{os.environ.get('TRUMANBOX_PORT', config.DAEMON_PORT)}")
+
+
+def _call(method: str, route: str, body: dict | None = None) -> dict:
+    request = urllib.request.Request(
+        _url() + route, method=method,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"Content-Type": "application/json", "Cookie": f"{api.COOKIE}={secrets.new_session(60)}"})
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as exc:
+        try:
+            message = json.load(exc).get("error", exc.reason)
+        except ValueError:
+            message = exc.reason
+        sys.exit(f"trumanbox: {message}")
+    except (urllib.error.URLError, OSError) as exc:
+        sys.exit(f"trumanbox: the daemon does not answer at {_url()} ({getattr(exc, 'reason', exc)})")
+
+
+def _boxes(names: list[str]) -> list[str]:
+    known = config.load().boxes
+    for name in names:
+        if name not in known:
+            sys.exit(f"trumanbox: no box named {name!r} (see: trumanbox status)")
+    return names or sorted(known, key=lambda n: known[n].index)
+
+
+def cmd_status(args) -> None:
+    state = _call("GET", "/api/state")
+    if args.json:
+        print(json.dumps(state, indent=2))
+        return
+    print(f"trumanbox {state['version']}  setup {'done' if state['setup_done'] else 'PENDING'}  "
+          f"sandbox {'on' if state.get('sandbox') else 'off'}")
+    if not state["boxes"]:
+        print("no boxes yet (trumanbox add <name>)")
+    for box in state["boxes"]:
+        st = box["status"]
+        flags = _flags(st, down="DOWN")
+        note = "  (stopped)" if st.get("stopped") else "  (asleep: wakes on use)" if st.get("asleep") else ""
+        print(f"  {box['name']:<12} :{box['index']:<2} rdp {box['rdp_port']:<5} {flags}  "
+              f"sessions={len(box['sessions'])}{note}")
+
+
+def _flags(status: dict, down: str = "down") -> str:
+    """``display=ok browser=asleep rdp=ok``: a sleeping box's browser is stopped on purpose, not down."""
+    def word(key: str) -> str:
+        if status[key]:
+            return "ok"
+        return "asleep" if key == "browser" and status.get("asleep") else down
+    return " ".join(f"{key}={word(key)}" for key in ("display", "browser", "rdp"))
+
+
+# What a box with a well-known name is for, when nobody said: `box_info` and the MCP instructions show
+# the purpose, and an agent with several boxes picks one by it.
+DEFAULT_PURPOSES = {
+    "en": {
+        "work": "Work accounts: company mail, documents and tools",
+        "personal": "Personal accounts",
+        "qa": "Clean browser with no logins, for testing",
+    },
+    "es": {
+        "work": "Cuentas de trabajo: correo, documentos y herramientas de la empresa",
+        "personal": "Cuentas personales",
+        "qa": "Navegador limpio, sin sesiones iniciadas, para pruebas",
+    },
+}
+
+
+def default_purpose(name: str, lang: str = "en") -> str:
+    """The purpose of a box with a well-known name, in the language of the person (``--lang``)."""
+    return DEFAULT_PURPOSES.get(lang, DEFAULT_PURPOSES["en"]).get(name, "")
+
+
+def _box_specs(text: str, lang: str = "en") -> list[dict]:
+    """``work=Company mail and docs,personal`` as ``[{name, purpose}]``. A purpose cannot hold a comma."""
+    specs = []
+    for item in text.split(","):
+        name, _, purpose = item.partition("=")
+        name, purpose = name.strip(), purpose.strip()
+        if name:
+            specs.append({"name": name, "purpose": purpose or default_purpose(name, lang)})
+    return specs
+
+
+def cmd_add(args) -> None:
+    made = _call("POST", "/api/boxes", {"name": args.name,
+                                        "purpose": args.purpose or default_purpose(args.name, args.lang)})
+    print(f"box {made['name']} created (asleep until its first use)")
+    print(f"  screen password  {made['password']}")
+    print(f"  viewer           {made['viewer_url']}")
+    print(f"  RDP              {made['rdp']['address']}  (user {made['rdp']['username']})")
+    print("  Agents connected to the trumanbox MCP server can use it at once (no new server, no restart).")
+
+
+def cmd_rm(args) -> None:
+    done = _call("DELETE", f"/api/boxes/{args.name}" + ("?purge=1" if args.purge else ""))
+    print(f"box {args.name} removed" + (" and its data deleted" if done.get("purged") else
+                                          f"; its data stays in {config.data_dir() / 'boxes' / args.name}"))
+
+
+def _lifecycle(action: str, names: list[str]) -> None:
+    for name in _boxes(names):
+        done = _call("POST", f"/api/boxes/{name}/{action}")
+        print(f"{name}: {_flags(done['status'])}")
+        for line in done.get("actions") or []:
+            print(f"  {line}")
+
+
+def cmd_token(args) -> None:
+    print(secrets.rotate_agent_token() if args.rotate else secrets.agent_token())
+
+
+def cmd_passwd(args) -> None:
+    if args.stdin:
+        password = sys.stdin.readline().rstrip("\n")
+    else:
+        password = getpass.getpass("New admin password: ")
+        if password != getpass.getpass("Again: "):
+            sys.exit("trumanbox: the two passwords differ")
+    try:
+        secrets.set_admin_password(password)
+    except ValueError as exc:
+        sys.exit(f"trumanbox: {exc}")
+    print("admin password changed; everyone is signed out of the panel")
+
+
+def _print_info(info: dict, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(info, indent=2))
+        return
+    if info.get("admin_password"):
+        print(f"admin password   {info['admin_password']}   (generated; shown only this once)")
+    print(f"panel            {info['panel_url']}")
+    print(f"agent token      {info['agent_token']}")
+    print(f"MCP (every box)  {info['mcp_url']}")
+    print(f"  Claude Code    {info['commands']['claude']}")
+    if not info["boxes"]:
+        print("no boxes yet (trumanbox add <name>)")
+    for box in info["boxes"]:
+        rdp = box["rdp"]
+        state = "" if "up" not in box else "  (ready: its browser starts on first use)" if box["up"] \
+            else "  (still starting)"
+        print(f"box {box['name']}{state}")
+        print(f"  viewer   {box['viewer_url']}")
+        print(f"  RDP      {rdp['address']}  user {rdp['username']}  password {rdp['password']}")
+    print("Claude Code plugin:")
+    for line in info["commands"]["plugin"].splitlines():
+        print(f"  {line}")
+
+
+def cmd_connect_info(args) -> None:
+    if not secrets.setup_done():
+        sys.exit("trumanbox: setup has not been done yet (trumanbox setup --generate, or open the panel)")
+    _print_info(api.connect_info(config.load()), args.json)
+
+
+def cmd_setup(args) -> None:
+    """First-run setup without the browser wizard: the admin password and the first boxes."""
+    if secrets.setup_done():
+        sys.exit("trumanbox: setup was already done (trumanbox connect-info prints how to connect; "
+                 "trumanbox passwd changes the admin password)")
+    generated = None
+    if args.generate:
+        password = generated = _random.token_urlsafe(18)
+    else:
+        try:
+            source = sys.stdin if args.admin_password_file == "-" else open(args.admin_password_file)
+            with source:
+                password = source.readline().rstrip("\r\n")
+        except OSError as exc:
+            sys.exit(f"trumanbox: cannot read the admin password: {exc}")
+    _call("POST", "/api/setup", {"admin_password": password, "generated": bool(generated),
+                                 "boxes": _box_specs(args.boxes, args.lang)})
+
+    up: dict[str, bool] = {}
+    deadline = time.monotonic() + max(0, args.wait)
+    while True:  # the daemon starts the boxes one by one; an agent's next step is to use them
+        state = _call("GET", "/api/state")
+        # Ready: its screen is up and its browser answers, or waits asleep for the first use.
+        up = {box["name"]: bool(box["status"]["display"] and (box["status"]["browser"] or box["status"]["asleep"]))
+              for box in state["boxes"]}
+        if all(up.values()) or time.monotonic() >= deadline:
+            break
+        time.sleep(1)
+    info = api.connect_info(config.load())
+    for box in info["boxes"]:
+        box["up"] = up.get(box["name"], False)
+    if generated:
+        info = {"admin_password": generated, **info}
+    _print_info(info, args.json)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="trumanbox", description="Manage TrumanBox boxes.")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("status", help="what is running")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(run=cmd_status)
+
+    p = sub.add_parser("add", help="create a box and start it")
+    p.add_argument("name")
+    p.add_argument("purpose", nargs="?", default="")
+    p.add_argument("--lang", choices=sorted(DEFAULT_PURPOSES), default="en",
+                   help="language of the default purpose of work, personal and qa (default en)")
+    p.set_defaults(run=cmd_add)
+
+    p = sub.add_parser("rm", help="remove a box (keeps its profile unless --purge)")
+    p.add_argument("name")
+    p.add_argument("--purge", action="store_true", help="also delete the profile, downloads and output")
+    p.set_defaults(run=cmd_rm)
+
+    for action, verb, text in (("up", "start", "start boxes (all when none is named)"),
+                               ("down", "stop", "stop boxes (all when none is named)"),
+                               ("revive", "revive", "restart whatever is down in a box"),
+                               ("sleep", "sleep", "stop a box's browser until its next use (frees memory)")):
+        p = sub.add_parser(action, help=text)
+        p.add_argument("boxes", nargs="+" if action in ("revive", "sleep") else "*", metavar="box")
+        p.set_defaults(run=lambda a, verb=verb: _lifecycle(verb, a.boxes))
+
+    p = sub.add_parser("setup", help="first-run setup without the browser: admin password and first boxes")
+    how = p.add_mutually_exclusive_group(required=True)
+    how.add_argument("--admin-password-file", metavar="FILE",
+                     help="read the admin password from the first line of FILE (- for standard input)")
+    how.add_argument("--generate", action="store_true", help="make up an admin password and print it once")
+    p.add_argument("--boxes", default="work", metavar="NAMES",
+                   help='boxes to create, comma separated, each "name" or "name=what it is for" '
+                        '(default: work; "" for none)')
+    p.add_argument("--lang", choices=sorted(DEFAULT_PURPOSES), default="en",
+                   help="language of the default purposes of work, personal and qa: the one the person "
+                        "writes in (default en)")
+    p.add_argument("--wait", type=int, default=90, metavar="SECONDS",
+                   help="how long to wait for the boxes to come up (default 90; 0 does not wait)")
+    p.add_argument("--json", action="store_true", help="print one JSON document")
+    p.set_defaults(run=cmd_setup)
+
+    p = sub.add_parser("connect-info", help="how to reach every box: addresses, passwords, token, commands")
+    p.add_argument("--json", action="store_true", help="print one JSON document")
+    p.set_defaults(run=cmd_connect_info)
+
+    p = sub.add_parser("token", help="print the agent token")
+    p.add_argument("--rotate", action="store_true", help="replace it; connected agents must be updated")
+    p.set_defaults(run=cmd_token)
+
+    p = sub.add_parser("passwd", help="set the admin password of the panel")
+    p.add_argument("--stdin", action="store_true", help="read the password from standard input")
+    p.set_defaults(run=cmd_passwd)
+
+    args = parser.parse_args(argv)
+    args.run(args)
+
+
+if __name__ == "__main__":
+    main()

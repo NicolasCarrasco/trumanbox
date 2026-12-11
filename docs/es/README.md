@@ -1,4 +1,4 @@
-# Documentación de KittyBox
+# Documentación de TrumanBox
 
 Páginas cortas, pensadas para hacer cosas. Parte por arriba y detente cuando tu agente ya esté trabajando.
 
@@ -12,7 +12,7 @@ Páginas cortas, pensadas para hacer cosas. Parte por arriba y detente cuando tu
 | [RDP](rdp.md) | Abrir la pantalla de una box con un cliente de escritorio remoto |
 | [Boxes](boxes.md) | Crear, detener, borrar y respaldar; autonomía y dormir; dónde viven los datos |
 | [Actualizar](updating.md) | Actualizar (tu agente puede hacerlo), fijar una versión, volver atrás |
-| [Acceso remoto](remote-access.md) | Llegar a KittyBox desde otra máquina sin exponerlo |
+| [Acceso remoto](remote-access.md) | Llegar a TrumanBox desde otra máquina sin exponerlo |
 | [Solución de problemas](troubleshooting.md) | Algo está caído o no conecta |
 | [Preguntas frecuentes](faq.md) | Respuestas cortas |
 
@@ -26,5 +26,5 @@ Referencia, para quienes contribuyen o tienen curiosidad (en inglés):
 
 In English: [docs/](../README.md).
 
-Nota: el panel de KittyBox está en español y en inglés. Estas páginas citan los botones con su nombre en
+Nota: el panel de TrumanBox está en español y en inglés. Estas páginas citan los botones con su nombre en
 español (**Abrir visor**, **Conectar**).

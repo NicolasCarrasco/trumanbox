@@ -1,5 +1,5 @@
 name: Feature request
-description: Something KittyBox should do, or do better.
+description: Something TrumanBox should do, or do better.
 labels: ["enhancement"]
 body:
   - type: textarea
@@ -26,7 +26,7 @@ body:
     id: scope
     attributes:
       label: Scope check
-      description: KittyBox will not add stealth or anti-detection features, captcha solvers, telemetry, or defaults that listen on public networks.
+      description: TrumanBox will not add stealth or anti-detection features, captcha solvers, telemetry, or defaults that listen on public networks.
       options:
         - label: This request is none of those.
           required: true

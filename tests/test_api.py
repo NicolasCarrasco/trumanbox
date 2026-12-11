@@ -17,7 +17,7 @@ import pytest_asyncio
 from aiohttp import ClientSession, CookieJar, WSServerHandshakeError, web
 from aiohttp.test_utils import TestClient, TestServer
 
-from kittybox import api, config, runtime, secrets
+from trumanbox import api, config, runtime, secrets
 
 ADMIN = "correct horse battery"
 PNG = b"\x89PNG\r\n\x1a\n-fake-"
@@ -65,10 +65,10 @@ class FakeRuntime:
 
 @pytest.fixture
 def fake(monkeypatch, tmp_path):
-    monkeypatch.setenv("KITTYBOX_DATA", str(tmp_path / "data"))
-    monkeypatch.setenv("KITTYBOX_PUBLIC_HOST", "bay.test")
-    monkeypatch.setenv("KITTYBOX_PUBLIC_PORT", "16900")
-    monkeypatch.setenv("KITTYBOX_PUBLIC_RDP_BASE", "13389")
+    monkeypatch.setenv("TRUMANBOX_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("TRUMANBOX_PUBLIC_HOST", "bay.test")
+    monkeypatch.setenv("TRUMANBOX_PUBLIC_PORT", "16900")
+    monkeypatch.setenv("TRUMANBOX_PUBLIC_RDP_BASE", "13389")
     api._login_failures.clear()
     api._shots.clear()
     recorder = FakeRuntime()
@@ -174,7 +174,7 @@ async def test_state_needs_cookie_or_bearer_after_setup(client):
         body = await r.json()
         assert body["setup_done"] is True and body["authenticated"] is False and "boxes" not in body
         assert body["min_admin_password"] == 8 and body["max_boxes"] == api.MAX_BOXES
-        assert (await anon.get("/api/state", headers={"Authorization": "Bearer kb_wrong"})).status == 401
+        assert (await anon.get("/api/state", headers={"Authorization": "Bearer tb_wrong"})).status == 401
         r = await anon.get("/api/state", headers=bearer())
         assert r.status == 200
         box = (await r.json())["boxes"][0]
@@ -218,16 +218,16 @@ async def test_agent_token_route_works_without_boxes(client):
     body = await r.json()
     assert body["agent_token"] == secrets.agent_token()
     assert body["mcp_url"] == "http://bay.test:16900/mcp", "the single server: every box, and the tools to make them"
-    assert body["server"] == "kittybox"
+    assert body["server"] == "trumanbox"
     assert body["commands"]["claude"] == (
-        "claude mcp add --transport http -s user kittybox http://bay.test:16900/mcp "
+        "claude mcp add --transport http -s user trumanbox http://bay.test:16900/mcp "
         f'--header "Authorization: Bearer {secrets.agent_token()}"')
-    assert body["commands"]["codex"].splitlines()[:2] == ["[mcp_servers.kittybox]", 'url = "http://bay.test:16900/mcp"']
-    assert body["commands"]["claude_headless"] == '--allowedTools "mcp__kittybox"'
-    assert json.loads(body["commands"]["mcp_json"])["mcpServers"]["kittybox"]["url"] == "http://bay.test:16900/mcp"
+    assert body["commands"]["codex"].splitlines()[:2] == ["[mcp_servers.trumanbox]", 'url = "http://bay.test:16900/mcp"']
+    assert body["commands"]["claude_headless"] == '--allowedTools "mcp__trumanbox"'
+    assert json.loads(body["commands"]["mcp_json"])["mcpServers"]["trumanbox"]["url"] == "http://bay.test:16900/mcp"
     assert body["commands"]["plugin"].splitlines() == [
-        "claude plugin marketplace add NicolasCarrasco/kittybox", "claude plugin install kittybox@kittybox"]
-    assert api.IMAGE == "ghcr.io/nicolascarrasco/kittybox", "registry names are lowercase"
+        "claude plugin marketplace add NicolasCarrasco/trumanbox", "claude plugin install trumanbox@trumanbox"]
+    assert api.IMAGE == "ghcr.io/nicolascarrasco/trumanbox", "registry names are lowercase"
     async with await anonymous(client) as anon:
         assert (await anon.get("/api/agent")).status == 401
         assert (await anon.get("/api/agent", headers=bearer())).status == 401  # the token does not show itself
@@ -352,11 +352,11 @@ async def test_one_set_of_commands_connects_an_agent_to_every_box(client):
     token, url = secrets.agent_token(), "http://bay.test:16900/mcp"
     c = (await (await client.get("/api/agent")).json())["commands"]
     auth = {"Authorization": f"Bearer {token}"}
-    assert json.loads(c["mcp_json"]) == {"mcpServers": {"kittybox": {"type": "http", "url": url, "headers": auth}}}
-    assert tomllib.loads(c["codex"]) == {"mcp_servers": {"kittybox": {"url": url, "bearer_token_env_var": "KITTYBOX_TOKEN"}}}
-    assert token not in c["codex"] and c["codex_env"] == f"export KITTYBOX_TOKEN={token}"
+    assert json.loads(c["mcp_json"]) == {"mcpServers": {"trumanbox": {"type": "http", "url": url, "headers": auth}}}
+    assert tomllib.loads(c["codex"]) == {"mcp_servers": {"trumanbox": {"url": url, "bearer_token_env_var": "TRUMANBOX_TOKEN"}}}
+    assert token not in c["codex"] and c["codex_env"] == f"export TRUMANBOX_TOKEN={token}"
     assert shlex.split(c["claude"])[-1] == f"Authorization: Bearer {token}"
-    assert tomllib.loads(c["codex"] + "\n" + c["codex_headless"])["mcp_servers"]["kittybox"][
+    assert tomllib.loads(c["codex"] + "\n" + c["codex_headless"])["mcp_servers"]["trumanbox"][
         "default_tools_approval_mode"] == "approve"
     assert set(c) == {"claude", "claude_headless", "codex", "codex_env", "codex_headless", "mcp_json", "plugin"}, \
         "Claude Code, Codex and the JSON every other client reads: nothing else to keep up to date"
@@ -542,7 +542,7 @@ async def test_static_files_stay_inside_their_directories(client, tmp_path, monk
     (novnc / "core").mkdir(parents=True)
     (novnc / "core" / "rfb.js").write_text("export default class RFB {}")
     (tmp_path / "secret.txt").write_text("no")
-    monkeypatch.setenv("KITTYBOX_NOVNC_DIR", str(novnc))
+    monkeypatch.setenv("TRUMANBOX_NOVNC_DIR", str(novnc))
     r = await client.get("/novnc/core/rfb.js")
     assert r.status == 200 and "RFB" in await r.text()
     for path in ("/novnc/../secret.txt", "/novnc/%2e%2e/secret.txt", "/novnc/core/", "/%2e%2e/%2e%2e/etc/passwd",
@@ -560,28 +560,28 @@ async def test_static_files_stay_inside_their_directories(client, tmp_path, monk
 
 @pytest.mark.asyncio
 async def test_people_get_the_friendly_address_and_agents_plain_localhost(client, monkeypatch):
-    monkeypatch.setenv("KITTYBOX_PUBLIC_HOST", "localhost")
-    monkeypatch.setenv("KITTYBOX_PUBLIC_PORT", "6900")
-    monkeypatch.setenv("KITTYBOX_PUBLIC_RDP_BASE", "3389")
+    monkeypatch.setenv("TRUMANBOX_PUBLIC_HOST", "localhost")
+    monkeypatch.setenv("TRUMANBOX_PUBLIC_PORT", "6900")
+    monkeypatch.setenv("TRUMANBOX_PUBLIC_RDP_BASE", "3389")
     body = {"admin_password": ADMIN, "boxes": [{"name": "work"}]}
     r = await client.post("/api/setup", json=body, headers={"Host": "rebind.evil.example:6900"})
     assert r.status == 403
-    r = await client.post("/api/setup", json=body, headers={"Host": "kittybox.localhost:6900",
-                                                            "Origin": "http://kittybox.localhost:6900"})
+    r = await client.post("/api/setup", json=body, headers={"Host": "trumanbox.localhost:6900",
+                                                            "Origin": "http://trumanbox.localhost:6900"})
     assert r.status == 200, "the setup wizard works at the friendly address"
     made = (await r.json())["boxes"][0]
-    assert made["viewer_url"] == "http://kittybox.localhost:6900/viewer/work"
+    assert made["viewer_url"] == "http://trumanbox.localhost:6900/viewer/work"
     assert made["rdp"]["address"] == "localhost:3390"
     state = await (await client.get("/api/state")).json()
-    assert state["people_url"] == "http://kittybox.localhost:6900" and state["public_url"] == "http://localhost:6900"
+    assert state["people_url"] == "http://trumanbox.localhost:6900" and state["public_url"] == "http://localhost:6900"
     info = api.connect_info(config.load())
-    assert info["panel_url"] == "http://kittybox.localhost:6900" and info["mcp_url"] == "http://localhost:6900/mcp"
+    assert info["panel_url"] == "http://trumanbox.localhost:6900" and info["mcp_url"] == "http://localhost:6900/mcp"
     # A page of the panel opened at the friendly address may change things, whatever Host a proxy leaves.
-    r = await client.post("/api/boxes/work/sleep", headers={"Origin": "http://kittybox.localhost:6900"})
+    r = await client.post("/api/boxes/work/sleep", headers={"Origin": "http://trumanbox.localhost:6900"})
     assert r.status == 200
     r = await client.post("/api/boxes/work/sleep", headers={"Origin": "http://evil.localhost:6900"})
     assert r.status == 403
-    monkeypatch.setenv("KITTYBOX_PUBLIC_HOST", "bay.test")
+    monkeypatch.setenv("TRUMANBOX_PUBLIC_HOST", "bay.test")
     assert config.load().people_url == "http://bay.test:6900", "a configured host is shown as it is"
 
 
@@ -621,7 +621,7 @@ async def test_keeping_the_generated_password_stops_the_offer(client):
 
 @pytest.mark.asyncio
 async def test_first_steps_are_ticked_and_can_be_dismissed(client):
-    from kittybox import onboarding
+    from trumanbox import onboarding
     await do_setup(client)
     blank = {"viewer": False, "agent": False, "task": False, "dismissed": False}
     assert (await (await client.get("/api/state")).json())["onboarding"] == blank

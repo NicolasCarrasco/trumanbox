@@ -4,31 +4,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cómo funciona KittyBox — un contenedor, una pantalla real por box</title>
-<meta name="description" content="KittyBox por dentro: tres puertas a una misma pantalla (MCP, visor web, RDP), cómo comparten una box los agentes, el sueño y la memoria, qué corre en el contenedor y los proyectos de código abierto en que se apoya.">
-<link rel="canonical" href="https://nicolascarrasco.github.io/kittybox/es/how-it-works/">
-<link rel="alternate" hreflang="en" href="https://nicolascarrasco.github.io/kittybox/how-it-works/">
-<link rel="alternate" hreflang="es" href="https://nicolascarrasco.github.io/kittybox/es/how-it-works/">
-<link rel="alternate" hreflang="x-default" href="https://nicolascarrasco.github.io/kittybox/how-it-works/">
+<title>Cómo funciona TrumanBox — un contenedor, una pantalla real por box</title>
+<meta name="description" content="TrumanBox por dentro: tres puertas a una misma pantalla (MCP, visor web, RDP), cómo comparten una box los agentes, el sueño y la memoria, qué corre en el contenedor y los proyectos de código abierto en que se apoya.">
+<link rel="canonical" href="https://nicolascarrasco.github.io/trumanbox/es/how-it-works/">
+<link rel="alternate" hreflang="en" href="https://nicolascarrasco.github.io/trumanbox/how-it-works/">
+<link rel="alternate" hreflang="es" href="https://nicolascarrasco.github.io/trumanbox/es/how-it-works/">
+<link rel="alternate" hreflang="x-default" href="https://nicolascarrasco.github.io/trumanbox/how-it-works/">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="KittyBox">
-<meta property="og:title" content="Cómo funciona KittyBox — un contenedor, una pantalla real por box">
-<meta property="og:description" content="KittyBox por dentro: tres puertas a una misma pantalla (MCP, visor web, RDP), cómo comparten una box los agentes, el sueño y la memoria, qué corre en el contenedor y los proyectos de código abierto en que se apoya.">
-<meta property="og:url" content="https://nicolascarrasco.github.io/kittybox/es/how-it-works/">
-<meta property="og:image" content="https://nicolascarrasco.github.io/kittybox/assets/og.png">
+<meta property="og:site_name" content="TrumanBox">
+<meta property="og:title" content="Cómo funciona TrumanBox — un contenedor, una pantalla real por box">
+<meta property="og:description" content="TrumanBox por dentro: tres puertas a una misma pantalla (MCP, visor web, RDP), cómo comparten una box los agentes, el sueño y la memoria, qué corre en el contenedor y los proyectos de código abierto en que se apoya.">
+<meta property="og:url" content="https://nicolascarrasco.github.io/trumanbox/es/how-it-works/">
+<meta property="og:image" content="https://nicolascarrasco.github.io/trumanbox/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="KittyBox: un gato robot frente a un computador, junto a la pantalla de una box que acaba de tomar una persona.">
+<meta property="og:image:alt" content="TrumanBox: un robot frente a un computador, junto a la pantalla de una box que acaba de tomar una persona.">
 <meta property="og:locale" content="es_419">
 <meta property="og:locale:alternate" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Cómo funciona KittyBox — un contenedor, una pantalla real por box">
-<meta name="twitter:description" content="KittyBox por dentro: tres puertas a una misma pantalla (MCP, visor web, RDP), cómo comparten una box los agentes, el sueño y la memoria, qué corre en el contenedor y los proyectos de código abierto en que se apoya.">
-<meta name="twitter:image" content="https://nicolascarrasco.github.io/kittybox/assets/og.png">
+<meta name="twitter:title" content="Cómo funciona TrumanBox — un contenedor, una pantalla real por box">
+<meta name="twitter:description" content="TrumanBox por dentro: tres puertas a una misma pantalla (MCP, visor web, RDP), cómo comparten una box los agentes, el sueño y la memoria, qué corre en el contenedor y los proyectos de código abierto en que se apoya.">
+<meta name="twitter:image" content="https://nicolascarrasco.github.io/trumanbox/assets/og.png">
 <meta name="theme-color" content="#0a0a0a">
 <link rel="icon" href="../../assets/mark.svg" type="image/svg+xml">
 <link rel="preload" href="../../assets/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
-<script>(function(){var r=document.documentElement;r.classList.add('js');try{var t=localStorage.getItem('kittybox-theme');if(t==='light'||t==='dark')r.setAttribute('data-theme',t)}catch(e){}})();</script>
+<script>(function(){var r=document.documentElement;r.classList.add('js');try{var t=localStorage.getItem('trumanbox-theme');if(t==='light'||t==='dark')r.setAttribute('data-theme',t)}catch(e){}})();</script>
 <link rel="stylesheet" href="../../assets/site.css">
 </head>
 <body>
@@ -37,9 +37,9 @@
 <!-- Icons come from the shared sprite assets/icons.svg (see assets/ICONS.md). -->
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="../" aria-label="KittyBox, inicio">
+    <a class="brand" href="../" aria-label="TrumanBox, inicio">
       <img src="../../assets/mark.svg" alt="" width="28" height="28">
-      KittyBox
+      TrumanBox
     </a>
     <nav class="nav" aria-label="Páginas">
       <a href="../how-it-works/" aria-current="page">Cómo funciona</a>
@@ -55,7 +55,7 @@
         <svg class="i-moon" aria-hidden="true"><use href="../../assets/icons.svg#i-moon"/></svg>
         <svg class="i-sun" aria-hidden="true"><use href="../../assets/icons.svg#i-sun"/></svg>
       </button>
-      <a class="btn btn-sm" href="https://github.com/NicolasCarrasco/kittybox" aria-label="KittyBox en GitHub"><svg aria-hidden="true"><use href="../../assets/icons.svg#i-gh"/></svg><span>GitHub</span></a>
+      <a class="btn btn-sm" href="https://github.com/NicolasCarrasco/trumanbox" aria-label="TrumanBox en GitHub"><svg aria-hidden="true"><use href="../../assets/icons.svg#i-gh"/></svg><span>GitHub</span></a>
     </div>
   </div>
 </header>
@@ -66,13 +66,13 @@
   <div class="wrap">
     <p class="eyebrow">Cómo funciona</p>
     <h1>Un contenedor. Adentro, cada box es un usuario de Linux con su pantalla.</h1>
-    <p class="lede">KittyBox corre en un contenedor de Docker: un paquete cerrado que corre aparte del resto de tu computador. Adentro no hay magia ni nada propietario: Chromium, una pantalla virtual, el servidor MCP de Playwright (las herramientas de navegador que usan los agentes) detrás de un filtro y xrdp para el escritorio remoto. Todo responde solo en <code>127.0.0.1</code>, tu propio computador.</p>
+    <p class="lede">TrumanBox corre en un contenedor de Docker: un paquete cerrado que corre aparte del resto de tu computador. Adentro no hay magia ni nada propietario: Chromium, una pantalla virtual, el servidor MCP de Playwright (las herramientas de navegador que usan los agentes) detrás de un filtro y xrdp para el escritorio remoto. Todo responde solo en <code>127.0.0.1</code>, tu propio computador.</p>
     <p class="note-line"><strong>¿Una box es un computador o un navegador?</strong> Una box es un computador pequeño dentro del tuyo: su propia pantalla, teclado, mouse, archivos y carpeta de descargas. Hoy el único programa que corre es un navegador Chromium real. Más programas por box están en <a href="#roadmap">lo que viene</a>.</p>
     <!-- La bahía: decorativa; el aria-label la describe para lectores de pantalla -->
     <div class="bay" role="img" aria-label="Animación: un agente de IA trabaja desde una terminal en tres boxes de navegador a la vez. Una box pide iniciar sesión, una persona entra por RDP, escribe el código de verificación y el agente sigue solo.">
       <div class="bay-top" aria-hidden="true">
         <span class="lights"><i></i><i></i><i></i></span>
-        <span><b>kittybox</b> <span class="hide-s">· localhost:6900</span></span>
+        <span><b>trumanbox</b> <span class="hide-s">· localhost:6900</span></span>
         <span class="sp"><span class="live"></span>3 boxes activas</span>
       </div>
       <div class="bay-grid" aria-hidden="true">
@@ -189,7 +189,7 @@
 <section id="box">
   <div class="wrap">
     <div class="sec-head">
-      <p class="eyebrow">A cada gato, su box</p>
+      <p class="eyebrow">A cada agente, su box</p>
       <h2>Cada box es un computador chico y real.</h2>
       <p class="lede">Los desarrolladores le dicen «box» a un computador. Cada una tiene su propia pantalla, teclado, mouse y archivos, y hoy corre un solo programa: un navegador Chromium real. Corre varias en una sola máquina y tienes <strong>un pequeño grupo de computadores separados en el equipo que ya estás pagando</strong>.</p>
     </div>
@@ -226,7 +226,7 @@
         <p class="door-n"><b>02</b> Para personas<svg aria-hidden="true"><use href="../../assets/icons.svg#i-browser"/></svg></p>
         <h3>Visor web</h3>
         <p>Abres la box en una pestaña y estás viendo su pantalla. Puedes mirar cómo se mueven las ventanas del agente o tomar tú el mouse y el teclado.</p>
-        <p class="addr">http://kittybox.localhost:6900/viewer/&lt;box&gt;</p>
+        <p class="addr">http://trumanbox.localhost:6900/viewer/&lt;box&gt;</p>
         <ul>
           <li>Una sola clave para todo el panel.</li>
           <li>No hay nada que instalar: es una página del panel.</li>
@@ -255,7 +255,7 @@
       <div class="kbox ubox">
         <div class="kbox-bar"><b>work</b><span class="meta">pantalla :1</span><span class="pill">3 direcciones</span></div>
         <ul class="addrs">
-          <li class="hu"><svg class="ai" aria-hidden="true"><use href="../../assets/icons.svg#i-browser"/></svg><span><small>Mirar en vivo o entrar · cualquier navegador</small><code>http://kittybox.localhost:6900/viewer/work</code></span><button class="copy" type="button" data-copy="http://kittybox.localhost:6900/viewer/work" aria-label="Copiar la dirección del visor"><svg class="i-cp" aria-hidden="true"><use href="../../assets/icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="../../assets/icons.svg#i-ok"/></svg></button></li>
+          <li class="hu"><svg class="ai" aria-hidden="true"><use href="../../assets/icons.svg#i-browser"/></svg><span><small>Mirar en vivo o entrar · cualquier navegador</small><code>http://trumanbox.localhost:6900/viewer/work</code></span><button class="copy" type="button" data-copy="http://trumanbox.localhost:6900/viewer/work" aria-label="Copiar la dirección del visor"><svg class="i-cp" aria-hidden="true"><use href="../../assets/icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="../../assets/icons.svg#i-ok"/></svg></button></li>
           <li class="hu"><svg class="ai" aria-hidden="true"><use href="../../assets/icons.svg#i-screen"/></svg><span><small>Escritorio remoto (RDP) · 3391 para la siguiente box</small><code>localhost:3390</code></span><button class="copy" type="button" data-copy="localhost:3390" aria-label="Copiar la dirección RDP"><svg class="i-cp" aria-hidden="true"><use href="../../assets/icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="../../assets/icons.svg#i-ok"/></svg></button></li>
           <li><svg class="ai" aria-hidden="true"><use href="../../assets/icons.svg#i-term"/></svg><span><small>Para agentes · MCP</small><code>http://localhost:6900/mcp</code></span><button class="copy" type="button" data-copy="http://localhost:6900/mcp" aria-label="Copiar la dirección MCP"><svg class="i-cp" aria-hidden="true"><use href="../../assets/icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="../../assets/icons.svg#i-ok"/></svg></button></li>
         </ul>
@@ -272,7 +272,7 @@
         <h3>Entra cuando quieras, o cuando el agente te llame.</h3>
         <p>La mayor parte del tiempo nadie está mirando. Cuando un paso te necesita (una contraseña, un código en tu teléfono, un captcha que el agente no logra pasar), el agente se detiene y llama a una persona. Tomas la pantalla un momento y sigue solo.</p>
       </div>
-    <div class="ho-art"><img src="../../assets/mascot-handoff.svg" alt="El gato robot se hace a un lado mientras una mano humana toma el mouse." loading="lazy" width="480" height="296"></div>
+    <div class="ho-art"><img src="../../assets/mascot-handoff.svg" alt="El robot se hace a un lado mientras una mano humana toma el mouse." loading="lazy" width="480" height="296"></div>
     </div>
     <ol class="handoff">
       <li class="hstep">
@@ -284,7 +284,7 @@
           <span class="m">⎿ "Necesito a una persona en ads"</span>
         </div>
         <h3>El agente se detiene y avisa</h3>
-        <p>Llama a <code>box_view</code>, te entrega el enlace del visor y la dirección RDP, y espera. KittyBox no resuelve captchas ni oculta la automatización.</p>
+        <p>Llama a <code>box_view</code>, te entrega el enlace del visor y la dirección RDP, y espera. TrumanBox no resuelve captchas ni oculta la automatización.</p>
       </li>
       <li class="hstep is-human">
         <p class="hstep-n">Entras tú</p>
@@ -364,7 +364,7 @@
       <div class="req"><b>110–360 MB</b><span>medido: una box sin uso.</span></div>
       <div class="req"><b>1–2 GB</b><span>medido: una box con varias sesiones y pestañas pesadas.</span></div>
     </div>
-    <p class="note-line">Las cifras de memoria se midieron en el sistema del que nació KittyBox; las de dormir salen de una sola medición. Una instalación admite hasta diez boxes.</p>
+    <p class="note-line">Las cifras de memoria se midieron en el sistema del que nació TrumanBox; las de dormir salen de una sola medición. Una instalación admite hasta diez boxes.</p>
   </div>
 </section>
 
@@ -378,12 +378,12 @@
     <div class="secx">
       <ul>
         <li><svg aria-hidden="true"><use href="../../assets/icons.svg#i-lock"/></svg><strong>Las cookies son credenciales</strong><span>La carpeta de perfil de una box es tan delicada como todas las cuentas que tiene iniciadas. Dentro del contenedor la protegen los permisos de archivo, así que usa un disco cifrado.</span></li>
-        <li><svg aria-hidden="true"><use href="../../assets/icons.svg#i-home"/></svg><strong>Solo localhost y con token</strong><span>Por defecto KittyBox responde solo en <code>127.0.0.1</code>, tu propio computador, y los agentes necesitan un token (una clave secreta larga). Desde otra máquina, usa Tailscale, un túnel SSH o un proxy con TLS. No publiques los puertos: la contraseña de pantalla de una box tiene 8 caracteres.</span></li>
+        <li><svg aria-hidden="true"><use href="../../assets/icons.svg#i-home"/></svg><strong>Solo localhost y con token</strong><span>Por defecto TrumanBox responde solo en <code>127.0.0.1</code>, tu propio computador, y los agentes necesitan un token (una clave secreta larga). Desde otra máquina, usa Tailscale, un túnel SSH o un proxy con TLS. No publiques los puertos: la contraseña de pantalla de una box tiene 8 caracteres.</span></li>
         <li><svg aria-hidden="true"><use href="../../assets/icons.svg#i-user"/></svg><strong>Una identidad por box</strong><span>Todas las sesiones de una box actúan como la misma persona. Cada box corre con su propio usuario de Linux y no puede leer las cookies de otra.</span></li>
-        <li><svg aria-hidden="true"><use href="../../assets/icons.svg#i-screen"/></svg><strong>KittyBox no se conecta con nadie</strong><span>Sin cuenta, sin nube, sin telemetría. Los perfiles, las descargas y el estado viven en un volumen de datos en tu disco. Lo que un agente lee en una box llega al modelo de ese agente, como todo lo que lee.</span></li>
+        <li><svg aria-hidden="true"><use href="../../assets/icons.svg#i-screen"/></svg><strong>TrumanBox no se conecta con nadie</strong><span>Sin cuenta, sin nube, sin telemetría. Los perfiles, las descargas y el estado viven en un volumen de datos en tu disco. Lo que un agente lee en una box llega al modelo de ese agente, como todo lo que lee.</span></li>
       </ul>
-      <p class="secx-foot"><strong>El sandbox de Chromium depende de cómo inicies el contenedor.</strong> Con el <code>docker run</code> simple, la configuración por defecto de Docker lo bloquea y Chromium corre sin su sandbox (KittyBox oculta la barra de advertencia que Chromium mostraría). El <a href="../install/#diy">comando recomendado</a> y Compose usan el perfil seccomp incluido, que lo activa.</p>
-      <p class="secx-foot"><strong>La autonomía es una instrucción, no un candado.</strong> «Pregunta primero» le indica al agente que confirme antes de enviar, pagar, publicar o borrar; «Total» le indica que avance y te cuente. KittyBox no bloquea clics.</p>
+      <p class="secx-foot"><strong>El sandbox de Chromium depende de cómo inicies el contenedor.</strong> Con el <code>docker run</code> simple, la configuración por defecto de Docker lo bloquea y Chromium corre sin su sandbox (TrumanBox oculta la barra de advertencia que Chromium mostraría). El <a href="../install/#diy">comando recomendado</a> y Compose usan el perfil seccomp incluido, que lo activa.</p>
+      <p class="secx-foot"><strong>La autonomía es una instrucción, no un candado.</strong> «Pregunta primero» le indica al agente que confirme antes de enviar, pagar, publicar o borrar; «Total» le indica que avance y te cuente. TrumanBox no bloquea clics.</p>
       <p class="secx-foot"><strong>Sin sigilo y sin resolver captchas.</strong> El navegador es un Chromium sin modificar, y una persona puede tomar su pantalla en cualquier momento.</p>
     </div>
   </div>
@@ -397,8 +397,8 @@
     </div>
     <figure class="arch">
       <svg viewBox="0 0 960 500" role="img" aria-labelledby="arch-t arch-d">
-        <title id="arch-t">Arquitectura de KittyBox</title>
-        <desc id="arch-d">Los agentes llegan al servicio de KittyBox por MCP en el puerto 6900; el servicio levanta un Playwright MCP por sesión detrás de un filtro y le habla al Chromium de la box por el protocolo de DevTools. Las personas llegan a la misma pantalla de la box por el visor web en el puerto 6900 o por RDP, con un puerto por box. Cada box es un usuario de Linux con un Chromium y una pantalla Xvnc. Los perfiles y archivos viven en un volumen de datos local.</desc>
+        <title id="arch-t">Arquitectura de TrumanBox</title>
+        <desc id="arch-d">Los agentes llegan al servicio de TrumanBox por MCP en el puerto 6900; el servicio levanta un Playwright MCP por sesión detrás de un filtro y le habla al Chromium de la box por el protocolo de DevTools. Las personas llegan a la misma pantalla de la box por el visor web en el puerto 6900 o por RDP, con un puerto por box. Cada box es un usuario de Linux con un Chromium y una pantalla Xvnc. Los perfiles y archivos viven en un volumen de datos local.</desc>
         <defs>
           <marker id="ar-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0l10 5-10 5z" style="fill:var(--accent-ink)"/></marker>
           <marker id="ar-h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0l10 5-10 5z" style="fill:var(--human-ink)"/></marker>
@@ -423,10 +423,10 @@
 
         <!-- container -->
         <rect class="bx-c" x="270" y="20" width="670" height="460" rx="14"/>
-        <text class="tm" x="286" y="44">contenedor kittybox · puertos solo en 127.0.0.1</text>
+        <text class="tm" x="286" y="44">contenedor trumanbox · puertos solo en 127.0.0.1</text>
 
         <rect class="bx" x="290" y="62" width="230" height="198" rx="10"/>
-        <text class="tt" x="306" y="90">kittyboxd</text>
+        <text class="tt" x="306" y="90">trumanboxd</text>
         <text class="tm" x="306" y="112">panel + asistente</text>
         <text class="tm" x="306" y="132">puerta MCP, por sesión:</text>
         <text class="tm" x="306" y="152">  playwright-mcp → filtro CDP</text>
@@ -506,7 +506,7 @@
       <li><strong>Plantillas de box</strong><span>Crea una box nueva a partir de una que ya dejaste lista.</span></li>
       <li><strong>Memoria por box</strong><span>Notas que una box conserva entre sesiones.</span></li>
     </ul>
-    <p class="more-row"><a class="more" href="https://github.com/NicolasCarrasco/kittybox/issues">Abrir un issue <span aria-hidden="true">→</span></a></p>
+    <p class="more-row"><a class="more" href="https://github.com/NicolasCarrasco/trumanbox/issues">Abrir un issue <span aria-hidden="true">→</span></a></p>
   </div>
 </section>
 
@@ -515,7 +515,7 @@
     <div class="sec-head">
       <p class="eyebrow">Construido sobre código abierto</p>
       <h2 id="h-built">Construido sobre proyectos que ya conoces.</h2>
-      <p class="lede">Dentro de una box no hay nada exótico. KittyBox une piezas de código abierto conocidas y agrega lo que faltaba para trabajar con agentes sobre ellas todos los días.</p>
+      <p class="lede">Dentro de una box no hay nada exótico. TrumanBox une piezas de código abierto conocidas y agrega lo que faltaba para trabajar con agentes sobre ellas todos los días.</p>
     </div>
     <ul class="built">
       <li><a href="https://www.chromium.org/"><svg aria-hidden="true"><use href="../../assets/icons.svg#b-chromium"/></svg>Chromium</a><span>El navegador de cada box, sin modificar.</span></li>
@@ -525,7 +525,7 @@
       <li><a href="https://tigervnc.org/">TigerVNC</a><span>La pantalla misma: un display virtual por box.</span></li>
       <li><a href="https://www.xrdp.org/">xrdp</a><span>La puerta RDP: tu cliente de escritorio remoto, a la misma pantalla.</span></li>
       <li><a href="https://www.docker.com/"><svg aria-hidden="true"><use href="../../assets/icons.svg#b-docker"/></svg>Docker</a><span>Un contenedor y un volumen lo contienen todo.</span></li>
-      <li class="adds"><b>Lo que agrega KittyBox</b><span>Las boxes, el aislamiento entre sesiones de agentes, el foco de la pantalla y el traspaso a una persona, la reparación automática, el sueño, el panel y el plugin de Claude Code.</span></li>
+      <li class="adds"><b>Lo que agrega TrumanBox</b><span>Las boxes, el aislamiento entre sesiones de agentes, el foco de la pantalla y el traspaso a una persona, la reparación automática, el sueño, el panel y el plugin de Claude Code.</span></li>
     </ul>
   </div>
 </section>
@@ -533,7 +533,7 @@
 
 <footer class="site-footer">
   <div class="wrap">
-    <a class="brand" href="../" style="font-size:16px">KittyBox</a>
+    <a class="brand" href="../" style="font-size:16px">TrumanBox</a>
     <span>Apache-2.0 · <svg class="ic" aria-hidden="true"><use href="../../assets/icons.svg#b-chromium"/></svg> Corre sobre Chromium · Creado por <a href="https://nicocarrasco.dev">Nicolás Carrasco</a></span>
     <span class="made"><span class="flag-egg" tabindex="0" title="Chile, el mejor país de Chile."><svg class="flag-cl" viewBox="0 0 12 8" width="24" height="16" shape-rendering="crispEdges" role="img" aria-label="Bandera de Chile"><rect width="12" height="4" fill="#fff"/><rect y="4" width="12" height="4" fill="#D52B1E"/><rect width="4" height="4" fill="#0039A6"/><path fill="#fff" d="M1.5.5h1v3h-1zM.5 1.5h3v1h-3z"/></svg><span class="egg" lang="es" aria-hidden="true">Chile, el mejor país de Chile.</span></span>Hecho en Chile, para el mundo.</span>
     <nav aria-label="Pie de página">
@@ -542,12 +542,12 @@
       <a href="../install/">Instalar</a>
       <a href="../how-it-works/#security">Seguridad</a>
       <a href="../how-it-works/#roadmap">Hoja de ruta</a>
-      <a href="https://github.com/NicolasCarrasco/kittybox">GitHub</a>
-      <a href="https://github.com/NicolasCarrasco/kittybox/tree/main/docs/es">Documentación</a>
-      <a href="https://github.com/NicolasCarrasco/kittybox/blob/main/LICENSE">Licencia</a>
+      <a href="https://github.com/NicolasCarrasco/trumanbox">GitHub</a>
+      <a href="https://github.com/NicolasCarrasco/trumanbox/tree/main/docs/es">Documentación</a>
+      <a href="https://github.com/NicolasCarrasco/trumanbox/blob/main/LICENSE">Licencia</a>
       <a href="../../how-it-works/" lang="en" hreflang="en">English</a>
     </nav>
-    <p class="fine">Chromium y Chrome son marcas de Google LLC. Windows es una marca del grupo de empresas Microsoft. Los demás nombres de productos pertenecen a sus dueños y se usan solo para decir a qué se conecta KittyBox, que no está afiliado a ninguno de ellos. Esta página no carga rastreadores ni hace solicitudes a terceros; la tipografía Geist está alojada aquí mismo bajo la SIL Open Font License. Todas las marcas y logotipos pertenecen a sus respectivos dueños. KittyBox es un proyecto independiente de código abierto, sin afiliación con ellos ni respaldo de su parte.</p>
+    <p class="fine">Chromium y Chrome son marcas de Google LLC. Windows es una marca del grupo de empresas Microsoft. Los demás nombres de productos pertenecen a sus dueños y se usan solo para decir a qué se conecta TrumanBox, que no está afiliado a ninguno de ellos. Esta página no carga rastreadores ni hace solicitudes a terceros; la tipografía Geist está alojada aquí mismo bajo la SIL Open Font License. Todas las marcas y logotipos pertenecen a sus respectivos dueños. TrumanBox es un proyecto independiente de código abierto, sin afiliación con ellos ni respaldo de su parte.</p>
   </div>
 </footer>
 

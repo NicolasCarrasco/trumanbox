@@ -1,9 +1,9 @@
-KittyBox
+TrumanBox
 Copyright 2026 Nicolás Carrasco
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-The KittyBox container image bundles third-party software under its own licenses, including:
+The TrumanBox container image bundles third-party software under its own licenses, including:
 
 - Chromium (Debian's chromium package), BSD-style licenses
 - Playwright and @playwright/mcp, Apache-2.0, Copyright Microsoft Corporation
@@ -14,9 +14,9 @@ The KittyBox container image bundles third-party software under its own licenses
 - aiohttp, Apache-2.0
 
 The landing page under site/ ships the Geist typeface under the SIL Open Font License 1.1
-(site/assets/fonts/OFL.txt), and shows third-party marks as inline icons to say what KittyBox works with,
+(site/assets/fonts/OFL.txt), and shows third-party marks as inline icons to say what TrumanBox works with,
 runs on and is built on; their sources and licences are listed in site/assets/ICONS.md.
 
 Chromium and Chrome are trademarks of Google LLC. Windows is a trademark of the Microsoft group of companies.
-All trademarks and logos belong to their respective owners. KittyBox is an independent open-source project,
+All trademarks and logos belong to their respective owners. TrumanBox is an independent open-source project,
 not affiliated with or endorsed by them.

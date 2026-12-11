@@ -12,7 +12,7 @@ and you see its windows as they are.
 | **Password** | The box's own password: 8 random characters |
 
 All three are in the panel: the box's **Connect** button, under **Remote desktop (RDP)**. From a shell,
-`docker exec kittybox kittybox status` lists each box's port.
+`docker exec trumanbox trumanbox status` lists each box's port.
 
 RDP is tested with FreeRDP on Linux. The Windows and macOS steps below are the standard ones for those
 clients; tested guides for them are coming soon, and if you try them first, tell us how it went.
@@ -48,12 +48,12 @@ On newer distributions the command is `xfreerdp3`. Remmina should work too (prot
 
 ## About the certificate warning
 
-KittyBox generates its own RDP certificate the first time it starts, on your machine. It is self-signed, and
-its name is `kittybox`, not `localhost`, so every client asks whether to trust it. On localhost or over a
+TrumanBox generates its own RDP certificate the first time it starts, on your machine. It is self-signed, and
+its name is `trumanbox`, not `localhost`, so every client asks whether to trust it. On localhost or over a
 private network that is expected; accept it once.
 
 FreeRDP is the loudest about it: it prints `CERTIFICATE NAME MISMATCH!` and says the certificate was issued for
-`kittybox`. That is this same warning, not a failure. `/cert:tofu` ("trust on first use") tells FreeRDP to
+`trumanbox`. That is this same warning, not a failure. `/cert:tofu` ("trust on first use") tells FreeRDP to
 accept the certificate the first time and to complain only if it ever changes:
 
 ```bash

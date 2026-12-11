@@ -3,24 +3,24 @@
 Primero, los tres comandos que responden casi todo:
 
 ```bash
-docker ps --filter name=kittybox            # ¿está arriba el contenedor, y en qué puertos?
-docker exec kittybox kittybox status        # ¿está arriba cada parte de cada box?
-docker logs --tail 100 kittybox             # ¿qué dice el servicio?
+docker ps --filter name=trumanbox            # ¿está arriba el contenedor, y en qué puertos?
+docker exec trumanbox trumanbox status        # ¿está arriba cada parte de cada box?
+docker logs --tail 100 trumanbox             # ¿qué dice el servicio?
 ```
 
 Los registros de cada box están en el volumen, en `/data/boxes/<box>/state/logs/` (`display.log`,
 `browser.log`, `rdp.log`, `playwright-mcp.log`):
 
 ```bash
-docker exec kittybox tail -n 50 /data/boxes/work/state/logs/browser.log
+docker exec trumanbox tail -n 50 /data/boxes/work/state/logs/browser.log
 ```
 
 ## El panel no abre
 
 - `curl http://localhost:6900/api/health` debería responder `{"ok": true, "version": "..."}`. Si no, el
-  contenedor no está corriendo o el puerto no está publicado: revisa `docker ps` y `docker logs kittybox`.
-- **El puerto 6900 está ocupado.** Publica otro y avísale a KittyBox, para que sus enlaces calcen:
-  `-p 127.0.0.1:7900:6900 -e KITTYBOX_PUBLIC_PORT=7900`.
+  contenedor no está corriendo o el puerto no está publicado: revisa `docker ps` y `docker logs trumanbox`.
+- **El puerto 6900 está ocupado.** Publica otro y avísale a TrumanBox, para que sus enlaces calcen:
+  `-p 127.0.0.1:7900:6900 -e TRUMANBOX_PUBLIC_PORT=7900`.
 - **La imagen no se puede bajar.** Constrúyela desde un clon del repositorio:
   `docker compose -f docker/compose.yaml up -d --build`.
 - **Lo abriste desde otra máquina.** Los puertos están atados a localhost a propósito. Ver
@@ -29,7 +29,7 @@ docker exec kittybox tail -n 50 /data/boxes/work/state/logs/browser.log
 ## Olvidé la contraseña de administrador
 
 ```bash
-docker exec -it kittybox kittybox passwd
+docker exec -it trumanbox trumanbox passwd
 ```
 
 Pide una nueva dos veces y cierra la sesión de todos. No toca las boxes, las sesiones de los sitios ni el token
@@ -43,7 +43,7 @@ de nuevo.
 ## Una box dice "Dormida"
 
 No pasa nada malo. Nadie la usó en 30 minutos, así que su navegador se detuvo para liberar memoria;
-`kittybox status` la muestra con `browser=DOWN`. Despierta con la siguiente llamada de un agente, visita al
+`trumanbox status` la muestra con `browser=DOWN`. Despierta con la siguiente llamada de un agente, visita al
 visor o conexión por RDP, o con **Despertar** en su tarjeta. Para que una box no se duerma, pon **Dormir sin
 uso** en `0` en sus **Ajustes**.
 
@@ -52,41 +52,41 @@ uso** en `0` en sus **Ajustes**.
 Elige **Revivir** en su tarjeta, o:
 
 ```bash
-docker exec kittybox kittybox revive work
+docker exec trumanbox trumanbox revive work
 ```
 
-Reinicia solo lo que está caído e imprime lo que hizo. KittyBox hace lo mismo por su cuenta cada pocos
+Reinicia solo lo que está caído e imprime lo que hizo. TrumanBox hace lo mismo por su cuenta cada pocos
 segundos, así que si una box se cae una y otra vez, lee su `browser.log` y su `display.log`.
 
 - **Chromium se cae en páginas pesadas:** revisa que el contenedor se haya levantado con `--shm-size=1g`.
 - **Las boxes mueren cuando hay varias ocupadas:** la máquina se quedó sin memoria. Calcula 2 GB para la primera
   box y 1 GB por cada una adicional; detén las que no estés usando.
 
-## El agente no tiene las herramientas de KittyBox
+## El agente no tiene las herramientas de TrumanBox
 
-- Las herramientas MCP se cargan al iniciar la sesión del agente. Después de agregar el servidor `kittybox`,
+- Las herramientas MCP se cargan al iniciar la sesión del agente. Después de agregar el servidor `trumanbox`,
   abre una sesión nueva. Una box nueva no necesita ninguna de las dos cosas: el mismo servidor llega a todas
   las boxes, y el agente puede crearlas por su cuenta (`box_create`).
-- Claude Code: `/mcp` lista los servidores y su estado. Con el plugin, ejecuta `/kittybox:connect` otra vez si
+- Claude Code: `/mcp` lista los servidores y su estado. Con el plugin, ejecuta `/trumanbox:connect` otra vez si
   falta el servidor o cambió el token.
 - Prueba la dirección a mano. Esto tiene que devolver la descripción del servidor, no un error:
 
   ```bash
   curl -s http://localhost:6900/mcp \
-    -H "Authorization: Bearer $KITTYBOX_TOKEN" \
+    -H "Authorization: Bearer $TRUMANBOX_TOKEN" \
     -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" \
     -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}'
   ```
 
 ## El agente recibe `401`
 
-Falta el token o está mal. Imprime el actual con `docker exec kittybox kittybox token` y compáralo. Si el token
-se rotó, todos los clientes necesitan el nuevo. El encabezado es exactamente `Authorization: Bearer kb_...`.
+Falta el token o está mal. Imprime el actual con `docker exec trumanbox trumanbox token` y compáralo. Si el token
+se rotó, todos los clientes necesitan el nuevo. El encabezado es exactamente `Authorization: Bearer tb_...`.
 
 ## El agente recibe `403`
 
-Un cliente que corre en un navegador envió un `Origin` que KittyBox no conoce. Define `KITTYBOX_PUBLIC_HOST`
-con el nombre que usas para llegar a KittyBox, o agrega el origen del cliente a `KITTYBOX_ALLOWED_ORIGINS`.
+Un cliente que corre en un navegador envió un `Origin` que TrumanBox no conoce. Define `TRUMANBOX_PUBLIC_HOST`
+con el nombre que usas para llegar a TrumanBox, o agrega el origen del cliente a `TRUMANBOX_ALLOWED_ORIGINS`.
 
 ## Una herramienta falla con `focus_held` o `exclusive_held`
 
@@ -99,18 +99,18 @@ con el nombre que usas para llegar a KittyBox, o agrega el origen del cliente a 
 
 ## Una herramienta falla con `not_retried`
 
-La conexión con el navegador se cortó en medio de una acción. KittyBox revivió la box y **no** repitió la
+La conexión con el navegador se cortó en medio de una acción. TrumanBox revivió la box y **no** repitió la
 acción, porque puede que ya se haya ejecutado. El agente tiene que mirar la página y decidir.
 
 ## El RDP no conecta
 
-- **Puerto:** la primera box es el `3390` y la segunda el `3391`. `kittybox status` muestra el de cada box.
+- **Puerto:** la primera box es el `3390` y la segunda el `3391`. `trumanbox status` muestra el de cada box.
 - **Usuario y contraseña:** el usuario es el nombre de la box; la contraseña son los 8 caracteres propios de la box
   (panel → **Conectar**), no la de administrador.
 - **Aviso de certificado:** es lo esperado; el certificado es autofirmado. Acéptalo.
-- **La parte `rdp` está caída:** `kittybox status` muestra `rdp=DOWN`. Revive la box.
-- **Los puertos 3390-3399 están ocupados en el equipo:** publica otro rango y dile a KittyBox la base, que es
-  uno menos que el primer puerto: `-p 127.0.0.1:13390-13399:3390-3399 -e KITTYBOX_PUBLIC_RDP_BASE=13389`.
+- **La parte `rdp` está caída:** `trumanbox status` muestra `rdp=DOWN`. Revive la box.
+- **Los puertos 3390-3399 están ocupados en el equipo:** publica otro rango y dile a TrumanBox la base, que es
+  uno menos que el primer puerto: `-p 127.0.0.1:13390-13399:3390-3399 -e TRUMANBOX_PUBLIC_RDP_BASE=13389`.
 - **Desde otra máquina:** el RDP está atado a localhost. Usa un túnel SSH o una red privada
   ([Acceso remoto](remote-access.md)).
 
@@ -127,7 +127,7 @@ portapapeles funciona como lo maneje tu cliente RDP.
 ## Un sitio cierra la sesión de la box una y otra vez
 
 Es decisión del sitio (sesión vencida, una ubicación nueva, "cerrar sesión en todos los dispositivos"). Inicia
-sesión de nuevo por el visor. Si pasa justo después de mudar KittyBox a otro servidor, el sitio notó la
+sesión de nuevo por el visor. Si pasa justo después de mudar TrumanBox a otro servidor, el sitio notó la
 dirección nueva.
 
 ## Una box no llega a un servicio de mi propia máquina
@@ -146,32 +146,32 @@ alcanza desde un contenedor. Levántalo en `0.0.0.0` (o en la dirección del pue
 
 ## El sandbox de Chromium está apagado
 
-`kittybox status` imprime `sandbox off` cuando el contenedor se levantó con el `docker run` simple. El sandbox
+`trumanbox status` imprime `sandbox off` cuando el contenedor se levantó con el `docker run` simple. El sandbox
 propio de Chromium necesita espacios de nombres de usuario sin privilegios, que el perfil seccomp por defecto de
-Docker bloquea, así que KittyBox inicia Chromium con `--no-sandbox` y oculta la barra amarilla de advertencia
+Docker bloquea, así que TrumanBox inicia Chromium con `--no-sandbox` y oculta la barra amarilla de advertencia
 que Chromium mostraría en cada ventana. Cada box sigue siendo su propio usuario de Linux sin privilegios dentro
 del contenedor.
 
-Para encender el sandbox, vuelve a crear el contenedor con el perfil que trae KittyBox. Es el perfil por defecto
+Para encender el sandbox, vuelve a crear el contenedor con el perfil que trae TrumanBox. Es el perfil por defecto
 de Docker con una regla más: se permiten `clone`, `unshare` y `setns`, que es lo que hace falta para crear un
 espacio de nombres.
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/docker/seccomp.json
-docker stop kittybox && docker rm kittybox
-docker run -d --name kittybox --restart unless-stopped \
+curl -fsSLO https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docker/seccomp.json
+docker stop trumanbox && docker rm trumanbox
+docker run -d --name trumanbox --restart unless-stopped \
   --shm-size=1g --stop-timeout 30 \
   --security-opt seccomp=seccomp.json \
   -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 \
-  -v kittybox-data:/data ghcr.io/nicolascarrasco/kittybox
+  -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox
 ```
 
-`docker/compose.yaml` aplica el mismo perfil por defecto. KittyBox prueba los espacios de nombres de usuario al
-arrancar y usa el sandbox cuando funcionan; ahí `kittybox status` imprime `sandbox on`. El costo: el código
+`docker/compose.yaml` aplica el mismo perfil por defecto. TrumanBox prueba los espacios de nombres de usuario al
+arrancar y usa el sandbox cuando funcionan; ahí `trumanbox status` imprime `sandbox on`. El costo: el código
 dentro del contenedor alcanza más del código de espacios de nombres del kernel, y por eso Docker bloquea esas
 llamadas por defecto. No uses `--cap-add SYS_ADMIN` ni `seccomp=unconfined` para esto; entregan mucho más.
 
 ## Sigo sin resolverlo
 
 Abre un issue con la salida de los tres comandos del principio (antes, quita tokens y contraseñas):
-<https://github.com/NicolasCarrasco/kittybox/issues>.
+<https://github.com/NicolasCarrasco/trumanbox/issues>.

@@ -1,9 +1,9 @@
 {
-  "name": "kittybox",
-  "version": "0.1.0",
+  "name": "trumanbox",
+  "version": "0.2.0",
   "description": "Give Claude its own browsers: real Chromium boxes with persistent logins, driven over MCP, with a side panel that shows every box live.",
   "author": {
-    "name": "KittyBox contributors"
+    "name": "TrumanBox contributors"
   },
   "license": "Apache-2.0",
   "keywords": [
@@ -16,14 +16,14 @@
   "userConfig": {
     "url": {
       "type": "string",
-      "title": "KittyBox URL",
-      "description": "Where KittyBox listens. Leave the default unless you changed the port or run it on another machine.",
+      "title": "TrumanBox URL",
+      "description": "Where TrumanBox listens. Leave the default unless you changed the port or run it on another machine.",
       "default": "http://localhost:6900"
     },
     "token": {
       "type": "string",
       "title": "Agent token",
-      "description": "The bearer token agents use. /kittybox:connect fetches and saves it for you; paste it here only if KittyBox runs somewhere Docker on this machine cannot reach.",
+      "description": "The bearer token agents use. /trumanbox:connect fetches and saves it for you; paste it here only if TrumanBox runs somewhere Docker on this machine cannot reach.",
       "sensitive": true
     },
     "boxes": {
@@ -36,7 +36,7 @@
     "panel": {
       "type": "string",
       "title": "Side panel",
-      "description": "When the panel opens: auto (the first time Claude uses a box), always (when a session starts) or manual (only with /kittybox).",
+      "description": "When the panel opens: auto (the first time Claude uses a box), always (when a session starts) or manual (only with /trumanbox).",
       "options": [
         "auto",
         "always",

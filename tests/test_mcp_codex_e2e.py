@@ -1,5 +1,5 @@
 """End to end with the real OpenAI Codex CLI: it connects over HTTP with the bearer token, opens a
-page in the box and reports its title. One model call; opt in with KITTYBOX_E2E_CODEX=1.
+page in the box and reports its title. One model call; opt in with TRUMANBOX_E2E_CODEX=1.
 
 Codex runs with a throwaway ``CODEX_HOME`` that holds a copy of the login (``auth.json``) and the one
 MCP server; the user's own ``~/.codex/config.toml`` is neither read nor written.
@@ -19,23 +19,23 @@ from mcp_support import HTTP_PORT, SCRATCH, BOX, TOKEN, browser_pages, browser_r
 AUTH = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "auth.json"
 
 pytestmark = [pytest.mark.asyncio(loop_scope="module"),
-              pytest.mark.skipif(os.environ.get("KITTYBOX_E2E_CODEX") != "1" or not shutil.which("codex")
+              pytest.mark.skipif(os.environ.get("TRUMANBOX_E2E_CODEX") != "1" or not shutil.which("codex")
                                  or not AUTH.is_file(),
-                                 reason="set KITTYBOX_E2E_CODEX=1 (needs the codex CLI, logged in)")]
+                                 reason="set TRUMANBOX_E2E_CODEX=1 (needs the codex CLI, logged in)")]
 
 # The whole configuration Codex needs. Without default_tools_approval_mode, `codex exec` refuses every
 # MCP tool call ("requires approval, but approval policy is never"); in the interactive TUI it asks.
 CONFIG = """\
-[mcp_servers.kittybox-work]
+[mcp_servers.trumanbox-work]
 url = "http://127.0.0.1:{port}/mcp/{box}"
-bearer_token_env_var = "KITTYBOX_TOKEN"
+bearer_token_env_var = "TRUMANBOX_TOKEN"
 default_tools_approval_mode = "approve"
 """
 
 
 async def test_codex_reads_a_page_title_through_the_box(browser_rig):
     rig = browser_rig
-    title = f"kittybox-codex-{secrets.token_hex(4)}"
+    title = f"trumanbox-codex-{secrets.token_hex(4)}"
     rig.pages["codex"] = f"<!doctype html><title>{title}</title><h1>Hello from the box</h1>"
     home, work = SCRATCH / "codex-home", SCRATCH / "codex-work"
     for d in (home, work):
@@ -44,9 +44,9 @@ async def test_codex_reads_a_page_title_through_the_box(browser_rig):
     shutil.copyfile(AUTH, home / "auth.json")
     (home / "auth.json").chmod(0o600)
     (home / "config.toml").write_text(CONFIG.format(port=HTTP_PORT, box=BOX))
-    prompt = (f"Use the kittybox-work browser tools to open http://127.0.0.1:{HTTP_PORT}/pages/codex and read the "
+    prompt = (f"Use the trumanbox-work browser tools to open http://127.0.0.1:{HTTP_PORT}/pages/codex and read the "
               "page title. Then call box_release. Answer with the exact page title and nothing else.")
-    env = {**os.environ, "CODEX_HOME": str(home), "KITTYBOX_TOKEN": TOKEN}
+    env = {**os.environ, "CODEX_HOME": str(home), "TRUMANBOX_TOKEN": TOKEN}
     rig.requests.clear()
     before = set(await browser_pages())
     try:

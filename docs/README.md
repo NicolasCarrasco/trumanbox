@@ -1,4 +1,4 @@
-# KittyBox documentation
+# TrumanBox documentation
 
 Short, task-first pages. Start at the top; stop when your agent is working.
 
@@ -12,7 +12,7 @@ Short, task-first pages. Start at the top; stop when your agent is working.
 | [RDP](rdp.md) | Open a box's screen with a remote desktop client |
 | [Boxes](boxes.md) | Create, stop, delete, back up; autonomy and sleep; where the data lives |
 | [Updating](updating.md) | Update (your agent can do it), pin a version, go back |
-| [Remote access](remote-access.md) | Reach KittyBox from another machine without exposing it |
+| [Remote access](remote-access.md) | Reach TrumanBox from another machine without exposing it |
 | [Troubleshooting](troubleshooting.md) | Something is down or refuses to connect |
 | [FAQ](faq.md) | Short answers |
 

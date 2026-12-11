@@ -1,6 +1,6 @@
-// Runs the pane's own parsing against a live KittyBox, outside Claude Code:
+// Runs the pane's own parsing against a live TrumanBox, outside Claude Code:
 //
-//   KITTYBOX_TOKEN=... node --experimental-strip-types tests/live-check.mjs [http://localhost:6900]
+//   TRUMANBOX_TOKEN=... node --experimental-strip-types tests/live-check.mjs [http://localhost:6900]
 //
 // Needs an official Node build, 22.6 or later (it imports the TypeScript file
 // as it is; some distribution builds leave that support out, and from
@@ -18,8 +18,8 @@ import {
   viewerUrl,
 } from '../hooks/bay.ts'
 
-const base = baseUrl(process.argv[2] ?? process.env.KITTYBOX_URL ?? '')
-const headers = { authorization: `Bearer ${process.env.KITTYBOX_TOKEN ?? ''}` }
+const base = baseUrl(process.argv[2] ?? process.env.TRUMANBOX_URL ?? '')
+const headers = { authorization: `Bearer ${process.env.TRUMANBOX_TOKEN ?? ''}` }
 const answer = await fetch(stateUrl(base), { headers })
 
 if (!answer.ok) {
@@ -29,7 +29,7 @@ if (!answer.ok) {
 const bay = parseState(await answer.text())
 let failures = 0
 
-console.log(`KittyBox ${bay.version || '?'} at ${base}: ${bay.boxes.length} box(s)`)
+console.log(`TrumanBox ${bay.version || '?'} at ${base}: ${bay.boxes.length} box(s)`)
 
 for (const box of bay.boxes) {
   const shot = await fetch(screenshotUrl(base, box.name, 320), { headers })

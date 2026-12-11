@@ -1,12 +1,12 @@
-"""The real thing: a running KittyBox container with at least one box.
+"""The real thing: a running TrumanBox container with at least one box.
 
 Skipped unless told where it is::
 
-    KITTYBOX_LIVE_URL=http://127.0.0.1:16900 KITTYBOX_LIVE_CONTAINER=kittybox-dev \\
-    KITTYBOX_LIVE_RDP_IMAGE=kittybox:dev-test pytest tests/test_runtime_live.py
+    TRUMANBOX_LIVE_URL=http://127.0.0.1:16900 TRUMANBOX_LIVE_CONTAINER=trumanbox-dev \\
+    TRUMANBOX_LIVE_RDP_IMAGE=trumanbox:dev-test pytest tests/test_runtime_live.py
 
-``KITTYBOX_LIVE_RDP_IMAGE`` is the ``test`` stage of docker/Dockerfile (it has FreeRDP). The RDP tests start a
-throwaway container that shares the network of the KittyBox container, connect to the box with ``xfreerdp3``
+``TRUMANBOX_LIVE_RDP_IMAGE`` is the ``test`` stage of docker/Dockerfile (it has FreeRDP). The RDP tests start a
+throwaway container that shares the network of the TrumanBox container, connect to the box with ``xfreerdp3``
 on a private screen, and look at what the client shows.
 """
 from __future__ import annotations
@@ -21,11 +21,11 @@ import urllib.request
 
 import pytest
 
-URL = os.environ.get("KITTYBOX_LIVE_URL", "")
-CONTAINER = os.environ.get("KITTYBOX_LIVE_CONTAINER", "")
-RDP_IMAGE = os.environ.get("KITTYBOX_LIVE_RDP_IMAGE", "")
+URL = os.environ.get("TRUMANBOX_LIVE_URL", "")
+CONTAINER = os.environ.get("TRUMANBOX_LIVE_CONTAINER", "")
+RDP_IMAGE = os.environ.get("TRUMANBOX_LIVE_RDP_IMAGE", "")
 
-pytestmark = pytest.mark.skipif(not (URL and CONTAINER), reason="needs KITTYBOX_LIVE_URL and KITTYBOX_LIVE_CONTAINER")
+pytestmark = pytest.mark.skipif(not (URL and CONTAINER), reason="needs TRUMANBOX_LIVE_URL and TRUMANBOX_LIVE_CONTAINER")
 
 
 def sh(*argv: str, timeout: int = 60, check: bool = True) -> str:
@@ -41,7 +41,7 @@ def inside(script: str, **kw) -> str:
 
 @pytest.fixture(scope="module")
 def token() -> str:
-    return inside("kittybox token").strip()
+    return inside("trumanbox token").strip()
 
 
 def call(token: str, method: str, route: str) -> tuple[int, bytes]:
@@ -91,12 +91,12 @@ def test_screenshot_is_a_png_of_the_screen(token, box):
 
 def test_revive_restarts_only_the_browser(token, box):
     name = box["name"]
-    display_pid = inside(f"cat /run/kittybox/{name}/display.pid").strip()
-    inside(f"kill -9 $(cat /run/kittybox/{name}/browser.pid)")
+    display_pid = inside(f"cat /run/trumanbox/{name}/display.pid").strip()
+    inside(f"kill -9 $(cat /run/trumanbox/{name}/browser.pid)")
     _, body = call(token, "POST", f"/api/boxes/{name}/revive")
     done = json.loads(body)
     assert done["status"]["browser"] is True
-    assert inside(f"cat /run/kittybox/{name}/display.pid").strip() == display_pid
+    assert inside(f"cat /run/trumanbox/{name}/display.pid").strip() == display_pid
     assert not any(action.startswith("display") for action in done["actions"])
     # (the supervisor may have won the race and restarted the browser first: then there is nothing to report)
     assert all(action.startswith("browser") for action in done["actions"])
@@ -193,7 +193,7 @@ def test_a_2026_07_28_stateless_client_drives_the_browser(token, box):
                 "io.modelcontextprotocol/clientCapabilities": {}}
         headers = {"MCP-Protocol-Version": version, "Mcp-Method": method, **extra}
         if handle:
-            headers["Kittybox-Session"] = handle
+            headers["Trumanbox-Session"] = handle
         return mcp(token, name, method, {**(params or {}), "_meta": meta}, headers=headers)
 
     status, headers, reply = stateless("server/discover", handle=None)
@@ -218,7 +218,7 @@ def test_sleep_frees_the_browser_memory_and_a_tool_call_wakes_it(token, box):
     time.sleep(11)  # memory_mb is cached for 10 s
     awake = box_state(token, name)
     assert awake["status"]["up"] and not awake["status"]["asleep"] and awake["memory_mb"] > 150
-    display_pid = inside(f"cat /run/kittybox/{name}/display.pid").strip()
+    display_pid = inside(f"cat /run/trumanbox/{name}/display.pid").strip()
 
     _, body = call(token, "POST", f"/api/boxes/{name}/sleep?force=1")
     assert json.loads(body)["actions"]
@@ -226,7 +226,7 @@ def test_sleep_frees_the_browser_memory_and_a_tool_call_wakes_it(token, box):
     assert asleep["status"]["asleep"] and not asleep["status"]["up"] and not asleep["status"]["stopped"]
     assert asleep["status"]["display"] and asleep["status"]["rdp"], "people can still connect"
     assert asleep["memory_mb"] < 100 and asleep["memory_mb"] < awake["memory_mb"] / 3
-    assert inside(f"cat /run/kittybox/{name}/display.pid").strip() == display_pid
+    assert inside(f"cat /run/trumanbox/{name}/display.pid").strip() == display_pid
     assert call(token, "GET", f"/api/boxes/{name}/screenshot.png?w=200")[0] == 200
     time.sleep(20)  # longer than the supervisor's round: it must leave a sleeping box alone
     assert box_state(token, name)["status"]["asleep"]
@@ -270,11 +270,11 @@ def rdp_client(port: int, user: str, password: str, size: str = "1600x1000") -> 
     return int(out[0]), float(out[1])
 
 
-@pytest.mark.skipif(not RDP_IMAGE, reason="needs KITTYBOX_LIVE_RDP_IMAGE")
+@pytest.mark.skipif(not RDP_IMAGE, reason="needs TRUMANBOX_LIVE_RDP_IMAGE")
 def test_rdp_shows_the_box_screen_and_rejects_a_wrong_password(box):
     name, port = box["name"], 3389 + box["index"]
-    password = inside(f"python3 -c \"from kittybox import secrets; print(secrets.box_password('{name}'))\"").strip()
-    geometry = inside(f"XAUTHORITY=/run/kittybox/{name}/Xauthority DISPLAY=:{box['index']} xdotool getdisplaygeometry")
+    password = inside(f"python3 -c \"from trumanbox import secrets; print(secrets.box_password('{name}'))\"").strip()
+    geometry = inside(f"XAUTHORITY=/run/trumanbox/{name}/Xauthority DISPLAY=:{box['index']} xdotool getdisplaygeometry")
 
     windows, brightness = rdp_client(port, name, password)
     assert windows >= 1 and brightness > 0.3, "the RDP client should be showing the browser"
@@ -283,7 +283,7 @@ def test_rdp_shows_the_box_screen_and_rejects_a_wrong_password(box):
     windows, brightness = rdp_client(port, "someone-else", password, size="1280x800")
     assert windows >= 1 and brightness > 0.3
     # A client of another size does not resize the screen the agent is using.
-    assert inside(f"XAUTHORITY=/run/kittybox/{name}/Xauthority DISPLAY=:{box['index']} xdotool getdisplaygeometry") == geometry
+    assert inside(f"XAUTHORITY=/run/trumanbox/{name}/Xauthority DISPLAY=:{box['index']} xdotool getdisplaygeometry") == geometry
 
     wrong = "".join(reversed(password))
     if wrong == password:

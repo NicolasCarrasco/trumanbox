@@ -3,7 +3,7 @@
 !package.json
 !package-lock.json
 !pyproject.toml
-!kittybox
+!trumanbox
 !docker/entrypoint.sh
 **/__pycache__
 **/*.pyc

@@ -1,10 +1,29 @@
 # Changelog
 
-Notable changes to KittyBox. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+Notable changes to TrumanBox. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor versions may change interfaces;
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) always describes the current ones.
 
+## [0.2.0] - 2026-12-10
+
+### Changed
+
+- **The project is now called TrumanBox.** It was published as KittyBox for a few hours; the name was too close
+  to another project in the same field. Everything that carried the name changed with it: the repository, the
+  image (`ghcr.io/nicolascarrasco/trumanbox`), the command (`trumanbox`), the container and volume names, the
+  `TRUMANBOX_*` variables, the MCP server name (`trumanbox`) and the address (`trumanbox.localhost`).
+- New agent tokens start with `tb_`. Tokens created before keep working.
+- The mascot is a robot.
+
+### Updating from KittyBox 0.1.0
+
+Run the installer again. It finds the old container, keeps its boxes, logins, password and port, replaces the
+container and connects Claude Code under the new name. Other agents need their connection entry renamed by
+hand: the panel shows the new one under **Connect your agent**.
+
 ## [0.1.0] - 2026-12-10
+
+Published as KittyBox.
 
 The first public version.
 
@@ -15,7 +34,7 @@ The first public version.
 - **Zoom in the viewer.** Fit, 100 % and steps from 75 to 200 %, with scrolling; remembered per browser.
 - **The agent's pointer.** Before a page tool clicks, hovers, types or drags, the pointer on the screen glides
   to the element, so people watching can follow. Only for show; per box (`show_pointer`) and
-  `KITTYBOX_SHOW_POINTER=0`.
+  `TRUMANBOX_SHOW_POINTER=0`.
 - **Updates.** Running the installer again updates and says `Updated: <old> -> <new>`; the data directory
   carries a `schema` number and is migrated on start (with a `.bak` copy); the panel has "Check for updates"
   (asked from the browser, on click). `docs/updating.md`.
@@ -25,7 +44,7 @@ The first public version.
 - **Boxes.** Many boxes in one container; each is a Linux user with its own screen (Xvnc), a Chromium with a
   persistent profile, a downloads folder and an output folder. Up to 10 per installation.
 - **Browser.** Debian's `chromium` package by default. Another browser, such as Google Chrome, can be added to
-  the image and selected with `KITTYBOX_BROWSER`.
+  the image and selected with `TRUMANBOX_BROWSER`.
 - **MCP gateway.** One server at `/mcp` over Streamable HTTP with a bearer token reaches every box: each
   tool takes a `box` argument, and `boxes_list`, `box_create`, `box_update`, `box_sleep` and `box_wake` let
   an agent see and manage the boxes by itself (it cannot delete one or read a password). The Playwright MCP
@@ -33,8 +52,8 @@ The first public version.
   Listing tools or boxes wakes nothing. `/mcp/<box>` serves one box alone (advanced).
 - **One-line install.** `install.sh` (macOS, Linux) and `install.ps1` (Windows) check or offer Docker, start
   the container, do the first-run setup and connect Claude Code and Codex. They are the only place the
-  steps live: the instructions for AI agents and the plugin's `/kittybox:setup` run them.
-- **A friendly address.** People open `http://kittybox.localhost:6900`; agents and RDP keep `localhost`.
+  steps live: the instructions for AI agents and the plugin's `/trumanbox:setup` run them.
+- **A friendly address.** People open `http://trumanbox.localhost:6900`; agents and RDP keep `localhost`.
 - **A password you own.** After an install that generated the admin password, the first sign-in offers to
   choose your own, and the panel has "Change password".
 - **First steps.** A checklist in the bay (sign in to a box, connect your agent, ask it something) that
@@ -59,7 +78,7 @@ The first public version.
 - **Chromium sandbox profile.** `docker/seccomp.json` (Docker's default profile plus `clone`, `unshare` and
   `setns`) lets Chromium run its own sandbox. `docker/compose.yaml` applies it; with a plain `docker run` the
   sandbox is off and its warning bar is hidden by policy.
-- **`kittybox` CLI.** `status`, `add`, `rm`, `up`, `down`, `revive`, `sleep`, `token`, `passwd`, and, for
+- **`trumanbox` CLI.** `status`, `add`, `rm`, `up`, `down`, `revive`, `sleep`, `token`, `passwd`, and, for
   installs without a browser, `setup` (first-run setup: admin password and first boxes) and `connect-info`
   (addresses, passwords, token and commands for every box).
 - **Install with your agent.** `docs/install-with-your-agent.md` is a page an AI coding agent follows from one
@@ -67,7 +86,7 @@ The first public version.
   and hands the person the panel address and the generated admin password.
 - **Logins are flushed on stop.** A box's browser is closed cleanly when the box or the container stops, so a
   login made seconds before `docker stop` is kept.
-- **Claude Code plugin.** `/kittybox:setup`, `/kittybox:connect`, a usage skill and a side panel.
+- **Claude Code plugin.** `/trumanbox:setup`, `/trumanbox:connect`, a usage skill and a side panel.
 - **Docker image and Compose file.** Ports publish on `127.0.0.1` only. The Dockerfile and the release workflow
   target linux/amd64 and linux/arm64.
 - **Documentation** in English and Spanish, including an optional block of agent instructions for `AGENTS.md`
@@ -89,4 +108,4 @@ The first public version.
 - Chromium's sandbox is off under Docker's default seccomp profile (plain `docker run`).
 - RDP passwords are 8 characters (VNC authentication).
 
-[Unreleased]: https://github.com/NicolasCarrasco/kittybox/commits/main
+[Unreleased]: https://github.com/NicolasCarrasco/trumanbox/commits/main

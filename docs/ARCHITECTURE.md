@@ -1,6 +1,6 @@
-# KittyBox architecture
+# TrumanBox architecture
 
-KittyBox gives every AI agent its own computer: a real Chromium with a persistent profile, on its own screen.
+TrumanBox gives every AI agent its own computer: a real Chromium with a persistent profile, on its own screen.
 Agents drive it over MCP; people see and control the same screen through a web viewer or RDP.
 
 This file is the contract between the parts. If you change an interface here, change this file in the same commit.
@@ -12,7 +12,7 @@ This file is the contract between the parts. If you change an interface here, ch
         :6900 web panel + MCP            :3390+ RDP, one port per box
               │                                  │
 ┌─────────────┼──────────────────────────────────┼──────────────────┐
-│ kittyboxd (aiohttp)                            │   container      │
+│ trumanboxd (aiohttp)                            │   container      │
 │  /              panel, setup wizard            │                  │
 │  /api/*         state, boxes, screenshots      │                  │
 │  /viewer/<box>  noVNC ── ws ──┐                │                  │
@@ -32,7 +32,7 @@ that proxies to that display. Everything a box owns lives in `/data/boxes/<name>
 
 The browser is Debian's `chromium` package (amd64 and arm64, updated by rebuilding the image): an ordinary Chromium, not
 the "Chrome for Testing" build Playwright downloads. `@playwright/mcp` drives it over CDP and needs no browser
-of its own. `browser = "chrome"` in `config.toml` (or `KITTYBOX_BROWSER`, also an absolute path) picks another
+of its own. `browser = "chrome"` in `config.toml` (or `TRUMANBOX_BROWSER`, also an absolute path) picks another
 binary if you install one.
 
 ## Numbering
@@ -51,7 +51,7 @@ The daemon listens on `6900`. Box names match `[a-z][a-z0-9-]{0,23}`; creating a
 (`box_create`, `POST /api/boxes`) lowercases the name asked for and turns spaces into dashes first, and
 says so in a `note` when the stored name differs.
 
-## Data layout (`KITTYBOX_DATA`, default `/data`)
+## Data layout (`TRUMANBOX_DATA`, default `/data`)
 
 ```
 config.toml            boxes and settings (below)
@@ -68,9 +68,9 @@ boxes/<name>/state/home/   the box user's home directory
 boxes/<name>/state/logs/   display.log, browser.log, rdp.log, playwright-mcp.log
 ```
 
-The daemon itself logs to stderr (`docker logs kittybox`). Pid files and generated xrdp configuration live
-outside the volume, in `/run/kittybox` (`KITTYBOX_RUN`). An installation holds at most 10 boxes
-(`KITTYBOX_MAX_BOXES`): the image publishes RDP ports 3390-3399.
+The daemon itself logs to stderr (`docker logs trumanbox`). Pid files and generated xrdp configuration live
+outside the volume, in `/run/trumanbox` (`TRUMANBOX_RUN`). An installation holds at most 10 boxes
+(`TRUMANBOX_MAX_BOXES`): the image publishes RDP ports 3390-3399.
 
 ### `config.toml`
 
@@ -79,15 +79,15 @@ schema = 1                    # the shape of the whole data directory; see "Sche
 screen = "1600x1000"
 browser = "chromium"
 bind = "127.0.0.1"
-public_scheme = "http"        # "https" behind a TLS proxy   (KITTYBOX_PUBLIC_SCHEME)
-public_host = "localhost"     #                              (KITTYBOX_PUBLIC_HOST)
-public_port = 6900            #                              (KITTYBOX_PUBLIC_PORT)
-public_rdp_base = 3389        #                              (KITTYBOX_PUBLIC_RDP_BASE)
+public_scheme = "http"        # "https" behind a TLS proxy   (TRUMANBOX_PUBLIC_SCHEME)
+public_host = "localhost"     #                              (TRUMANBOX_PUBLIC_HOST)
+public_port = 6900            #                              (TRUMANBOX_PUBLIC_PORT)
+public_rdp_base = 3389        #                              (TRUMANBOX_PUBLIC_RDP_BASE)
 focus_minutes = 10            # how long box_focus, box_view and a person hold the screen
 session_idle_minutes = 20     # an MCP session with windows ends after this long without a call
-idle_sleep_minutes = 30       # a box nobody uses goes to sleep; 0 = never   (KITTYBOX_IDLE_SLEEP_MINUTES)
+idle_sleep_minutes = 30       # a box nobody uses goes to sleep; 0 = never   (TRUMANBOX_IDLE_SLEEP_MINUTES)
 memory_pressure_percent = 80  # above this share of the container's memory, idle boxes sleep; 0 = off
-                              #                              (KITTYBOX_MEMORY_PRESSURE_PERCENT)
+                              #                              (TRUMANBOX_MEMORY_PRESSURE_PERCENT)
 
 [boxes.work]
 index = 1
@@ -97,13 +97,13 @@ idle_sleep_minutes = 120      # optional: this box's own limit; 0 = this box nev
 show_pointer = false          # optional: written only when the agent's pointer is switched off for this box
 ```
 
-Every link and command KittyBox prints starts with `public_scheme://public_host:public_port` (the port is
+Every link and command TrumanBox prints starts with `public_scheme://public_host:public_port` (the port is
 left out when it is the scheme's default). The daemon itself always speaks plain HTTP; TLS is the proxy's job.
 
 ### Schema and updates
 
 `schema` numbers the shape of everything under the data directory (`config.SCHEMA`). A change an older
-KittyBox could not read adds 1 and a step to `config.MIGRATIONS`. When the daemon starts, `config.migrate()`
+TrumanBox could not read adds 1 and a step to `config.MIGRATIONS`. When the daemon starts, `config.migrate()`
 copies `config.toml` to `config.toml.bak-<old>`, runs the missing steps and writes the new file (a file
 without the number is schema 0). Data with a higher number than the code knows is never touched: the daemon
 logs why and exits with code 78. Updating is running the installer again (`docs/updating.md`): it pulls the
@@ -120,10 +120,10 @@ window is (`windows.window_of`: `Browser.getWindowForTarget`, `Page.getLayoutMet
 `runtime.glide_pointer` moves the real X pointer there in a few eased steps (about 0.2 s) with `xdotool
 mousemove`. It is only for whoever is watching: it never clicks, raises or reorders anything, and it is
 skipped without a word when the box's `show_pointer` is off (panel, box settings; default on) or
-`KITTYBOX_SHOW_POINTER=0`, when another session holds the screen, when the window on top of the screen is not
+`TRUMANBOX_SHOW_POINTER=0`, when another session holds the screen, when the window on top of the screen is not
 the session's (compared by position, size and title), when the element is inside a frame or outside the
 visible page, and on any error. With a person on the screen (viewer or RDP) it moves only while they leave
-the mouse alone: if the pointer is not where KittyBox last saw it, it is theirs. Xvnc draws the pointer into
+the mouse alone: if the pointer is not where TrumanBox last saw it, it is theirs. Xvnc draws the pointer into
 the picture for every client whose own mouse is elsewhere, so the viewer and RDP show it; the wall and
 `screen_capture` (plain screenshots) do not.
 
@@ -133,7 +133,7 @@ A box that nobody uses costs memory for nothing, so it goes to sleep: its Chromi
 the session reach the disk) while its screen and its RDP listener stay up. `status.asleep` is true and
 `status.up` false; the supervisor leaves the browser alone.
 
-- **New boxes start asleep.** The wizard, `kittybox setup`, `kittybox add` and `POST /api/boxes` bring up
+- **New boxes start asleep.** The wizard, `trumanbox setup`, `trumanbox add` and `POST /api/boxes` bring up
   the box's screen and RDP listener and leave its browser for the first use: `status.asleep` and
   `status.fresh` are true and the panel says "Ready · wakes on first use". A browser nobody has used is
   about 290 MB for nothing. The opt-out is the existing one: a box set never to sleep
@@ -193,7 +193,7 @@ Two Chromium switches were tried and not adopted:
 - `--renderer-process-limit=4`: with nine tabs on five sites, 923 MB against 979 MB (6 %), 7 renderers
   against 11. Site isolation keeps one process per site whatever the limit says, so the saving comes only
   from same-site tabs sharing a process, and then one stuck tab takes its neighbours with it. Not worth it
-  as a default; anyone who wants it can set `KITTYBOX_CHROMIUM_ARGS`.
+  as a default; anyone who wants it can set `TRUMANBOX_CHROMIUM_ARGS`.
 - `--disable-renderer-backgrounding` only while a session is busy: it is a command-line switch, so changing
   it means restarting the browser. It stays always on: sessions' windows cover each other on one screen,
   and without it a covered window stops rendering and Playwright's clicks time out (docs/MCP.md).
@@ -204,7 +204,7 @@ table: the first two remove the separation between sites, the third loses work.
 ## Autonomy
 
 Each box has `autonomy`: `"ask"` (default) or `"full"`, set in the panel (`PATCH /api/boxes/<box>`) or
-by an agent with `box_update`, whose description tells it to do so only when the person asked. It is **an instruction to the agent, not a gate**: KittyBox does not
+by an agent with `box_update`, whose description tells it to do so only when the person asked. It is **an instruction to the agent, not a gate**: TrumanBox does not
 inspect or block clicks. What changes is the text the agent reads: the MCP server `instructions`
 (`... Autonomy of this box: ask. Before you send, pay, publish or delete anything on the person's accounts,
 say exactly what you are about to do and wait for their yes ...` versus `... full. ... carry the task through
@@ -215,26 +215,26 @@ safe as the accounts logged in to it.
 ## Python package
 
 ```
-kittybox/config.py      Config, Box, load(), save()             shared, do not fork
-kittybox/secrets.py     passwords, tokens, panel sessions
-kittybox/runtime.py     start/stop/revive a box, screenshots, screen input
-kittybox/daemon.py      aiohttp app: mounts api, mcp, then the static panel; supervises the boxes
-kittybox/api.py         /api/*, the viewer page and its websocket proxy, static files
-kittybox/onboarding.py  the first-steps checklist: which of its milestones happened
-kittybox/cli.py         `kittybox` command: status, add, rm, up, down, revive, sleep, setup, connect-info,
+trumanbox/config.py      Config, Box, load(), save()             shared, do not fork
+trumanbox/secrets.py     passwords, tokens, panel sessions
+trumanbox/runtime.py     start/stop/revive a box, screenshots, screen input
+trumanbox/daemon.py      aiohttp app: mounts api, mcp, then the static panel; supervises the boxes
+trumanbox/api.py         /api/*, the viewer page and its websocket proxy, static files
+trumanbox/onboarding.py  the first-steps checklist: which of its milestones happened
+trumanbox/cli.py         `trumanbox` command: status, add, rm, up, down, revive, sleep, setup, connect-info,
                         token, passwd (see "Command line")
-kittybox/mcp/           MCP gateway: http.py, session.py, cdp_filter.py, windows.py, tools.py
-kittybox/web/           static panel (no build step)
+trumanbox/mcp/           MCP gateway: http.py, session.py, cdp_filter.py, windows.py, tools.py
+trumanbox/web/           static panel (no build step)
 ```
 
 Runtime dependencies: Python 3.11+, `aiohttp`. Node 22 with `@playwright/mcp` (pinned in `package.json`; the
-gateway finds it in the repository's `node_modules`, in `/opt/kittybox/node_modules`, or where
-`KITTYBOX_PLAYWRIGHT_MCP` points). No other Python packages.
+gateway finds it in the repository's `node_modules`, in `/opt/trumanbox/node_modules`, or where
+`TRUMANBOX_PLAYWRIGHT_MCP` points). No other Python packages.
 
 ### Interfaces between parts
 
 ```python
-# kittybox.config
+# trumanbox.config
 cfg = config.load()                # Config
 cfg.boxes["work"]                  # Box: name, index, purpose, autonomy, idle_sleep_minutes (None: default),
                                    #      display, vnc_port, cdp_port, rdp_port,
@@ -245,7 +245,7 @@ config.add_box(cfg, name, purpose) # validates the name, assigns the index; conf
 config.update_box(cfg, name, purpose=..., autonomy=..., idle_sleep_minutes=..., show_pointer=...)   # validated; then save
 config.migrate()                   # once, when the daemon starts: see "Schema and updates"
 
-# kittybox.runtime  (all async unless noted; idempotent)
+# trumanbox.runtime  (all async unless noted; idempotent)
 await runtime.ensure_host()        # once per process: runtime dirs, xrdp keys, sandbox test
 await runtime.ensure_up(box)       # start whatever is not running, wake it if asleep; returns when CDP answers.
                                    # Every start of the browser restores the windows of its last session
@@ -275,17 +275,17 @@ await runtime.screen_scroll(box, direction, amount=3)
 await runtime.vnc_connect(box)     # (reader, writer) on the box's Xvnc, already authenticated
 runtime.BoxError                   # RuntimeError whose message is safe to show; the API answers 503
 
-# kittybox.secrets
+# trumanbox.secrets
 secrets.check_agent_token(token) -> bool
-secrets.agent_token() -> str                    # "kb_..."
+secrets.agent_token() -> str                    # "tb_..."
 secrets.box_password(name) -> str               # 8 characters, created on first use
 secrets.MIN_ADMIN_PASSWORD                      # 8
 secrets.new_session() / check_session(value) / end_session(value)   # the panel cookie, kept server-side
 
-# kittybox.mcp
+# trumanbox.mcp
 mcp.setup(app, *, runtime=None, secrets=None, manager=None) -> Gateway
                                    # adds /mcp and /mcp/<box> to the aiohttp app; the keyword arguments
-                                   # replace kittybox.runtime / kittybox.secrets / kittybox.api (the
+                                   # replace trumanbox.runtime / trumanbox.secrets / trumanbox.api (the
                                    # functions that create and change boxes) in tests
 mcp.sessions(box_name)             # list[{"id", "client", "windows", "busy", "last_used", "has_focus"}]
 mcp.focus(box_name)                # {"who", "kind", "reason", "until", "session", "needs_person"} or None
@@ -300,7 +300,7 @@ mcp.BoxError                       # tool failure with a stable .code (docs/MCP.
 
 | Route | Auth | What |
 |---|---|---|
-| `GET /` and any other path | none | The panel's static files (`kittybox/web/`; `/#wall` is the wall: every awake box from `screenshot.png`, about once a second, no VNC connection); `/novnc/*` is the vendored noVNC |
+| `GET /` and any other path | none | The panel's static files (`trumanbox/web/`; `/#wall` is the wall: every awake box from `screenshot.png`, about once a second, no VNC connection); `/novnc/*` is the vendored noVNC |
 | `GET /api/health` | none | `{ok: true, version}`. Liveness for Docker and scripts |
 | `GET /api/state` | none before setup; then cookie or bearer | The state document, below |
 | `POST /api/setup` | none, first run only | `{admin_password, generated?, boxes:[{name, purpose?, autonomy?, idle_sleep_minutes?}]}` → `{ok, agent_token, mcp_url, commands, boxes:[<secrets>]}` and the session cookie. `generated: true` marks the password as made up by a script, so the panel offers to replace it. `409` once done |
@@ -309,7 +309,7 @@ mcp.BoxError                       # tool failure with a stable .code (docs/MCP.
 | `POST /api/password` | cookie | `{current, password}` → a fresh cookie; every other panel session ends. `403` when `current` is wrong, `400` when the new one is too short. |
 | `POST /api/password/keep` | cookie | Keep the generated password: the panel stops offering to replace it |
 | `POST /api/onboarding/dismiss` | cookie | Hide the first-steps checklist for good |
-| `GET /api/agent` | cookie | `{agent_token, mcp_url: ".../mcp", server: "kittybox", commands}`: how to connect an agent, below. Works with zero boxes |
+| `GET /api/agent` | cookie | `{agent_token, mcp_url: ".../mcp", server: "trumanbox", commands}`: how to connect an agent, below. Works with zero boxes |
 | `POST /api/boxes` | cookie | Create `{name, purpose?, autonomy?, idle_sleep_minutes?}` → `201 {ok, name, index, ...<secrets>}` |
 | `DELETE /api/boxes/<box>` | cookie | Remove the box (keeps its data unless `?purge=1`) |
 | `PATCH /api/boxes/<box>` | cookie | Change `{purpose?, autonomy?: "ask"\|"full", idle_sleep_minutes?: int\|null}`; only the keys sent change, `null` goes back to the default, `0` never sleeps → `{ok, box: <the box as in the state document>}`. `400` on anything else |
@@ -320,13 +320,13 @@ mcp.BoxError                       # tool failure with a stable .code (docs/MCP.
 | `POST /mcp` (and `GET`/`DELETE` where the protocol version needs them) | bearer | MCP Streamable HTTP: the one server for every box ([MCP.md](MCP.md)) |
 | `POST /mcp/<box>` | bearer | The same protocol limited to one box (advanced, [MCP.md](MCP.md)) |
 
-Bearer is the agent token (`Authorization: Bearer kb_...`). Every state-changing route and the websocket
+Bearer is the agent token (`Authorization: Bearer tb_...`). Every state-changing route and the websocket
 validate the `Origin` header when present. Errors are `{"error": "<message>"}` with a 4xx/5xx status.
-Published ports bind to `127.0.0.1` unless `KITTYBOX_BIND` says otherwise.
+Published ports bind to `127.0.0.1` unless `TRUMANBOX_BIND` says otherwise.
 
 ### The friendly address
 
-People are shown `http://kittybox.localhost:6900` instead of `http://localhost:6900`: browsers resolve every
+People are shown `http://trumanbox.localhost:6900` instead of `http://localhost:6900`: browsers resolve every
 `*.localhost` name to the loopback address by themselves, so it needs no hosts file and no port 80, and it
 gives the panel a name of its own in the address bar, the history and the password manager. It is used
 wherever an address is meant for a person (`people_url` in the state document, `panel_url`, every
@@ -352,7 +352,7 @@ and no boxes. With either credential:
 {"version": "0.1.0", "setup_done": true, "authenticated": true,
  "min_admin_password": 8, "max_boxes": 10, "sandbox": false,
  "public_scheme": "http", "public_host": "localhost", "public_port": 6900, "public_rdp_base": 3389,
- "public_url": "http://localhost:6900", "people_url": "http://kittybox.localhost:6900",
+ "public_url": "http://localhost:6900", "people_url": "http://trumanbox.localhost:6900",
  "password_generated": false,
  "onboarding": {"viewer": true, "agent": true, "task": false, "dismissed": false},
  "idle_sleep_minutes": 30, "memory_mb": 1250.9,
@@ -370,7 +370,7 @@ and no boxes. With either credential:
 ```
 
 - `rdp_port` is the port on the host (`public_rdp_base + index`).
-- `password_generated` is true while the admin password is the one `kittybox setup --generate` made up: the
+- `password_generated` is true while the admin password is the one `trumanbox setup --generate` made up: the
   panel then offers, once, to replace it (`POST /api/password`) or to keep it (`POST /api/password/keep`).
 - `onboarding` drives the first-steps checklist in the bay. Each key turns true once and stays
   (`<data>/onboarding.json`): `viewer` when a person opened a box's viewer, `agent` when an MCP client
@@ -401,28 +401,28 @@ What a person needs to reach one box's screen. Nothing in it is for agents.
 ```json
 {"box": "work", "password": "<8 chars>",
  "rdp": {"host": "localhost", "port": 3390, "address": "localhost:3390", "username": "work", "password": "<8 chars>"},
- "viewer_url": "http://kittybox.localhost:6900/viewer/work",
+ "viewer_url": "http://trumanbox.localhost:6900/viewer/work",
  "commands": {"rdp_windows": "mstsc /v:localhost:3390",
               "rdp_freerdp": "xfreerdp /v:localhost:3390 /u:work /p:... /cert:tofu"}}
 ```
 
 ### Connecting an agent (`GET /api/agent`)
 
-One MCP server, named `kittybox`, reaches every box. `commands` holds strings ready to copy, with real line
+One MCP server, named `trumanbox`, reaches every box. `commands` holds strings ready to copy, with real line
 breaks and the real token, and it is the only place the connect commands are written
-(`connect_commands` in `kittybox/api.py`): the panel, `kittybox setup`, `kittybox connect-info` and the
+(`connect_commands` in `trumanbox/api.py`): the panel, `trumanbox setup`, `trumanbox connect-info` and the
 installers all read it.
 
 ```json
-{"agent_token": "kb_...", "mcp_url": "http://localhost:6900/mcp", "server": "kittybox",
+{"agent_token": "tb_...", "mcp_url": "http://localhost:6900/mcp", "server": "trumanbox",
  "commands": {
-   "claude":      "claude mcp add --transport http -s user kittybox http://localhost:6900/mcp --header \"Authorization: Bearer kb_...\"",
-   "codex":       "[mcp_servers.kittybox]\nurl = \"http://localhost:6900/mcp\"\nbearer_token_env_var = \"KITTYBOX_TOKEN\"",
-   "codex_env":   "export KITTYBOX_TOKEN=kb_...",
-   "mcp_json":    "{\"mcpServers\": {\"kittybox\": {\"type\": \"http\", \"url\": \"http://localhost:6900/mcp\", \"headers\": {\"Authorization\": \"Bearer kb_...\"}}}}",
-   "claude_headless": "--allowedTools \"mcp__kittybox\"",
+   "claude":      "claude mcp add --transport http -s user trumanbox http://localhost:6900/mcp --header \"Authorization: Bearer tb_...\"",
+   "codex":       "[mcp_servers.trumanbox]\nurl = \"http://localhost:6900/mcp\"\nbearer_token_env_var = \"TRUMANBOX_TOKEN\"",
+   "codex_env":   "export TRUMANBOX_TOKEN=tb_...",
+   "mcp_json":    "{\"mcpServers\": {\"trumanbox\": {\"type\": \"http\", \"url\": \"http://localhost:6900/mcp\", \"headers\": {\"Authorization\": \"Bearer tb_...\"}}}}",
+   "claude_headless": "--allowedTools \"mcp__trumanbox\"",
    "codex_headless":  "default_tools_approval_mode = \"approve\"",
-   "plugin":      "claude plugin marketplace add NicolasCarrasco/kittybox\nclaude plugin install kittybox@kittybox"}}
+   "plugin":      "claude plugin marketplace add NicolasCarrasco/trumanbox\nclaude plugin install trumanbox@trumanbox"}}
 ```
 
 | Key | Client | Where it goes |
@@ -430,16 +430,16 @@ installers all read it.
 | `claude` | Claude Code | a terminal (`-s user`: available in every project) |
 | `codex` + `codex_env` | OpenAI Codex CLI | `~/.codex/config.toml`, and the shell profile. The token is not in the TOML |
 | `mcp_json` | any other client that reads an `mcpServers` JSON | that client's configuration file |
-| `claude_headless`, `codex_headless` | runs without a person (`claude -p`, `codex exec`) | a flag for the command; a line inside the `[mcp_servers.kittybox]` table |
+| `claude_headless`, `codex_headless` | runs without a person (`claude -p`, `codex exec`) | a flag for the command; a line inside the `[mcp_servers.trumanbox]` table |
 | `plugin` | Claude Code | a terminal: installs the optional side panel |
 
 A key `<client>_env` or `<client>_headless` belongs with `<client>` and is not a client of its own. Three
-forms are kept on purpose: other clients read the JSON one. Tools read `mcp__kittybox__browser_navigate`.
+forms are kept on purpose: other clients read the JSON one. Tools read `mcp__trumanbox__browser_navigate`.
 
 ## Command line
 
-`kittybox` runs where the data directory is readable, which in practice is inside the container:
-`docker exec kittybox kittybox <command>`. It proves who it is to the daemon with the secrets file.
+`trumanbox` runs where the data directory is readable, which in practice is inside the container:
+`docker exec trumanbox trumanbox <command>`. It proves who it is to the daemon with the secrets file.
 
 | Command | What |
 |---|---|
@@ -451,54 +451,54 @@ forms are kept on purpose: other clients read the JSON one. Tools read `mcp__kit
 | `setup` | First-run setup without the browser wizard, below |
 | `connect-info [--json]` | How to reach every box, below |
 
-### `kittybox setup` and `kittybox connect-info`
+### `trumanbox setup` and `trumanbox connect-info`
 
 For installations done by a script or by an AI agent on somebody's behalf: everything the wizard does, from
 `docker exec`, and everything needed afterwards in one document.
 
 ```
-kittybox setup (--generate | --admin-password-file FILE) [--boxes NAME[=PURPOSE],...] [--lang en|es]
+trumanbox setup (--generate | --admin-password-file FILE) [--boxes NAME[=PURPOSE],...] [--lang en|es]
                [--wait SECONDS] [--json]
-kittybox connect-info [--json]
+trumanbox connect-info [--json]
 ```
 
 - `--generate` makes up the admin password and prints it, this once (`admin_password` in the JSON). With
   `--admin-password-file` the password is the first line of the file (`-` reads standard input, so
-  `docker exec -i kittybox kittybox setup --admin-password-file - < file` works) and is never printed.
+  `docker exec -i trumanbox trumanbox setup --admin-password-file - < file` works) and is never printed.
 - `--boxes` is a comma-separated list (default: one box named `work`; `""` creates none). Each item is a
   name, or `name=what the box is for` (no commas in it):
   `--boxes "work=Company mail and docs,personal=Personal accounts"`. The purpose is what `box_info` and
   the MCP instructions show, and how an agent with several boxes picks one. Without one, the names `work`,
   `personal` and `qa` get a default ("Work accounts: company mail, documents and tools", "Personal
-  accounts", "Clean browser with no logins, for testing"; `kittybox add` does the same) and any other name
+  accounts", "Clean browser with no logins, for testing"; `trumanbox add` does the same) and any other name
   gets none; `--lang es` writes those defaults in Spanish. Autonomy and sleep keep their defaults; change them later in the panel or with
   `PATCH /api/boxes/<box>`.
 - It waits up to `--wait` seconds (default 90, `0` does not wait) until each box is ready, and says per box
   whether it is (`up`): its screen is up and its browser either answers or, as for every new box, waits
-  asleep for the first use. Right after `setup`, `kittybox status` therefore reads
+  asleep for the first use. Right after `setup`, `trumanbox status` therefore reads
   `display=ok browser=asleep rdp=ok` for each box: that is the healthy state.
 - It works once. If the setup was already done it changes nothing, prints
-  `kittybox: setup was already done ...` on standard error and exits `1`; so do a password shorter than
+  `trumanbox: setup was already done ...` on standard error and exits `1`; so do a password shorter than
   8 characters and an invalid box name (nothing is written). `connect-info` exits `1` before the setup.
 - Without `--json` both print the same facts as readable lines.
 
 ```json
 {"admin_password": "<only from setup --generate>",
  "setup_done": true,
- "panel_url": "http://kittybox.localhost:6900",
- "agent_token": "kb_...",
+ "panel_url": "http://trumanbox.localhost:6900",
+ "agent_token": "tb_...",
  "mcp_url": "http://localhost:6900/mcp",
  "commands": {"claude": "claude mcp add ...", "...": "the same keys as GET /api/agent"},
  "boxes": [{
    "name": "work", "purpose": "Work accounts: company mail, documents and tools", "autonomy": "ask",
    "up": true,
-   "viewer_url": "http://kittybox.localhost:6900/viewer/work",
+   "viewer_url": "http://trumanbox.localhost:6900/viewer/work",
    "rdp": {"host": "localhost", "port": 3390, "address": "localhost:3390", "username": "work", "password": "<8 chars>"}}]}
 ```
 
 `up` is only in the output of `setup`; `admin_password` only with `--generate`. Addresses follow
 `public_host`, `public_port` and `public_rdp_base`, so a container published on other ports is started with
-`KITTYBOX_PUBLIC_PORT` (and `KITTYBOX_PUBLIC_RDP_BASE`) and prints the right ones. The document holds the
+`TRUMANBOX_PUBLIC_PORT` (and `TRUMANBOX_PUBLIC_RDP_BASE`) and prints the right ones. The document holds the
 agent token and every box's password: treat it like the accounts signed in on those boxes.
 
 ## MCP tools
@@ -522,7 +522,7 @@ required `box` argument:
 | `screen_capture`, `screen_click`, `screen_type`, `screen_key`, `screen_scroll` | Real mouse and keyboard on the box screen (works when CDP does not) |
 
 There is no tool that deletes a box and none that reads a password or the token: deleting destroys saved
-logins, so it stays with the person (panel, `kittybox rm`). With no boxes only the five management tools are
+logins, so it stays with the person (panel, `trumanbox rm`). With no boxes only the five management tools are
 listed, and the list grows when the first box is created (`notifications/tools/list_changed`).
 
 Rules carried over from the private original, which the tests must keep proving:
@@ -556,7 +556,7 @@ Rules carried over from the private original, which the tests must keep proving:
 
 Chromium isolates each site's renderer in a sandbox built from Linux user namespaces. Docker's default
 seccomp profile refuses to create them, so with a plain `docker run` the sandbox **cannot** work, and
-KittyBox, which tests for it at start-up, runs Chromium with `--no-sandbox`. The state document says which:
+TrumanBox, which tests for it at start-up, runs Chromium with `--no-sandbox`. The state document says which:
 `"sandbox": true | false`.
 
 | How the container runs | Sandbox | What protects the profile from a malicious page |
@@ -564,8 +564,8 @@ KittyBox, which tests for it at start-up, runs Chromium with `--no-sandbox`. The
 | plain `docker run` (the quick start) | off | the renderer itself, the box's unprivileged Linux user, the container |
 | `--security-opt seccomp=docker/seccomp.json` (the default in `docker/compose.yaml`, and what `install.sh` runs) | on | all of the above plus Chromium's sandbox |
 
-Both installers download the profile next to the user's configuration (`~/.config/kittybox/seccomp.json`,
-or `%LOCALAPPDATA%\kittybox` on Windows); if they cannot, or Docker refuses it, they say so in one line and
+Both installers download the profile next to the user's configuration (`~/.config/trumanbox/seccomp.json`,
+or `%LOCALAPPDATA%\trumanbox` on Windows); if they cannot, or Docker refuses it, they say so in one line and
 start the container without it.
 
 `docker/seccomp.json` is Docker's default profile with one rule added: `clone`, `unshare` and `setns` are
@@ -574,7 +574,7 @@ code in the container can reach more of the kernel's namespace code. `--cap-add 
 `seccomp=unconfined` would also turn the sandbox on and are worse trades; do not use them for this.
 
 Without the sandbox Chromium shows a yellow bar in every window ("You are using an unsupported command-line
-flag: --no-sandbox"). KittyBox hides that bar, and only that, with one managed policy written at start-up
+flag: --no-sandbox"). TrumanBox hides that bar, and only that, with one managed policy written at start-up
 (`CommandLineFlagSecurityWarningsEnabled: false` in `/etc/chromium/policies/managed/`); the trade is that
 `chrome://management` then says the browser is managed. With the sandbox on the file is removed and the
 browser carries no policy. Hiding the bar does not make the box safer: if agents will browse pages you do
@@ -583,13 +583,13 @@ not trust, run with the seccomp profile.
 ## Installing and releasing
 
 The installation steps are written once, in `install.sh` (macOS, Linux) and `install.ps1` (Windows) at the
-root of the repository: check or offer Docker, run the container, `kittybox setup` inside it, register the
-`kittybox` MCP server in Claude Code and Codex when they are installed, print what to do next. The
-instructions for AI agents (`docs/install-with-your-agent.md`) and the plugin's `/kittybox:setup` run those
+root of the repository: check or offer Docker, run the container, `trumanbox setup` inside it, register the
+`trumanbox` MCP server in Claude Code and Codex when they are installed, print what to do next. The
+instructions for AI agents (`docs/install-with-your-agent.md`) and the plugin's `/trumanbox:setup` run those
 scripts; the README shows the one-line form. `tests/test_plugin_files.py` fails when the scripts stop
 agreeing with the daemon on the image, the setup command or the server name.
 
-The version is written in `kittybox/__init__.py` and nowhere else by hand except
+The version is written in `trumanbox/__init__.py` and nowhere else by hand except
 `plugin/.claude-plugin/plugin.json`, which CI compares with it. Pushing a tag `vX.Y.Z` builds the image for
 amd64 and arm64 and publishes it to GHCR as `X.Y.Z`, `X.Y` and `latest` (`.github/workflows/image.yml`);
 pushing to `main` publishes `site/` to GitHub Pages (`.github/workflows/pages.yml`).

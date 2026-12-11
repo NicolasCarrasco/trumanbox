@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="TrumanBox">
+  <!-- Placeholder mark: robot head. Replace this file to rebrand (logo + favicon). -->
+  <g stroke="#0a0a0a" stroke-width="2.5" stroke-linejoin="round" fill="#c8f03c">
+    <path d="M32 15V8" fill="none" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="32" cy="7" r="4"/>
+    <rect x="7" y="15" width="50" height="42" rx="11"/>
+  </g>
+  <rect x="13" y="23" width="38" height="17" rx="8.5" fill="#0a0a0a"/>
+  <rect x="21" y="27" width="6" height="9" rx="3" fill="#c8f03c"/>
+  <rect x="37" y="27" width="6" height="9" rx="3" fill="#c8f03c"/>
+  <path d="M24 48h16" stroke="#0a0a0a" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 3" fill="none"/>
+</svg>

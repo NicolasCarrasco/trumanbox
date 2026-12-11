@@ -1,28 +1,28 @@
 # Security policy
 
-KittyBox holds browser profiles that are signed in to real accounts. Security reports are taken seriously and
+TrumanBox holds browser profiles that are signed in to real accounts. Security reports are taken seriously and
 handled first.
 
 ## Reporting a vulnerability
 
 **Please do not open a public issue.** Report privately through GitHub Security Advisories:
 
-<https://github.com/NicolasCarrasco/kittybox/security/advisories/new>
+<https://github.com/NicolasCarrasco/trumanbox/security/advisories/new>
 
 Include what you can of:
 
-- the version (`docker exec kittybox kittybox status`, first line) and how KittyBox is deployed;
+- the version (`docker exec trumanbox trumanbox status`, first line) and how TrumanBox is deployed;
 - what an attacker needs to start from (network position, a token, a malicious page open in a box…);
 - steps to reproduce, or a proof of concept;
 - what they gain.
 
-KittyBox is maintained by one person. You can expect an acknowledgement within a few days, an honest assessment,
+TrumanBox is maintained by one person. You can expect an acknowledgement within a few days, an honest assessment,
 and credit in the advisory and the changelog unless you prefer otherwise. Please give a reasonable time for a
 fix before publishing details.
 
 ## Supported versions
 
-KittyBox is pre-1.0. Security fixes go into the latest release and the `main` branch only.
+TrumanBox is pre-1.0. Security fixes go into the latest release and the `main` branch only.
 
 | Version | Supported |
 |---|---|
@@ -32,7 +32,7 @@ KittyBox is pre-1.0. Security fixes go into the latest release and the `main` br
 
 ## Threat model, in short
 
-What KittyBox protects, and how. The full contract is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+What TrumanBox protects, and how. The full contract is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 **What is at stake.** A box's profile directory contains session cookies. Whoever can read it, or drive the
 box's browser, acts as the accounts signed in there, without a password or second factor.
@@ -41,10 +41,10 @@ box's browser, acts as the accounts signed in there, without a password or secon
 
 | Boundary | Protection |
 |---|---|
-| Network → KittyBox | Published ports bind to `127.0.0.1` by default. Remote access is meant to go through a private network, an SSH tunnel or a TLS reverse proxy |
+| Network → TrumanBox | Published ports bind to `127.0.0.1` by default. Remote access is meant to go through a private network, an SSH tunnel or a TLS reverse proxy |
 | Panel and viewer | One admin password (hashed at rest), a server-side session cookie (`HttpOnly`, `SameSite=Strict`), login rate limiting |
 | Agents → MCP and API | A bearer token on every request. There is no anonymous mode |
-| Web pages → KittyBox (CSRF, DNS rebinding) | `Origin` is validated on state-changing routes, the viewer websocket and MCP; first-run setup only answers to known host names |
+| Web pages → TrumanBox (CSRF, DNS rebinding) | `Origin` is validated on state-changing routes, the viewer websocket and MCP; first-run setup only answers to known host names |
 | Box ↔ box | Each box runs as its own Linux user; its profile is private to that user (`0700`), and its screen requires that box's X authority and password |
 | Session ↔ session in one box | A DevTools filter gives each MCP session only its own tabs. This is isolation against accidents, not a security boundary: all sessions of a box share one identity by design |
 | RDP | Per-box password, forwarded to the box's VNC screen. Chromium's DevTools port and the VNC port are never published outside the container |
@@ -71,4 +71,4 @@ installation reachable from outside the machine.
 
 **Out of scope:** installations whose ports were deliberately published to the internet; what an agent does
 with accounts it was given; vulnerabilities in Chromium, Docker or other upstream projects themselves (report
-those upstream; tell us if KittyBox needs to pin or patch).
+those upstream; tell us if TrumanBox needs to pin or patch).

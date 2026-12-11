@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from kittybox.mcp import windows
-from kittybox.mcp.windows import BoxError, BoxState
+from trumanbox.mcp import windows
+from trumanbox.mcp.windows import BoxError, BoxState
 
 
 @pytest.fixture
@@ -187,7 +187,7 @@ def _snapshot(box: str = "360,290,80,21", title: str = "Checkout") -> dict:
 
 
 def test_where_the_pointer_goes_and_when_there_is_nowhere_to_point():
-    from kittybox.mcp.session import pointer_spot
+    from trumanbox.mcp.session import pointer_spot
     assert pointer_spot(_snapshot(), "e7", WINDOW, VIEWPORT) == (400, 388, "Checkout")  # 87 px of toolbars above
     assert pointer_spot(_snapshot(), "e70", (100, 50, 1600, 1000), VIEWPORT)[:2] == (130, 157)
     assert pointer_spot(_snapshot(), "e7", WINDOW, (792.5, 456.5, 2.0))[:2] == (800, 688), "a zoomed page"
@@ -203,10 +203,10 @@ def test_where_the_pointer_goes_and_when_there_is_nowhere_to_point():
 async def test_the_pointer_is_skipped_silently_and_the_action_goes_on(state, tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from kittybox import config
-    from kittybox.mcp import session as sessions
+    from trumanbox import config
+    from trumanbox.mcp import session as sessions
 
-    monkeypatch.setenv("KITTYBOX_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("TRUMANBOX_DATA", str(tmp_path / "data"))
     cfg = config.Config()
     config.add_box(cfg, "work")
     config.save(cfg)
@@ -268,5 +268,5 @@ async def test_the_pointer_is_skipped_silently_and_the_action_goes_on(state, tmp
     assert config.load().boxes["work"].show_pointer is False
     config.save(config.update_box(cfg, "work", show_pointer=True) and cfg)
     monkeypatch.setattr(sessions, "SHOW_POINTER", False)
-    assert not await show("browser_click", {"target": "e7"}), "KITTYBOX_SHOW_POINTER=0"
+    assert not await show("browser_click", {"target": "e7"}), "TRUMANBOX_SHOW_POINTER=0"
     assert len(glides) == 3

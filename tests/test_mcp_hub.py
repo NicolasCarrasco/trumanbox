@@ -1,5 +1,5 @@
 """The single endpoint, ``/mcp``: one MCP server that lists, creates and manages every box, and carries
-the per-box tools with a ``box`` argument. Against the real API (``kittybox.api`` is what creates and
+the per-box tools with a ``box`` argument. Against the real API (``trumanbox.api`` is what creates and
 changes boxes), with the box runtime replaced by the recorder of test_api: no browser is needed, and
 none may start.
 """
@@ -12,8 +12,8 @@ import pytest_asyncio
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from kittybox import api, config, mcp, onboarding, runtime, secrets
-from kittybox.mcp import tools
+from trumanbox import api, config, mcp, onboarding, runtime, secrets
+from trumanbox.mcp import tools
 
 from mcp_support import child_pids
 from test_api import ADMIN, fake  # noqa: F401
@@ -125,7 +125,7 @@ async def test_same_token_same_protocol_as_a_box_endpoint(http):
 
     c = Hub(http)
     result = await c.initialize()
-    assert result["protocolVersion"] == "2025-11-25" and result["serverInfo"]["name"] == "kittybox"
+    assert result["protocolVersion"] == "2025-11-25" and result["serverInfo"]["name"] == "trumanbox"
     assert result["capabilities"]["tools"]["listChanged"] is True
     assert (await c.post("ping"))[1]["result"] == {}
     assert (await c.post("tools/call", {"name": "no_such_tool"}))[1]["error"]["code"] == -32602
@@ -138,7 +138,7 @@ async def test_same_token_same_protocol_as_a_box_endpoint(http):
     # The stateless era, with a named session, as on a box endpoint.
     meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
             "io.modelcontextprotocol/clientInfo": {"name": "modern", "version": "2"}}
-    modern = {**auth, "MCP-Protocol-Version": "2026-07-28", "Kittybox-Session": "agent-a"}
+    modern = {**auth, "MCP-Protocol-Version": "2026-07-28", "Trumanbox-Session": "agent-a"}
     r = await http.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": meta}},
                         headers={**auth, "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "server/discover"})
     assert r.status == 400, "without a name for its session a stateless client is sent to initialize"

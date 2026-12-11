@@ -17,6 +17,6 @@
 - [ ] One purpose; no unrelated changes
 - [ ] `docs/ARCHITECTURE.md` updated in this pull request if an interface changed
 - [ ] User docs updated if behaviour changed (`docs/` and, if you can, `docs/es/`)
-- [ ] Panel strings added to both `en` and `es` in `kittybox/web/i18n.js`
+- [ ] Panel strings added to both `en` and `es` in `trumanbox/web/i18n.js`
 - [ ] No tokens, passwords, hostnames, IP addresses or account names in code, tests or screenshots
 - [ ] Commits are signed off (`git commit -s`), see CONTRIBUTING.md

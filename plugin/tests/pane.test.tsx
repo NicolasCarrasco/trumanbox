@@ -1,12 +1,12 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 const PANE = {
-  plugin: 'kittybox',
+  plugin: 'trumanbox',
   component: 'Pane',
-  requestId: 'kittybox',
+  requestId: 'trumanbox',
   viewport: { columns: 160, rows: 40 },
   props: {
-    title: 'KittyBox',
+    title: 'TrumanBox',
     isFocused: false,
     bodyColumns: 44,
     placement: 'dock',
@@ -16,7 +16,7 @@ const PANE = {
 } as const
 
 const RUN = {
-  command: 'kittybox',
+  command: 'trumanbox',
   args: '',
   origin: { kind: 'composer' },
   presentation: { isFullscreen: true, columns: 160 },
@@ -61,7 +61,7 @@ test(
     let opens = 0
 
     mock.clock(on)
-    on('command.register', () => ({ value: { command: 'kittybox' } }))
+    on('command.register', () => ({ value: { command: 'trumanbox' } }))
     on('session.surfaces', () => ({ value: ['terminal'] }))
     on('ui.open', () => {
       opens += 1
@@ -113,7 +113,7 @@ test(
   },
 )
 
-test('with KittyBox down the pane says how to start it', { options: { token: 'secret' } }, async ($, on) => {
+test('with TrumanBox down the pane says how to start it', { options: { token: 'secret' } }, async ($, on) => {
   mock.clock(on)
   on('http.fetch', () => ({ deny: 'connection refused' }))
 
@@ -121,13 +121,13 @@ test('with KittyBox down the pane says how to start it', { options: { token: 'se
     const ui = await $.ui.mount({ ...PANE, surface })
 
     await ui.press({ key: 'refresh' })
-    expect(await ui.find({ type: 'Text', text: 'KittyBox is not running.' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /\/kittybox:setup/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'TrumanBox is not running.' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /\/trumanbox:setup/ })).toBeDefined()
     await ui.unmount()
   }
 })
 
-test('without a token anywhere the pane asks for /kittybox:connect and calls nothing', async ($, on) => {
+test('without a token anywhere the pane asks for /trumanbox:connect and calls nothing', async ($, on) => {
   let calls = 0
   const ran: string[] = []
 
@@ -136,7 +136,7 @@ test('without a token anywhere the pane asks for /kittybox:connect and calls not
   on('process.run', ($, e) => {
     ran.push(e.argv.join(' '))
 
-    return { value: { ...RAN, exitCode: 1, stderr: 'Error: No such container: kittybox' } }
+    return { value: { ...RAN, exitCode: 1, stderr: 'Error: No such container: trumanbox' } }
   })
   on('http.fetch', () => {
     calls += 1
@@ -148,20 +148,20 @@ test('without a token anywhere the pane asks for /kittybox:connect and calls not
 
   await ui.press({ key: 'refresh' })
   expect(await ui.find({ type: 'Text', text: 'No agent token found.' })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /\/kittybox:connect/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /\/trumanbox:connect/ })).toBeDefined()
   expect(calls).toBe(0)
   // The container is asked once, not on every refresh.
   await ui.press({ key: 'refresh' })
-  expect(ran).toEqual(['docker exec kittybox kittybox token'])
+  expect(ran).toEqual(['docker exec trumanbox trumanbox token'])
   await ui.unmount()
 })
 
-test('with no saved token the pane uses KITTYBOX_TOKEN and asks nobody else', async ($, on) => {
+test('with no saved token the pane uses TRUMANBOX_TOKEN and asks nobody else', async ($, on) => {
   const auths: (string | undefined)[] = []
   let ran = 0
 
   mock.clock(on)
-  mock.env(on, { KITTYBOX_TOKEN: 'kb_from_the_environment_0001' })
+  mock.env(on, { TRUMANBOX_TOKEN: 'tb_from_the_environment_0001' })
   on('process.run', () => {
     ran += 1
 
@@ -177,24 +177,24 @@ test('with no saved token the pane uses KITTYBOX_TOKEN and asks nobody else', as
 
   await ui.press({ key: 'refresh' })
   expect(await ui.find({ type: 'Text', text: 'work' })).toBeDefined()
-  expect(auths[0]).toBe('Bearer kb_from_the_environment_0001')
+  expect(auths[0]).toBe('Bearer tb_from_the_environment_0001')
   expect(ran).toBe(0)
   await ui.unmount()
 })
 
 test(
-  'with neither, a local KittyBox is asked for its token through its container',
+  'with neither, a local TrumanBox is asked for its token through its container',
   { options: { url: 'http://127.0.0.1:16900' } },
   async ($, on) => {
     const auths: (string | undefined)[] = []
     const ran: string[] = []
 
     mock.clock(on)
-    mock.env(on, { KITTYBOX_CONTAINER: 'kittybox-dev' })
+    mock.env(on, { TRUMANBOX_CONTAINER: 'trumanbox-dev' })
     on('process.run', ($, e) => {
       ran.push(e.argv.join(' '))
 
-      return { value: { ...RAN, stdout: 'kb_from_the_container_000001\n' } }
+      return { value: { ...RAN, stdout: 'tb_from_the_container_000001\n' } }
     })
     on('http.fetch', ($, e) => {
       auths.push(e.init?.headers?.['authorization'])
@@ -206,14 +206,14 @@ test(
 
     await ui.press({ key: 'refresh' })
     expect(await ui.find({ type: 'Text', text: 'work' })).toBeDefined()
-    expect(ran).toEqual(['docker exec kittybox-dev kittybox token'])
-    expect(auths.every(auth => auth === 'Bearer kb_from_the_container_000001')).toBe(true)
+    expect(ran).toEqual(['docker exec trumanbox-dev trumanbox token'])
+    expect(auths.every(auth => auth === 'Bearer tb_from_the_container_000001')).toBe(true)
     await ui.unmount()
   },
 )
 
 test(
-  'a KittyBox on another machine is never asked through Docker',
+  'a TrumanBox on another machine is never asked through Docker',
   { options: { url: 'https://boxes.example.com' } },
   async ($, on) => {
     let ran = 0
@@ -275,14 +275,14 @@ test('a sleeping box says so, offers to wake it and gets no thumbnail', { option
   await ui.unmount()
 })
 
-test('a refused token is told apart from a stopped KittyBox', { options: { token: 'old' } }, async ($, on) => {
+test('a refused token is told apart from a stopped TrumanBox', { options: { token: 'old' } }, async ($, on) => {
   mock.clock(on)
   on('http.fetch', () => ({ value: { status: 401, ok: false, headers: {}, text: '' } }))
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
 
   await ui.press({ key: 'refresh' })
-  expect(await ui.find({ type: 'Text', text: 'KittyBox refused the agent token.' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'TrumanBox refused the agent token.' })).toBeDefined()
   await ui.unmount()
 })
 
@@ -301,8 +301,8 @@ test('the pane opens by itself the first time a box is used, and only then', { o
 
   await $.tool.call({ tool: 'Bash', command: 'ls' })
   expect(opens).toBe(0)
-  await $.tool.call({ tool: 'mcp__kittybox__browser_navigate', box: 'work', url: 'https://example.com' })
-  await $.tool.call({ tool: 'mcp__kittybox__browser_snapshot', box: 'work' })
+  await $.tool.call({ tool: 'mcp__trumanbox__browser_navigate', box: 'work', url: 'https://example.com' })
+  await $.tool.call({ tool: 'mcp__trumanbox__browser_snapshot', box: 'work' })
   expect(opens).toBe(1)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -312,7 +312,7 @@ test('the pane opens by itself the first time a box is used, and only then', { o
   await ui.unmount()
 })
 
-test('in a run that draws nowhere, /kittybox answers in words', { options: { token: 'secret' } }, async ($, on) => {
+test('in a run that draws nowhere, /trumanbox answers in words', { options: { token: 'secret' } }, async ($, on) => {
   mock.clock(on)
   on('session.surfaces', () => ({ value: [] }))
   on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: STATE } }))

@@ -14,7 +14,7 @@ Pick one. The first two do the same thing, because the assistant runs the same i
 Paste this into Claude Code (terminal or desktop app) or Codex CLI:
 
 ```text
-Install KittyBox on this machine by following https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/docs/install-with-your-agent.md step by step. Use the defaults and don't ask me questions unless something fails.
+Install TrumanBox on this machine by following https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docs/install-with-your-agent.md step by step. Use the defaults and don't ask me questions unless something fails.
 ```
 
 ### One line in the terminal
@@ -22,13 +22,13 @@ Install KittyBox on this machine by following https://raw.githubusercontent.com/
 macOS and Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.ps1 | iex
 ```
 
 The installer checks Docker (and asks once before installing it if it is missing), starts the container with
@@ -38,7 +38,7 @@ do next. Run it again any time to update; your data stays.
 
 Options: `--yes` (no question), `--port N` (panel port, default 6900) and `--uninstall` (add `--purge` to also
 delete the data). They go after `sh -s --`, as in `... | sh -s -- --yes --port 7000`. In PowerShell set
-`$env:KITTYBOX_YES = 1` or `$env:KITTYBOX_PORT` first, or save the file and run `.\install.ps1 -Yes`. Read the
+`$env:TRUMANBOX_YES = 1` or `$env:TRUMANBOX_PORT` first, or save the file and run `.\install.ps1 -Yes`. Read the
 scripts before you run them: [`install.sh`](../install.sh), [`install.ps1`](../install.ps1).
 
 ### Docker by hand
@@ -46,31 +46,31 @@ scripts before you run them: [`install.sh`](../install.sh), [`install.ps1`](../i
 The reference, for people who want to see every flag:
 
 ```bash
-docker run -d --name kittybox --restart unless-stopped --shm-size=1g -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v kittybox-data:/data ghcr.io/nicolascarrasco/kittybox:latest
+docker run -d --name trumanbox --restart unless-stopped --shm-size=1g -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox:latest
 ```
 
-Then open <http://kittybox.localhost:6900>: the first visit shows a wizard where you choose the admin password
+Then open <http://trumanbox.localhost:6900>: the first visit shows a wizard where you choose the admin password
 and your first boxes.
 
 | Flag | Why |
 |---|---|
-| `--restart unless-stopped` | KittyBox comes back after a reboot |
+| `--restart unless-stopped` | TrumanBox comes back after a reboot |
 | `--shm-size=1g` | Chromium keeps its shared memory there; the default is too small |
 | `-p 127.0.0.1:6900:6900` | The panel, the viewer and MCP, on this machine only |
 | `-p 127.0.0.1:3390-3399:3390-3399` | RDP, one port per box, on this machine only |
-| `-v kittybox-data:/data` | Everything worth keeping: configuration, secrets, every box's profile |
+| `-v trumanbox-data:/data` | Everything worth keeping: configuration, secrets, every box's profile |
 
 Docker's default settings block Chromium's own sandbox, so this command runs Chromium without it. The installer
 and the Compose file ([Build from source](#build-from-source)) turn it on by adding
 `--security-opt seccomp=seccomp.json` with [`docker/seccomp.json`](../docker/seccomp.json): do the same if
-agents will open pages you do not trust. `docker exec kittybox kittybox status` prints `sandbox on` or
+agents will open pages you do not trust. `docker exec trumanbox trumanbox status` prints `sandbox on` or
 `sandbox off` on its first line.
 
 ## After installing
 
 ### 1. Sign in to the panel
 
-Open <http://kittybox.localhost:6900> and sign in with the admin password. (`kittybox.localhost` is this
+Open <http://trumanbox.localhost:6900> and sign in with the admin password. (`trumanbox.localhost` is this
 machine: browsers resolve every `*.localhost` name by themselves, and plain `localhost:6900` works too.) If the
 installer generated the password, the panel offers once to replace it with one of your own; **Change
 password** in the top bar does it later.
@@ -118,32 +118,32 @@ second, still signed in. More in [Boxes](boxes.md#sleep).
 ## Day to day
 
 ```bash
-docker exec kittybox kittybox status      # what is running
-docker logs kittybox                      # the daemon's log
-docker stop kittybox                      # stop everything (browsers close cleanly)
-docker start kittybox                     # and bring it back
+docker exec trumanbox trumanbox status      # what is running
+docker logs trumanbox                      # the daemon's log
+docker stop trumanbox                      # stop everything (browsers close cleanly)
+docker start trumanbox                     # and bring it back
 ```
 
 To update, run the installer again. By hand: pull the new image and recreate the container. The volume keeps
 your boxes and their logins:
 
 ```bash
-docker pull ghcr.io/nicolascarrasco/kittybox
-docker stop kittybox && docker rm kittybox
+docker pull ghcr.io/nicolascarrasco/trumanbox
+docker stop trumanbox && docker rm trumanbox
 # then the same docker run as before
 ```
 
 ## Build from source
 
 ```bash
-git clone https://github.com/NicolasCarrasco/kittybox
-cd kittybox
+git clone https://github.com/NicolasCarrasco/trumanbox
+cd trumanbox
 docker compose -f docker/compose.yaml up -d --build
 ```
 
-The Compose file builds the image locally, names the container `kittybox`, publishes the same ports on
+The Compose file builds the image locally, names the container `trumanbox`, publishes the same ports on
 `127.0.0.1` and applies `docker/seccomp.json`, so Chromium's sandbox is on. Until the first image is published
-on the registry, this is the way to run KittyBox.
+on the registry, this is the way to run TrumanBox.
 
 ## Next
 

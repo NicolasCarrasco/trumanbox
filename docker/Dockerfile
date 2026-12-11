@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
 #
-# KittyBox image: one container, many boxes. Builds for linux/amd64 and linux/arm64.
+# TrumanBox image: one container, many boxes. Builds for linux/amd64 and linux/arm64.
 #
-#   docker build -f docker/Dockerfile -t kittybox .
+#   docker build -f docker/Dockerfile -t trumanbox .
 #   docker run ... --security-opt seccomp=docker/seccomp.json ...       # turns Chromium's sandbox on
-#   docker build -f docker/Dockerfile --target test -t kittybox:test .   # adds an RDP client for tests
+#   docker build -f docker/Dockerfile --target test -t trumanbox:test .   # adds an RDP client for tests
 #
 ARG DEBIAN_RELEASE=trixie
 
@@ -18,10 +18,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONPATH=/opt/kittybox \
-    KITTYBOX_DATA=/data \
-    KITTYBOX_NOVNC_DIR=/opt/novnc \
-    KITTYBOX_PLAYWRIGHT_MCP=/opt/kittybox/node_modules/@playwright/mcp/cli.js
+    PYTHONPATH=/opt/trumanbox \
+    TRUMANBOX_DATA=/data \
+    TRUMANBOX_NOVNC_DIR=/opt/novnc \
+    TRUMANBOX_PLAYWRIGHT_MCP=/opt/trumanbox/node_modules/@playwright/mcp/cli.js
 
 # Screen (Xvnc), RDP bridge (xrdp + libvnc.so, no sesman session and no xorgxrdp), input (xdotool, xclip)
 # and capture tools (xwd from x11-apps, netpbm to turn it into a PNG).
@@ -36,7 +36,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && chromium --version \
     # Keys generated at package install time would be the same for everyone who pulls the image.
-    # kittyboxd creates fresh ones on first start (see runtime.ensure_host()).
+    # trumanboxd creates fresh ones on first start (see runtime.ensure_host()).
     && rm -f /etc/xrdp/rsakeys.ini /etc/xrdp/key.pem /etc/xrdp/cert.pem
 
 # Node 22 (same binary the official image ships, for the build platform's architecture).
@@ -47,7 +47,7 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 
 # Pinned @playwright/mcp. It drives the box's Chromium over CDP (--cdp-endpoint), so Playwright's own
 # browser download is not needed.
-WORKDIR /opt/kittybox
+WORKDIR /opt/trumanbox
 COPY package.json package-lock.json ./
 RUN PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --omit=dev --no-audit --no-fund \
     && rm -rf /root/.npm /tmp/*
@@ -62,21 +62,21 @@ RUN curl -fsSL -o /tmp/novnc.tgz "https://github.com/novnc/noVNC/archive/refs/ta
     && rm /tmp/novnc.tgz
 
 COPY pyproject.toml ./
-COPY kittybox ./kittybox
-COPY docker/entrypoint.sh /usr/local/bin/kittybox-entrypoint
-RUN chmod 755 /usr/local/bin/kittybox-entrypoint \
-    && printf '#!/bin/sh\nexec python3 -m kittybox.daemon "$@"\n' > /usr/local/bin/kittyboxd \
-    && printf '#!/bin/sh\nexec python3 -m kittybox.cli "$@"\n' > /usr/local/bin/kittybox \
-    && chmod 755 /usr/local/bin/kittyboxd /usr/local/bin/kittybox
+COPY trumanbox ./trumanbox
+COPY docker/entrypoint.sh /usr/local/bin/trumanbox-entrypoint
+RUN chmod 755 /usr/local/bin/trumanbox-entrypoint \
+    && printf '#!/bin/sh\nexec python3 -m trumanbox.daemon "$@"\n' > /usr/local/bin/trumanboxd \
+    && printf '#!/bin/sh\nexec python3 -m trumanbox.cli "$@"\n' > /usr/local/bin/trumanbox \
+    && chmod 755 /usr/local/bin/trumanboxd /usr/local/bin/trumanbox
 
 # Inside the container the daemon and xrdp listen on all interfaces so `docker -p` can reach them.
 # What the outside world sees is decided by the publish address: keep it 127.0.0.1 (see compose.yaml).
-ENV KITTYBOX_BIND=0.0.0.0
+ENV TRUMANBOX_BIND=0.0.0.0
 VOLUME /data
 EXPOSE 6900 3390-3399
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
     CMD curl -fsS http://127.0.0.1:6900/api/health || exit 1
-ENTRYPOINT ["tini", "--", "kittybox-entrypoint"]
+ENTRYPOINT ["tini", "--", "trumanbox-entrypoint"]
 
 # Test image: the real thing plus an RDP client, to prove that RDP lands on the box's screen.
 FROM base AS test

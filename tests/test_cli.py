@@ -1,6 +1,6 @@
-"""The ``kittybox`` command against the real API (the box runtime is the recorder of test_api).
+"""The ``trumanbox`` command against the real API (the box runtime is the recorder of test_api).
 
-``setup`` and ``connect-info`` are what an agent runs through ``docker exec`` to install KittyBox for
+``setup`` and ``connect-info`` are what an agent runs through ``docker exec`` to install TrumanBox for
 somebody without a browser; their JSON is a contract (docs/ARCHITECTURE.md, "Command line").
 """
 from __future__ import annotations
@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from kittybox import cli, config, secrets
+from trumanbox import cli, config, secrets
 
 from test_api import client, fake  # noqa: F401
 
@@ -32,7 +32,7 @@ async def run(client, capsys, *argv: str, stdin: str | None = None) -> tuple[int
 
 @pytest.fixture
 def url(client, monkeypatch):  # noqa: F811
-    monkeypatch.setenv("KITTYBOX_URL", str(client.make_url("")).rstrip("/"))
+    monkeypatch.setenv("TRUMANBOX_URL", str(client.make_url("")).rstrip("/"))
     return client
 
 
@@ -60,12 +60,12 @@ async def test_setup_generates_a_password_and_prints_everything_once(url, fake, 
                            "password": secrets.box_password("work")}
     assert info["mcp_url"] == "http://bay.test:16900/mcp"
     assert info["commands"]["claude"] == (
-        "claude mcp add --transport http -s user kittybox http://bay.test:16900/mcp "
+        "claude mcp add --transport http -s user trumanbox http://bay.test:16900/mcp "
         f'--header "Authorization: Bearer {info["agent_token"]}"'), "one server for every box comes first"
-    assert info["commands"]["codex"].startswith('[mcp_servers.kittybox]\nurl = "http://bay.test:16900/mcp"')
-    assert info["commands"]["claude_headless"] == '--allowedTools "mcp__kittybox"'
+    assert info["commands"]["codex"].startswith('[mcp_servers.trumanbox]\nurl = "http://bay.test:16900/mcp"')
+    assert info["commands"]["claude_headless"] == '--allowedTools "mcp__trumanbox"'
     assert info["commands"]["plugin"].startswith("claude plugin marketplace add ")
-    assert info["commands"]["codex_env"] == f"export KITTYBOX_TOKEN={info['agent_token']}"
+    assert info["commands"]["codex_env"] == f"export TRUMANBOX_TOKEN={info['agent_token']}"
     assert ("start_asleep", "work") in fake.calls and ("start_asleep", "personal") in fake.calls
 
     code, out = await run(url, capsys, "setup", "--generate")
@@ -118,7 +118,7 @@ def test_setup_creates_one_box_named_work_by_default():
 
 @pytest.mark.asyncio
 async def test_status_says_asleep_not_down(url, fake, capsys, monkeypatch):  # noqa: F811
-    from kittybox import runtime
+    from trumanbox import runtime
     from test_api import do_setup
     await do_setup(url)
     code, out = await run(url, capsys, "status")
@@ -148,6 +148,6 @@ async def test_default_purposes_follow_the_language(url, fake, capsys):  # noqa:
         "Cuentas de trabajo: correo, documentos y herramientas de la empresa", "Cuentas personales", "Tienda"]
     code, out = await run(url, capsys, "add", "qa", "--lang", "es")
     assert code == 0 and config.load().boxes["qa"].purpose == "Navegador limpio, sin sesiones iniciadas, para pruebas"
-    assert "kittybox-qa" not in out and "no new server" in out
+    assert "trumanbox-qa" not in out and "no new server" in out
     code, out = await run(url, capsys, "connect-info")
     assert "MCP (every box)  http://bay.test:16900/mcp" in out

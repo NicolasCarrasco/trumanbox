@@ -1,10 +1,10 @@
 ---
 name: browser-boxes
-description: How to work in KittyBox browser boxes (tools named mcp__kittybox__*). Read before the first browser or screen call on a box, when choosing or creating a box, and when a login, 2FA prompt, captcha, a stuck page or a dead browser gets in the way.
+description: How to work in TrumanBox browser boxes (tools named mcp__trumanbox__*). Read before the first browser or screen call on a box, when choosing or creating a box, and when a login, 2FA prompt, captcha, a stuck page or a dead browser gets in the way.
 user-invocable: false
 ---
 
-A box is a real Chromium on its own screen, with a profile that stays logged in. One MCP server, `kittybox`, reaches every box: each `browser_*`, `screen_*` and `box_*` tool takes the box's name as its `box` argument. People watch and drive the same screen through a viewer link or RDP.
+A box is a real Chromium on its own screen, with a profile that stays logged in. One MCP server, `trumanbox`, reaches every box: each `browser_*`, `screen_*` and `box_*` tool takes the box's name as its `box` argument. People watch and drive the same screen through a viewer link or RDP.
 
 ## When to use a box
 
@@ -14,7 +14,7 @@ If the service has its own API, CLI or MCP server available to you, use that fir
 
 - Each box is a different identity. Call `boxes_list` and choose by `purpose`, so each account does its own work. It also gives each box's autonomy, state, who is using it and the viewer link, and it wakes nothing.
 - If no box fits, create one with `box_create` (`name`, `purpose`): it works at once, in this same session. Ask first when it is unclear whose accounts would go there. The person signs in to their sites through the box's `viewer_url`.
-- `box_update` changes a box's purpose, autonomy or idle limit (autonomy only when the person asked), `box_sleep` and `box_wake` stop and start its browser. There is no tool to delete a box or read a password: deleting destroys saved logins, so that stays with the person, in the KittyBox panel.
+- `box_update` changes a box's purpose, autonomy or idle limit (autonomy only when the person asked), `box_sleep` and `box_wake` stop and start its browser. There is no tool to delete a box or read a password: deleting destroys saved logins, so that stays with the person, in the TrumanBox panel.
 - A box nobody has used for a while is asleep (a new one too, until its first use): its browser is stopped, its logins and open pages are kept. Your first `browser_*` or `screen_*` call there wakes it and takes a moment longer. `box_info` gives the paths for downloads and output.
 
 ## Share it

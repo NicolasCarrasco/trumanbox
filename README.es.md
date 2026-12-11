@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="site/assets/mascot.svg" alt="La mascota de KittyBox: un gato robot en una caja" width="180">
+  <img src="site/assets/mascot.svg" alt="La mascota de TrumanBox: un robot frente a su computador" width="180">
 </p>
 
-<h1 align="center">KittyBox</h1>
+<h1 align="center">TrumanBox</h1>
 
 <p align="center"><strong>Dale a cada agente de IA su propio computador.</strong><br>
 Un Chromium de verdad, sesiones que se quedan y tú a un clic. En tu máquina, de código abierto.</p>
@@ -19,18 +19,18 @@ Un Chromium de verdad, sesiones que se quedan y tú a un clic. En tu máquina, d
   <a href="docs/es/quickstart.md">Inicio rápido</a> ·
   <a href="docs/es/README.md">Documentación</a> ·
   <a href="docs/ARCHITECTURE.md">Arquitectura</a> ·
-  <a href="https://nicolascarrasco.github.io/kittybox/">Sitio web</a>
+  <a href="https://nicolascarrasco.github.io/trumanbox/">Sitio web</a>
 </p>
 
-<p align="center"><img src="docs/media/demo.gif" alt="Recorrido animado: un pedido en un terminal, dos boxes trabajando a la vez, una persona que escribe un código de verificación en la misma pantalla y las boxes que vuelven a dormir" width="820"></p>
-<p align="center"><sub>Es un recorrido animado, no una grabación de pantalla (las aplicaciones que aparecen son inventadas; el GIF está en inglés). <a href="https://nicolascarrasco.github.io/kittybox/demo/?lang=es">Verlo completo en español</a> · <a href="https://nicolascarrasco.github.io/kittybox/demo/">in English</a></sub></p>
+<p align="center"><a href="https://nicolascarrasco.github.io/trumanbox/demo/"><img src="site/assets/og.png" alt="TrumanBox: dale a cada agente de IA su propio computador" width="820"></a></p>
+<p align="center"><sub><a href="https://nicolascarrasco.github.io/trumanbox/demo/?lang=es">Mira el recorrido animado de 40 segundos</a> · <a href="https://nicolascarrasco.github.io/trumanbox/demo/">in English</a></sub></p>
 
 Una **box** es un computador pequeño y real en tu propia máquina: una pantalla, teclado y mouse de verdad, un
 Chromium de verdad, sesiones guardadas y una carpeta de descargas. Los agentes lo manejan por
 [MCP](https://modelcontextprotocol.io). Tú miras esa misma pantalla, o la tomas, desde un visor web o desde un
 cliente de escritorio remoto común.
 
-A los gatos les encantan las cajas. A los agentes también.
+TrumanBox no trae un agente propio. Se suma al que ya usas, como Claude Code o Codex.
 
 ## Qué obtienes
 
@@ -48,7 +48,7 @@ A los gatos les encantan las cajas. A los agentes también.
   hace 30 minutos se duerme (de cerca de 440 MB a cerca de 15 MB) y despierta en cerca de medio segundo al
   siguiente uso.
 - **Tuyo, y privado.** Un contenedor en tu propio computador o servidor. Tus sesiones y archivos se quedan ahí:
-  KittyBox no envía nada hacia afuera. Solo en localhost por defecto, sin cuenta en la nube, sin telemetría, y
+  TrumanBox no envía nada hacia afuera. Solo en localhost por defecto, sin cuenta en la nube, sin telemetría, y
   cada línea se puede leer.
 
 ## Una box por perfil
@@ -84,17 +84,17 @@ Tres caminos; elige uno. Los dos primeros hacen lo mismo, porque el asistente ej
 Cerca de un minuto después te muestra una dirección y una contraseña:
 
 ```text
-Instala KittyBox en este computador siguiendo paso a paso https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/docs/install-with-your-agent.md. Usa los valores por defecto y no me preguntes nada, salvo que algo falle.
+Instala TrumanBox en este computador siguiendo paso a paso https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docs/install-with-your-agent.md. Usa los valores por defecto y no me preguntes nada, salvo que algo falle.
 ```
 
 **2. Una línea en la terminal.**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.sh | sh      # macOS, Linux
+curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh      # macOS, Linux
 ```
 
 ```powershell
-irm https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.ps1 | iex           # Windows
+irm https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.ps1 | iex           # Windows
 ```
 
 El instalador revisa Docker (y pregunta una vez antes de instalarlo), levanta el contenedor solo en este
@@ -106,19 +106,19 @@ nuevo para actualizar; tus datos quedan. Opciones: `--yes`, `--port N`, `--unins
 **3. Docker a mano.** La referencia:
 
 ```bash
-docker run -d --name kittybox --restart unless-stopped --shm-size=1g -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v kittybox-data:/data ghcr.io/nicolascarrasco/kittybox:latest
+docker run -d --name trumanbox --restart unless-stopped --shm-size=1g -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox:latest
 ```
 
-Después abre <http://kittybox.localhost:6900>: un asistente te pide una contraseña de administrador y tus
+Después abre <http://trumanbox.localhost:6900>: un asistente te pide una contraseña de administrador y tus
 primeras boxes, y el panel muestra el comando que conecta tu agente.
 
 **Con cualquiera de los tres**, quedan tres cosas:
 
-1. Abre <http://kittybox.localhost:6900> y entra. (`kittybox.localhost` es este mismo computador: los
+1. Abre <http://trumanbox.localhost:6900> y entra. (`trumanbox.localhost` es este mismo computador: los
    navegadores resuelven solos cualquier nombre `*.localhost`, y `localhost:6900` a secas también funciona.)
 2. Abre cada box una vez e inicia sesión a mano en sus sitios, igual que en un notebook nuevo. La box queda con
    la sesión iniciada.
-3. Abre una sesión nueva del agente para que carguen las herramientas de KittyBox y pídele algo: *"Lista mis
+3. Abre una sesión nueva del agente para que carguen las herramientas de TrumanBox y pídele algo: *"Lista mis
    boxes"*, o *"En la box work, abre mi bandeja de entrada y lista los asuntos sin leer de hoy."* ¿Necesitas
    otra box? Pídela: *"crea una box llamada compras para las cuentas de mi tienda"*. Sin servidor MCP nuevo ni
    reinicio.
@@ -128,7 +128,7 @@ Actualizar es ejecutar el instalador otra vez, y tu agente puede hacerlo: [docs/
 
 ## Funciona con
 
-KittyBox es un servidor MCP estándar por HTTP (Streamable HTTP) con un token: un solo servidor, `kittybox`,
+TrumanBox es un servidor MCP estándar por HTTP (Streamable HTTP) con un token: un solo servidor, `trumanbox`,
 que llega a todas las boxes y le permite al agente listarlas, crearlas y administrarlas.
 
 | Cliente | Cómo |
@@ -138,28 +138,28 @@ que llega a todas las boxes y le permite al agente listarlas, crearlas y adminis
 | Cualquier otro cliente MCP | El JSON genérico: [docs/es/connect-your-agent.md](docs/es/connect-your-agent.md#cualquier-otro-cliente). El proyecto todavía no lo prueba |
 | ChatGPT | Necesita una dirección pública: llega con un túnel administrado (ver la [hoja de ruta](#hoja-de-ruta)) |
 
-El panel los muestra en **Conecta tu agente**, con tu token ya puesto. Aquí `kb_...` representa el token de
-agente (también lo imprime `docker exec kittybox kittybox token`). El servidor se llama `kittybox`, así que
-las herramientas se leen `mcp__kittybox__browser_navigate`.
+El panel los muestra en **Conecta tu agente**, con tu token ya puesto. Aquí `tb_...` representa el token de
+agente (también lo imprime `docker exec trumanbox trumanbox token`). El servidor se llama `trumanbox`, así que
+las herramientas se leen `mcp__trumanbox__browser_navigate`.
 
 <details open>
 <summary><strong>Claude Code</strong></summary>
 
 ```bash
-claude mcp add --transport http -s user kittybox http://localhost:6900/mcp --header "Authorization: Bearer kb_..."
+claude mcp add --transport http -s user trumanbox http://localhost:6900/mcp --header "Authorization: Bearer tb_..."
 ```
 
-`-s user` deja KittyBox disponible en todos tus proyectos.
+`-s user` deja TrumanBox disponible en todos tus proyectos.
 
 Las corridas no interactivas (`claude -p`) no pueden pedir permiso, así que autoriza sus herramientas:
-`--allowedTools "mcp__kittybox"`.
+`--allowedTools "mcp__trumanbox"`.
 
 Plugin opcional, para tener un panel lateral con todas las boxes junto a la conversación
 ([plugin/README.md](plugin/README.md)):
 
 ```bash
-claude plugin marketplace add NicolasCarrasco/kittybox
-claude plugin install kittybox@kittybox
+claude plugin marketplace add NicolasCarrasco/trumanbox
+claude plugin install trumanbox@trumanbox
 ```
 </details>
 
@@ -169,15 +169,15 @@ claude plugin install kittybox@kittybox
 `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.kittybox]
+[mcp_servers.trumanbox]
 url = "http://localhost:6900/mcp"
-bearer_token_env_var = "KITTYBOX_TOKEN"
+bearer_token_env_var = "TRUMANBOX_TOKEN"
 ```
 
 El token queda fuera del archivo. Déjalo en la terminal desde la que abres Codex, o en el perfil de tu shell:
 
 ```bash
-export KITTYBOX_TOKEN=kb_...
+export TRUMANBOX_TOKEN=tb_...
 ```
 
 Codex pregunta antes de cada llamada a una herramienta. `codex exec` no puede preguntar, así que para corridas
@@ -188,7 +188,7 @@ sin supervisión agrega `default_tools_approval_mode = "approve"` a la misma tab
 <summary><strong>Cualquier otro cliente (JSON)</strong></summary>
 
 ```json
-{"mcpServers": {"kittybox": {"type": "http", "url": "http://localhost:6900/mcp", "headers": {"Authorization": "Bearer kb_..."}}}}
+{"mcpServers": {"trumanbox": {"type": "http", "url": "http://localhost:6900/mcp", "headers": {"Authorization": "Bearer tb_..."}}}}
 ```
 </details>
 
@@ -220,13 +220,13 @@ ventanas con las herramientas `browser_*`, que van por DevTools y no necesitan l
 - **Linux:** Remmina, o `xfreerdp /v:localhost:3390 /u:work /p:<contraseña> /cert:tofu`.
 
 La primera conexión te pide aceptar un certificado: es autofirmado y se genera en tu máquina la primera vez que
-arranca KittyBox. El RDP está probado con FreeRDP en Linux; los pasos de `mstsc` y de Windows App son los
+arranca TrumanBox. El RDP está probado con FreeRDP en Linux; los pasos de `mstsc` y de Windows App son los
 habituales de esos clientes, y las guías probadas para ellos llegan próximamente. Más en
 [docs/es/rdp.md](docs/es/rdp.md).
 
 ## Qué pueden hacer los agentes
 
-El servidor `kittybox` le da al agente todas las herramientas de
+El servidor `trumanbox` le da al agente todas las herramientas de
 [Playwright MCP](https://github.com/microsoft/playwright-mcp) en cada box, filtradas para que cada sesión vea
 solo sus pestañas, más las propias. Cada herramienta de box lleva un argumento `box`.
 
@@ -282,7 +282,7 @@ El contrato completo está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) y el 
 | **Docker** | Cualquier Docker Engine reciente. Los comandos de arriba ya traen `--shm-size=1g` |
 | **Boxes** | Hasta 10 por contenedor |
 
-Medido en el sistema del que nació KittyBox: una box sin uso ocupa entre 110 y 360 MB de memoria; una con varias
+Medido en el sistema del que nació TrumanBox: una box sin uso ocupa entre 110 y 360 MB de memoria; una con varias
 sesiones y pestañas pesadas, entre 1 y 2 GB. Una box dormida conserva solo su pantalla: en una medición, una box
 con tres pestañas pasó de cerca de 440 MB despierta a cerca de 15 MB dormida, y despertó en cerca de medio
 segundo.
@@ -316,19 +316,19 @@ ahora.
 - **Un agente en una box puede hacer todo lo que esa cuenta puede hacer.** Cada box tiene un ajuste de
   autonomía: *pregunta primero* (por defecto) le indica al agente que te consulte antes de enviar, pagar,
   publicar o borrar; *total* le indica que siga adelante y te cuente lo que hizo. Es una instrucción que el
-  agente lee, no un candado que KittyBox imponga. El control firme es en qué box inicias sesión con qué cuentas.
+  agente lee, no un candado que TrumanBox imponga. El control firme es en qué box inicias sesión con qué cuentas.
 - **La contraseña de RDP tiene 8 caracteres.** Es el límite del protocolo VNC que hay debajo. Es aleatoria, y es
   una razón más para no dejar el RDP en redes públicas.
 - **Las cookies no se cifran en disco.** Dentro del contenedor Chromium no tiene llavero del sistema, así que al
   perfil lo protegen solo los permisos de archivo. Usa un disco cifrado en notebooks y VPS.
 - **El sandbox de Chromium depende de cómo levantes el contenedor.** Con el `docker run` simple, el perfil
   seccomp por defecto de Docker bloquea los espacios de nombres de usuario que el sandbox necesita, así que
-  Chromium corre sin él, y KittyBox oculta la barra de advertencia que Chromium mostraría. Lo que queda entre una
+  Chromium corre sin él, y TrumanBox oculta la barra de advertencia que Chromium mostraría. Lo que queda entre una
   página hostil y el perfil de una box es el proceso de renderizado de Chromium, el usuario de Linux sin
   privilegios de la box y el contenedor. Con el comando recomendado, o con Compose, el
-  [`docker/seccomp.json`](docker/seccomp.json) incluido deja correr el sandbox. `kittybox status` dice cuál es el
+  [`docker/seccomp.json`](docker/seccomp.json) incluido deja correr el sandbox. `trumanbox status` dice cuál es el
   caso: `sandbox on` o `sandbox off`.
-- **Sin camuflaje y sin solucionador de captchas.** El navegador es un Chromium sin modificar y KittyBox no
+- **Sin camuflaje y sin solucionador de captchas.** El navegador es un Chromium sin modificar y TrumanBox no
   esconde la automatización. Cuando un captcha detiene al agente, una persona toma la pantalla.
 
 ¿Encontraste una vulnerabilidad? Repórtala en privado: [SECURITY.md](SECURITY.md).
@@ -336,10 +336,10 @@ ahora.
 ## Comparación
 
 Ninguna de las ideas por separado es nueva: los perfiles compartidos, las vistas en vivo y el traspaso a una
-persona ya existen en otros lados. KittyBox las junta en un solo contenedor en tu máquina y suma RDP a la misma
+persona ya existen en otros lados. TrumanBox las junta en un solo contenedor en tu máquina y suma RDP a la misma
 pantalla del agente.
 
-| | KittyBox | Navegadores en la nube | Playwright MCP solo | Tu propio Chrome + una extensión |
+| | TrumanBox | Navegadores en la nube | Playwright MCP solo | Tu propio Chrome + una extensión |
 |---|---|---|---|---|
 | En tu máquina | Sí, un contenedor | Casi nunca; algunos publican un núcleo abierto | Sí | Sí, es tu navegador de todos los días |
 | Sesiones que persisten | Sí, perfil en tu disco | Sí, guardadas donde el proveedor | Sí, con una carpeta de datos | Sí, tus sesiones reales |
@@ -347,7 +347,7 @@ pantalla del agente.
 | Traspaso a una persona | Visor o RDP | Enlaces de vista en vivo; lo hacen bien | Solo si la ventana está frente a ti | Ya estás ahí |
 | RDP a la misma pantalla | Sí | No | No | No aplica |
 | Precio | Gratis; pagas la máquina | Por uso, normalmente con un plan gratis | Gratis | Gratis o incluido |
-| Elígelo cuando | Corres agentes a diario sobre cuentas tuyas, en tu hardware | Necesitas cientos de navegadores a pedido y ningún servidor que cuidar | Un agente, un navegador, tu máquina (KittyBox lo usa por dentro) | Quieres ayuda en el navegador que ya tienes abierto |
+| Elígelo cuando | Corres agentes a diario sobre cuentas tuyas, en tu hardware | Necesitas cientos de navegadores a pedido y ningún servidor que cuidar | Un agente, un navegador, tu máquina (TrumanBox lo usa por dentro) | Quieres ayuda en el navegador que ya tienes abierto |
 
 Son categorías, no productos: cada herramienta es distinta y cambia rápido. Si una celda quedó vieja, abre un
 issue.
@@ -355,12 +355,12 @@ issue.
 ## Preguntas frecuentes
 
 **¿Es un navegador en la nube?**
-No. Corre en tu máquina o en tu servidor, y KittyBox no se comunica con nadie: no hay cuenta que crear ni
+No. Corre en tu máquina o en tu servidor, y TrumanBox no se comunica con nadie: no hay cuenta que crear ni
 telemetría. Lo que un agente lee en una box llega al modelo de ese agente, como cualquier otra cosa que lea.
 
 **¿Chromium o Chrome?**
 Chromium por defecto: el paquete `chromium` de Debian, una compilación común. Google Chrome es opcional
-(agrégalo a la imagen y define `KITTYBOX_BROWSER=chrome`). Inicias sesión en los sitios, no en el navegador.
+(agrégalo a la imagen y define `TRUMANBOX_BROWSER=chrome`). Inicias sesión en los sitios, no en el navegador.
 
 **¿Cómo inicio sesión en mis cuentas dentro de una box?**
 Abres la box en el visor o por RDP e inicias sesión a mano, una vez. La sesión queda guardada en el perfil de la
@@ -388,7 +388,7 @@ Sí, por una red privada como Tailscale, un túnel SSH o un proxy inverso con TL
 Ver [docs/es/remote-access.md](docs/es/remote-access.md).
 
 **¿Dónde están mis datos y cómo los respaldo?**
-En el volumen de Docker `kittybox-data`: configuración, secretos y el perfil de cada box. Respaldar ese volumen
+En el volumen de Docker `trumanbox-data`: configuración, secretos y el perfil de cada box. Respaldar ese volumen
 es respaldar todo. Ver [docs/es/boxes.md](docs/es/boxes.md#respaldar-y-restaurar).
 
 Más en [docs/es/faq.md](docs/es/faq.md).
@@ -403,7 +403,7 @@ Más en [docs/es/faq.md](docs/es/faq.md).
 
 ## Construido sobre código abierto
 
-Dentro de una box no hay nada exótico. KittyBox conecta entre sí proyectos de código abierto muy conocidos:
+Dentro de una box no hay nada exótico. TrumanBox conecta entre sí proyectos de código abierto muy conocidos:
 
 | Proyecto | Qué hace aquí |
 |---|---|
@@ -414,7 +414,7 @@ Dentro de una box no hay nada exótico. KittyBox conecta entre sí proyectos de 
 | [xrdp](https://www.xrdp.org/) | La puerta RDP a esa misma pantalla |
 | [Docker](https://www.docker.com/) | Un contenedor y un volumen lo contienen todo |
 
-Lo que KittyBox pone encima: las boxes, el aislamiento entre sesiones de agentes, el foco de la pantalla y el
+Lo que TrumanBox pone encima: las boxes, el aislamiento entre sesiones de agentes, el foco de la pantalla y el
 traspaso a una persona, la reparación automática, el dormir, el panel y el plugin de Claude Code. Las licencias
 están en [NOTICE](NOTICE).
 
@@ -428,7 +428,7 @@ distintos de Claude Code y Codex CLI. Parte por
 ## Licencia
 
 [Apache-2.0](LICENSE). Chromium y Chrome son marcas de Google LLC; Windows es una marca del grupo de empresas
-Microsoft. Todas las marcas y logotipos pertenecen a sus respectivos dueños. KittyBox es un proyecto
+Microsoft. Todas las marcas y logotipos pertenecen a sus respectivos dueños. TrumanBox es un proyecto
 independiente de código abierto, sin afiliación con ellos ni respaldo de su parte.
 
 ---

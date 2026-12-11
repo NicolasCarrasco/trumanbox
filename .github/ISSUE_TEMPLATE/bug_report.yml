@@ -28,9 +28,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: KittyBox version
-      description: First line of `docker exec kittybox kittybox status`, or the image tag or commit.
-      placeholder: "kittybox 0.1.0  setup done  sandbox off"
+      label: TrumanBox version
+      description: First line of `docker exec trumanbox trumanbox status`, or the image tag or commit.
+      placeholder: "trumanbox 0.1.0  setup done  sandbox off"
     validations:
       required: true
   - type: dropdown
@@ -82,14 +82,14 @@ body:
         - RDP
         - MCP (agent tools)
         - Claude Code plugin
-        - kittybox CLI
+        - trumanbox CLI
         - Docs
   - type: textarea
     id: status
     attributes:
       label: Status and logs
       description: |
-        Output of `docker exec kittybox kittybox status` and the relevant part of `docker logs --tail 100 kittybox`.
+        Output of `docker exec trumanbox trumanbox status` and the relevant part of `docker logs --tail 100 trumanbox`.
         Per-box logs are in `/data/boxes/<box>/state/logs/`.
       render: text
     validations:
@@ -98,6 +98,6 @@ body:
     id: more
     attributes:
       label: Anything else
-      description: How you reach KittyBox (localhost, SSH tunnel, private network, reverse proxy), changed environment variables, screenshots.
+      description: How you reach TrumanBox (localhost, SSH tunnel, private network, reverse proxy), changed environment variables, screenshots.
     validations:
       required: false

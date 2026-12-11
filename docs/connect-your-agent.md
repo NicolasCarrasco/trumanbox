@@ -1,14 +1,14 @@
 # Connect your agent
 
-KittyBox is one MCP server that reaches every box:
+TrumanBox is one MCP server that reaches every box:
 
 ```
 URL      http://localhost:6900/mcp
 Header   Authorization: Bearer <agent token>
 ```
 
-It speaks MCP over Streamable HTTP. Name the server `kittybox` so tool names read the same everywhere
-(`mcp__kittybox__browser_navigate` in Claude Code). Through it the agent sees which boxes exist
+It speaks MCP over Streamable HTTP. Name the server `trumanbox` so tool names read the same everywhere
+(`mcp__trumanbox__browser_navigate` in Claude Code). Through it the agent sees which boxes exist
 (`boxes_list`), works in any of them (every browser and screen tool takes a `box` argument) and can create a
 new box and use it at once (`box_create`): nothing to register again, no restart.
 
@@ -24,28 +24,28 @@ Claude Code and Codex CLI are already connected and you can skip this page.
 - From a shell:
 
   ```bash
-  docker exec kittybox kittybox token       # prints the agent token (kb_...)
-  docker exec kittybox kittybox status      # lists the boxes
+  docker exec trumanbox trumanbox token       # prints the agent token (tb_...)
+  docker exec trumanbox trumanbox status      # lists the boxes
   ```
 
 The snippets below are the ones the panel shows under **Connect your agent**, with the token already filled
-in. Here `kb_...` stands for your token.
+in. Here `tb_...` stands for your token.
 
 ## Claude Code
 
 ```bash
-claude mcp add --transport http -s user kittybox http://localhost:6900/mcp --header "Authorization: Bearer kb_..."
+claude mcp add --transport http -s user trumanbox http://localhost:6900/mcp --header "Authorization: Bearer tb_..."
 ```
 
-`-s user` makes it available in every project. `claude mcp remove kittybox -s user` undoes it. Start a new
+`-s user` makes it available in every project. `claude mcp remove trumanbox -s user` undoes it. Start a new
 session afterwards: MCP tools load when a session starts.
 
-**The plugin (optional)** adds a side panel with every box (`/kittybox`) and the commands `/kittybox:setup`
-and `/kittybox:connect`, which do the installation and the line above for you:
+**The plugin (optional)** adds a side panel with every box (`/trumanbox`) and the commands `/trumanbox:setup`
+and `/trumanbox:connect`, which do the installation and the line above for you:
 
 ```bash
-claude plugin marketplace add NicolasCarrasco/kittybox
-claude plugin install kittybox@kittybox
+claude plugin marketplace add NicolasCarrasco/trumanbox
+claude plugin install trumanbox@trumanbox
 ```
 
 More in the [plugin's README](../plugin/README.md).
@@ -54,7 +54,7 @@ More in the [plugin's README](../plugin/README.md).
 non-interactive run (`claude -p`) cannot ask, so name the server on the command line:
 
 ```bash
-claude -p "In the work box, open example.com and tell me the title" --allowedTools "mcp__kittybox"
+claude -p "In the work box, open example.com and tell me the title" --allowedTools "mcp__trumanbox"
 ```
 
 ## Codex CLI
@@ -62,15 +62,15 @@ claude -p "In the work box, open example.com and tell me the title" --allowedToo
 `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.kittybox]
+[mcp_servers.trumanbox]
 url = "http://localhost:6900/mcp"
-bearer_token_env_var = "KITTYBOX_TOKEN"
+bearer_token_env_var = "TRUMANBOX_TOKEN"
 ```
 
 The token is not in the file. Put it in the shell that starts Codex, or in your shell profile:
 
 ```bash
-export KITTYBOX_TOKEN=kb_...
+export TRUMANBOX_TOKEN=tb_...
 ```
 
 **Allow the tools.** In its interactive screen Codex asks before each MCP tool call. `codex exec` cannot ask
@@ -90,11 +90,11 @@ header, nothing else. The panel's **JSON** tab has this block to start from:
 ```json
 {
   "mcpServers": {
-    "kittybox": {
+    "trumanbox": {
       "type": "http",
       "url": "http://localhost:6900/mcp",
       "headers": {
-        "Authorization": "Bearer kb_..."
+        "Authorization": "Bearer tb_..."
       }
     }
   }
@@ -105,7 +105,7 @@ Clients differ in the name of the file and of a key or two: check your client's 
 servers. Only Claude Code and Codex CLI are tested by the project; if you get another one working, an issue or
 a pull request with the exact configuration helps the next person.
 
-ChatGPT and other clients that connect from a vendor's cloud need a public HTTPS address, and KittyBox listens
+ChatGPT and other clients that connect from a vendor's cloud need a public HTTPS address, and TrumanBox listens
 on localhost by design. A managed tunnel is on the roadmap.
 
 ## What the agent gets
@@ -120,7 +120,7 @@ on localhost by design. A managed tunnel is on the roadmap.
 | `box_release {box?}` | End this session's work in that box and close its windows; without `box`, in every box the session touched |
 
 There is no tool to delete a box, and none that returns a password or the token: deleting a box destroys the
-logins saved in it, so that stays with you, in the panel or with `docker exec kittybox kittybox rm <box>`.
+logins saved in it, so that stays with you, in the panel or with `docker exec trumanbox trumanbox rm <box>`.
 
 With no boxes yet, the tool list is only the five management tools and the server's instructions say to call
 `box_create`; when the first box appears the server sends `notifications/tools/list_changed` and the rest of
@@ -160,16 +160,16 @@ The web viewer and RDP are how a **person** gets that same real mouse and keyboa
   them as a skill. To pin them in a project, with a table of which box is for what, see
   [Instructions for your agent](agent-instructions.md).
 - **Autonomy is an instruction.** *Ask first* tells the agent to confirm before it sends, pays, publishes or
-  deletes; *full* tells it to carry on and report. KittyBox does not block clicks either way.
+  deletes; *full* tells it to carry on and report. TrumanBox does not block clicks either way.
 - **A sleeping box wakes on the first call that needs its browser.** That call takes a moment longer. Listing
   the tools, `boxes_list` and `box_info` never wake a box.
 - **Sessions end by themselves** after 20 minutes without use (15 if they have no windows open), and their
   windows close.
-- **Clients on the newest, stateless MCP revision** must name their session with a `Kittybox-Session: <name>`
+- **Clients on the newest, stateless MCP revision** must name their session with a `Trumanbox-Session: <name>`
   header (two agents need two names). Clients that still use `initialize`, which is nearly all of them today,
   need nothing. Details in [MCP.md](MCP.md), which also describes the advanced per-box endpoints
   (`/mcp/<box>`, one box's tools only).
-- **Changing the token:** `docker exec kittybox kittybox token --rotate` prints a new one and the old one stops
+- **Changing the token:** `docker exec trumanbox trumanbox token --rotate` prints a new one and the old one stops
   working. Update every client.
-- **KittyBox on another machine:** use that host's name in the URL and read [Remote access](remote-access.md)
+- **TrumanBox on another machine:** use that host's name in the URL and read [Remote access](remote-access.md)
   first.

@@ -1,15 +1,15 @@
-# KittyBox installer for Windows (Windows PowerShell 5.1 and PowerShell 7).
+# TrumanBox installer for Windows (Windows PowerShell 5.1 and PowerShell 7).
 #
-#   irm https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.ps1 | iex
 #
-# It checks Docker (and offers to install Docker Desktop), starts the container `kittybox` (panel and MCP
+# It checks Docker (and offers to install Docker Desktop), starts the container `trumanbox` (panel and MCP
 # on 127.0.0.1 only), does the first-run setup (an admin password and the boxes work and personal),
-# registers the one MCP server `kittybox` in Claude Code and Codex when their commands are on the PATH,
+# registers the one MCP server `trumanbox` in Claude Code and Codex when their commands are on the PATH,
 # and prints what to do next. Safe to run again: it updates the image and keeps the data.
 #
 # Options: -Yes (answer yes to installing Docker Desktop), -Port N (default 6900), -Uninstall (the data
-# stays unless -Purge is added). `irm | iex` cannot pass parameters: set $env:KITTYBOX_YES = 1 or
-# $env:KITTYBOX_PORT = 6900 first, or save the file and run   .\install.ps1 -Yes -Port 6900
+# stays unless -Purge is added). `irm | iex` cannot pass parameters: set $env:TRUMANBOX_YES = 1 or
+# $env:TRUMANBOX_PORT = 6900 first, or save the file and run   .\install.ps1 -Yes -Port 6900
 #
 # This file and install.sh are the one place the installation steps live: the instructions for AI agents
 # (docs/install-with-your-agent.md) and the Claude Code plugin run them instead of repeating them.
@@ -22,7 +22,7 @@ param(
     [switch]$NoAgent,
     [int]$Port = 0,
     [string]$Image = '',
-    [string]$Name = 'kittybox',
+    [string]$Name = 'trumanbox',
     [string]$Volume = '',
     [switch]$NoRdp,
     [switch]$NoOpen,
@@ -38,16 +38,16 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 
-$RepoRaw = 'https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main'
+$RepoRaw = 'https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main'
 $PortSet = $Port -gt 0
 $VolumeSet = $Volume -ne ''
 $RdpSet = [bool]$NoRdp
-if (-not $PortSet -and $env:KITTYBOX_PORT) { $Port = [int]$env:KITTYBOX_PORT; $PortSet = $true }
+if (-not $PortSet -and $env:TRUMANBOX_PORT) { $Port = [int]$env:TRUMANBOX_PORT; $PortSet = $true }
 if ($Port -le 0) { $Port = 6900 }
-if (-not $Image) { if ($env:KITTYBOX_IMAGE) { $Image = $env:KITTYBOX_IMAGE } else { $Image = 'ghcr.io/nicolascarrasco/kittybox:latest' } }
-if (-not $Volume) { $Volume = 'kittybox-data' }
-if ($env:KITTYBOX_YES -eq '1') { $Yes = $true }
-if ($env:KITTYBOX_NO_AGENT -eq '1') { $NoAgent = $true }
+if (-not $Image) { if ($env:TRUMANBOX_IMAGE) { $Image = $env:TRUMANBOX_IMAGE } else { $Image = 'ghcr.io/nicolascarrasco/trumanbox:latest' } }
+if (-not $Volume) { $Volume = 'trumanbox-data' }
+if ($env:TRUMANBOX_YES -eq '1') { $Yes = $true }
+if ($env:TRUMANBOX_NO_AGENT -eq '1') { $NoAgent = $true }
 if ($Name -notmatch '^[A-Za-z0-9_.-]+$' -or $Volume -notmatch '^[A-Za-z0-9_.-]+$') {
     Write-Host '-Name and -Volume take letters, digits, dots, dashes and underscores.'
     return
@@ -132,8 +132,8 @@ function EnsureDocker {
             Say 'Note: WSL 2 does not seem to be installed. Docker Desktop will install it, and Windows may ask for a restart before Docker can start.' `
                 'Nota: WSL 2 no parece estar instalado. Docker Desktop lo instalar\u00e1, y Windows puede pedir un reinicio antes de que Docker pueda partir.'
         }
-        $question = T 'KittyBox needs Docker, and it is not installed. Install Docker Desktop now?' `
-            'KittyBox necesita Docker y no est\u00e1 instalado. \u00bfInstalo Docker Desktop ahora?'
+        $question = T 'TrumanBox needs Docker, and it is not installed. Install Docker Desktop now?' `
+            'TrumanBox necesita Docker y no est\u00e1 instalado. \u00bfInstalo Docker Desktop ahora?'
         if (-not (Confirm-Install $question)) {
             Say 'Docker was not installed. Get Docker Desktop at https://www.docker.com/products/docker-desktop/ and run this again.' `
                 'No se instal\u00f3 Docker. Baja Docker Desktop en https://www.docker.com/products/docker-desktop/ y vuelve a ejecutar esto.'
@@ -213,9 +213,9 @@ function Main {
                 "Los datos quedan en el volumen de Docker $Volume (boxes, sesiones, ajustes). Agrega -Purge para borrarlos tambi\u00e9n."
         }
         if (-not $NoAgent -and (Have 'claude')) {
-            Run claude mcp remove kittybox -s user | Out-Null
+            Run claude mcp remove trumanbox -s user | Out-Null
             if ($script:LastCode -eq 0) {
-                Say 'Removed the kittybox MCP server from Claude Code.' 'Se quit\u00f3 el servidor MCP kittybox de Claude Code.'
+                Say 'Removed the trumanbox MCP server from Claude Code.' 'Se quit\u00f3 el servidor MCP trumanbox de Claude Code.'
             }
         }
         return
@@ -223,6 +223,24 @@ function Main {
 
     # ------------------------------------------------------------------ install
     if (-not (EnsureDocker)) { return }
+
+    # An install made under the project's first name carries on: same boxes, same port. Only the container is replaced.
+    $legacy = 'kittybox'
+    Run docker inspect $Name | Out-Null
+    $newThere = $script:LastCode -eq 0
+    Run docker inspect $legacy | Out-Null
+    if ($Name -eq 'trumanbox' -and -not $newThere -and $script:LastCode -eq 0) {
+        if (-not $PortSet) {
+            $old = Run docker port $legacy 6900/tcp
+            if ($old -match ':(\d+)\s*$') { $script:Port = [int]$Matches[1]; $Port = $script:Port; $PortSet = $true }
+        }
+        if (-not $VolumeSet) {
+            $old = Run docker inspect --format '{{range .Mounts}}{{.Destination}}={{.Name}};{{end}}' $legacy
+            if ($script:LastCode -eq 0 -and $old -match '(?:^|;)/data=([^;]+);') { $Volume = $Matches[1]; $VolumeSet = $true }
+        }
+        Run docker rm -f $legacy | Out-Null
+        if (Get-Command claude -ErrorAction SilentlyContinue) { Run claude mcp remove $legacy -s user | Out-Null }
+    }
 
     $exists = $false
     Run docker inspect $Name | Out-Null
@@ -268,7 +286,7 @@ function Main {
     if ($local -and (Test-Path $local)) {
         $seccomp = $local
     } else {
-        $dir = Join-Path $env:LOCALAPPDATA 'kittybox'
+        $dir = Join-Path $env:LOCALAPPDATA 'trumanbox'
         $file = Join-Path $dir 'seccomp.json'
         try {
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -290,15 +308,15 @@ function Main {
         if ($Profile) { $a += @('--security-opt', "seccomp=$Profile") }
         $a += @('-p', "127.0.0.1:${Port}:6900")
         if (-not $NoRdp) { $a += @('-p', '127.0.0.1:3390-3399:3390-3399') }
-        if ($Port -ne 6900) { $a += @('-e', "KITTYBOX_PUBLIC_PORT=$Port") }
+        if ($Port -ne 6900) { $a += @('-e', "TRUMANBOX_PUBLIC_PORT=$Port") }
         $a += @('-v', "${Volume}:/data", $Image)
         $out = Run docker @a
         return @{ Ok = ($script:LastCode -eq 0); Out = $out }
     }
 
     function Create {
-        Say 'Starting KittyBox (the first run downloads the image, about 500 MB)...' `
-            'Levantando KittyBox (la primera vez descarga la imagen, unos 500 MB)...'
+        Say 'Starting TrumanBox (the first run downloads the image, about 500 MB)...' `
+            'Levantando TrumanBox (la primera vez descarga la imagen, unos 500 MB)...'
         if ($seccomp) {
             $r = StartContainer $seccomp
             if ($r.Ok) { return $true }
@@ -316,8 +334,8 @@ function Main {
 
     $updated = $false
     if ($exists) {
-        Say 'KittyBox is already installed: checking for a newer image...' `
-            'KittyBox ya est\u00e1 instalado: buscando una imagen m\u00e1s nueva...'
+        Say 'TrumanBox is already installed: checking for a newer image...' `
+            'TrumanBox ya est\u00e1 instalado: buscando una imagen m\u00e1s nueva...'
         Run docker pull $Image | Out-Null   # an image built on this machine has no registry to pull from
         $runningImage = (Run docker inspect --format '{{.Image}}' $Name).Trim()
         $latestImage = (Run docker image inspect --format '{{.Id}}' $Image).Trim()
@@ -326,7 +344,7 @@ function Main {
             Say "Updating: the container is made again with the new image; the data stays in the volume $Volume." `
                 "Actualizando: el contenedor se vuelve a crear con la imagen nueva; los datos quedan en el volumen $Volume."
             $oldVersion = ''
-            if ((Run docker exec $Name kittybox status) -match '(?m)^kittybox (\S+)') { $oldVersion = $Matches[1] }
+            if ((Run docker exec $Name trumanbox status) -match '(?m)^trumanbox (\S+)') { $oldVersion = $Matches[1] }
             Run docker stop $Name | Out-Null   # a clean stop: every Chromium writes its cookies and session to disk
             Run docker rm -f $Name | Out-Null
             if (-not (Create)) { return }
@@ -338,7 +356,7 @@ function Main {
         if (-not (Create)) { return }
     }
 
-    Say 'Waiting for KittyBox to answer...' 'Esperando a que KittyBox responda...'
+    Say 'Waiting for TrumanBox to answer...' 'Esperando a que TrumanBox responda...'
     $healthy = $false
     for ($i = 0; $i -lt 60; $i++) {
         try {
@@ -349,16 +367,16 @@ function Main {
     }
     if (-not $healthy) {
         Write-Host (Run docker logs --tail 30 $Name)
-        Say "KittyBox did not answer on port $Port within two minutes. Its last log lines are above." `
-            "KittyBox no respondi\u00f3 en el puerto $Port en dos minutos. Sus \u00faltimas l\u00edneas de log est\u00e1n arriba."
+        Say "TrumanBox did not answer on port $Port within two minutes. Its last log lines are above." `
+            "TrumanBox no respondi\u00f3 en el puerto $Port en dos minutos. Sus \u00faltimas l\u00edneas de log est\u00e1n arriba."
         return
     }
 
     # First-run setup: the admin password and the first two boxes. It works once.
     $password = ''
-    $out = Run docker exec $Name kittybox setup --generate --boxes 'work,personal' --lang $Lang --json
+    $out = Run docker exec $Name trumanbox setup --generate --boxes 'work,personal' --lang $Lang --json
     if ($script:LastCode -ne 0 -and $out -match 'unrecognized arguments') {   # an older image, without --lang
-        $out = Run docker exec $Name kittybox setup --generate --boxes 'work,personal' --json
+        $out = Run docker exec $Name trumanbox setup --generate --boxes 'work,personal' --json
     }
     if ($script:LastCode -eq 0) {
         if ($out -match '"admin_password":\s*"([^"]*)"') { $password = $Matches[1] }
@@ -368,9 +386,9 @@ function Main {
         return
     }
 
-    $panel = "http://kittybox.localhost:$Port"
+    $panel = "http://trumanbox.localhost:$Port"
     $viewers = @()
-    $info = Run docker exec $Name kittybox connect-info --json
+    $info = Run docker exec $Name trumanbox connect-info --json
     if ($script:LastCode -eq 0) {
         $viewers = @([regex]::Matches($info, '"viewer_url":\s*"([^"]*)"') | ForEach-Object { $_.Groups[1].Value })
     }
@@ -379,12 +397,12 @@ function Main {
     $claudeOk = $false
     $codexOk = $false
     if (-not $NoAgent) {
-        $token = ((Run docker exec $Name kittybox token) -split "`n" | Where-Object { $_.Trim() } | Select-Object -Last 1)
+        $token = ((Run docker exec $Name trumanbox token) -split "`n" | Where-Object { $_.Trim() } | Select-Object -Last 1)
         if ($script:LastCode -ne 0) { $token = '' }
         if ($token) { $token = $token.Trim() }
         if ($token -and (Have 'claude')) {
-            Run claude mcp remove kittybox -s user | Out-Null
-            Run claude mcp add --transport http -s user kittybox "http://localhost:$Port/mcp" --header "Authorization: Bearer $token" | Out-Null
+            Run claude mcp remove trumanbox -s user | Out-Null
+            Run claude mcp add --transport http -s user trumanbox "http://localhost:$Port/mcp" --header "Authorization: Bearer $token" | Out-Null
             $claudeOk = $script:LastCode -eq 0
         }
         if ($token -and (Have 'codex')) {
@@ -394,11 +412,11 @@ function Main {
             $config = Join-Path $codexDir 'config.toml'
             $text = ''
             if (Test-Path $config) { $text = [IO.File]::ReadAllText($config) }
-            if ($text -notmatch '(?m)^\[mcp_servers\.kittybox\]') {
-                $table = "`n[mcp_servers.kittybox]`nurl = `"http://localhost:$Port/mcp`"`nbearer_token_env_var = `"KITTYBOX_TOKEN`"`n"
+            if ($text -notmatch '(?m)^\[mcp_servers\.trumanbox\]') {
+                $table = "`n[mcp_servers.trumanbox]`nurl = `"http://localhost:$Port/mcp`"`nbearer_token_env_var = `"TRUMANBOX_TOKEN`"`n"
                 [IO.File]::AppendAllText($config, $table, (New-Object System.Text.UTF8Encoding $false))
             }
-            [Environment]::SetEnvironmentVariable('KITTYBOX_TOKEN', $token, 'User')
+            [Environment]::SetEnvironmentVariable('TRUMANBOX_TOKEN', $token, 'User')
             $codexOk = $true
         }
         $token = ''
@@ -406,10 +424,10 @@ function Main {
 
     # ------------------------------------------------------------------ what to do next
     Write-Host ''
-    Say 'KittyBox is running.' 'KittyBox est\u00e1 corriendo.'
+    Say 'TrumanBox is running.' 'TrumanBox est\u00e1 corriendo.'
     if ($updated) {
         $newVersion = '?'
-        if ((Run docker exec $Name kittybox status) -match '(?m)^kittybox (\S+)') { $newVersion = $Matches[1] }
+        if ((Run docker exec $Name trumanbox status) -match '(?m)^trumanbox (\S+)') { $newVersion = $Matches[1] }
         if (-not $oldVersion) { $oldVersion = '?' }
         Say "  Updated:   $oldVersion -> $newVersion (boxes, logins and settings kept)" `
             "  Actualizado: $oldVersion -> $newVersion (boxes, sesiones y ajustes conservados)"
@@ -423,13 +441,13 @@ function Main {
         Say '             replace it with one of your own the first time you sign in.' `
             '               ofrece cambiarla por una tuya la primera vez que entras.'
     } else {
-        Say '  Password:  the one chosen when KittyBox was first set up.' `
-            '  Contrase\u00f1a:  la que se eligi\u00f3 cuando KittyBox se configur\u00f3 por primera vez.'
+        Say '  Password:  the one chosen when TrumanBox was first set up.' `
+            '  Contrase\u00f1a:  la que se eligi\u00f3 cuando TrumanBox se configur\u00f3 por primera vez.'
     }
-    if ($claudeOk) { Say '  Claude Code: connected (MCP server "kittybox").' '  Claude Code: conectado (servidor MCP "kittybox").' }
+    if ($claudeOk) { Say '  Claude Code: connected (MCP server "trumanbox").' '  Claude Code: conectado (servidor MCP "trumanbox").' }
     if ($codexOk) {
-        Say '  Codex: connected (config.toml, and the KITTYBOX_TOKEN user variable: open a new terminal).' `
-            '  Codex: conectado (config.toml, y la variable de usuario KITTYBOX_TOKEN: abre una terminal nueva).'
+        Say '  Codex: connected (config.toml, and the TRUMANBOX_TOKEN user variable: open a new terminal).' `
+            '  Codex: conectado (config.toml, y la variable de usuario TRUMANBOX_TOKEN: abre una terminal nueva).'
     }
     if (-not $claudeOk -and -not $codexOk) {
         Say '  Agent: not connected from here. The panel shows the command under "Connect your agent".' `
@@ -440,8 +458,8 @@ function Main {
     Say '  1. Open a box and sign in to the sites you want your agent to use there:' `
         '  1. Abre una box e inicia sesi\u00f3n en los sitios que quieres que tu agente use ah\u00ed:'
     if ($viewers.Count -gt 0) { $viewers | ForEach-Object { Write-Host "       $_" } } else { Write-Host "       $panel" }
-    Say '  2. Start a NEW session of your agent (its KittyBox tools load when a session starts).' `
-        '  2. Abre una sesi\u00f3n NUEVA de tu agente (las herramientas de KittyBox cargan al iniciar la sesi\u00f3n).'
+    Say '  2. Start a NEW session of your agent (its TrumanBox tools load when a session starts).' `
+        '  2. Abre una sesi\u00f3n NUEVA de tu agente (las herramientas de TrumanBox cargan al iniciar la sesi\u00f3n).'
     Say '  3. Ask it: "List my boxes", or "In the work box, open example.com and tell me the page title".' `
         '  3. P\u00eddele: "Lista mis boxes", o "En la box work, abre example.com y dime el t\u00edtulo de la p\u00e1gina".'
     Write-Host ''

@@ -9,14 +9,14 @@ import struct
 
 import pytest
 
-from kittybox import config, runtime, secrets
-from kittybox.config import Box
+from trumanbox import config, runtime, secrets
+from trumanbox.config import Box
 
 
 @pytest.fixture(autouse=True)
 def data(tmp_path, monkeypatch):
-    monkeypatch.setenv("KITTYBOX_DATA", str(tmp_path / "data"))
-    monkeypatch.setenv("KITTYBOX_RUN", str(tmp_path / "run"))
+    monkeypatch.setenv("TRUMANBOX_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("TRUMANBOX_RUN", str(tmp_path / "run"))
     return tmp_path
 
 
@@ -43,7 +43,7 @@ def test_vnc_password_file_matches_vncpasswd():
 
 def test_secrets_file_is_private_and_stable():
     token = secrets.agent_token()
-    assert token.startswith("kb_") and len(token) > 30
+    assert token.startswith("tb_") and len(token) > 30
     assert stat.S_IMODE(secrets.path().stat().st_mode) == 0o600
     assert secrets.agent_token() == token
     assert secrets.check_agent_token(token)
@@ -116,7 +116,7 @@ def test_browser_args():
 
 
 def test_browser_extra_args_from_env(monkeypatch):
-    monkeypatch.setenv("KITTYBOX_CHROMIUM_ARGS", "--lang=es --proxy-server='http://127.0.0.1:3128'")
+    monkeypatch.setenv("TRUMANBOX_CHROMIUM_ARGS", "--lang=es --proxy-server='http://127.0.0.1:3128'")
     args = runtime.browser_args(BOX, 800, 600, sandbox=True)
     assert "--lang=es" in args and "--proxy-server=http://127.0.0.1:3128" in args
     assert args[-1] == "--restore-last-session" and "about:blank" not in args, "every start reopens what was open"
@@ -475,19 +475,19 @@ def test_container_memory_from_cgroup_then_from_the_machine(tmp_path, monkeypatc
     (cg / "memory.max").write_text("4294967296\n")
     (cg / "memory.current").write_text(str(3 * 1024 ** 3) + "\n")
     (cg / "memory.stat").write_text("anon 100\ninactive_file 1073741824\nactive_file 5\n")
-    monkeypatch.setenv("KITTYBOX_CGROUP", str(cg))
+    monkeypatch.setenv("TRUMANBOX_CGROUP", str(cg))
     assert runtime.container_memory() == {"used_mb": 2048.0, "limit_mb": 4096.0, "percent": 50.0}, \
         "cache the kernel can drop at once is not use"
 
     (cg / "memory.max").write_text("max\n")  # no limit on the container: the machine's memory stands in
     meminfo = tmp_path / "meminfo"
     meminfo.write_text("MemTotal:       8388608 kB\nMemFree:         100 kB\nMemAvailable:   2097152 kB\n")
-    monkeypatch.setenv("KITTYBOX_MEMINFO", str(meminfo))
+    monkeypatch.setenv("TRUMANBOX_MEMINFO", str(meminfo))
     assert runtime.container_memory() == {"used_mb": 6144.0, "limit_mb": 8192.0, "percent": 75.0}
 
-    monkeypatch.setenv("KITTYBOX_CGROUP", str(tmp_path / "none"))
+    monkeypatch.setenv("TRUMANBOX_CGROUP", str(tmp_path / "none"))
     assert runtime.container_memory()["percent"] == 75.0
-    monkeypatch.setenv("KITTYBOX_MEMINFO", str(tmp_path / "none"))
+    monkeypatch.setenv("TRUMANBOX_MEMINFO", str(tmp_path / "none"))
     assert runtime.container_memory() == {"used_mb": None, "limit_mb": None, "percent": None}
 
 
@@ -616,13 +616,13 @@ def test_old_data_is_migrated_once_with_a_backup_and_newer_data_is_left_alone(da
            'autonomy = "full"\nidle_sleep_minutes = 0\n\n[boxes.qa]\nindex = 3\npurpose = ""\nautonomy = "ask"\n')
     config.path().parent.mkdir(parents=True, exist_ok=True)
     config.path().write_text(old)  # written before the schema number existed
-    monkeypatch.setenv("KITTYBOX_PUBLIC_PORT", "7000")  # the environment is not baked into the file
+    monkeypatch.setenv("TRUMANBOX_PUBLIC_PORT", "7000")  # the environment is not baked into the file
 
     assert config.migrate() == (0, config.SCHEMA)
     assert config.path().with_name("config.toml.bak-0").read_text() == old
     text = config.path().read_text()
     assert f"schema = {config.SCHEMA}\n" in text and "public_port = 16900" in text
-    monkeypatch.delenv("KITTYBOX_PUBLIC_PORT")
+    monkeypatch.delenv("TRUMANBOX_PUBLIC_PORT")
     cfg = config.load()
     work, qa = cfg.boxes["work"], cfg.boxes["qa"]
     assert (work.index, work.purpose, work.autonomy, work.idle_sleep_minutes, work.show_pointer) == (1, "Mail", "full", 0, True)
@@ -637,6 +637,6 @@ def test_old_data_is_migrated_once_with_a_backup_and_newer_data_is_left_alone(da
 
     newer = config.path().read_text().replace(f"schema = {config.SCHEMA}", f"schema = {config.SCHEMA + 5}")
     config.path().write_text(newer)
-    with pytest.raises(config.NewerData, match="newer KittyBox"):
+    with pytest.raises(config.NewerData, match="newer TrumanBox"):
         config.migrate()
     assert config.path().read_text() == newer, "data from a newer version is never touched"

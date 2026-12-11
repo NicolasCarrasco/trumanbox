@@ -1,6 +1,6 @@
-# Contributing to KittyBox
+# Contributing to TrumanBox
 
-Thanks for looking under the lid. KittyBox is maintained by one person, so the most useful contributions are the
+Thanks for looking under the lid. TrumanBox is maintained by one person, so the most useful contributions are the
 ones that are easy to verify: a bug report with a failing case, a fix with a test, a tested setup for a client
 or platform the maintainer does not use every day.
 
@@ -9,8 +9,8 @@ By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 ## Ways to help
 
 - **Report a bug.** Use the bug template; the environment fields matter (architecture, Docker version, client).
-- **Report a platform.** KittyBox is tested on Linux amd64 and on Windows 11 with Docker Desktop. macOS and arm64
-  are next. "It works on X" with the output of `kittybox status` is a welcome issue.
+- **Report a platform.** TrumanBox is tested on Linux amd64 and on Windows 11 with Docker Desktop. macOS and arm64
+  are next. "It works on X" with the output of `trumanbox status` is a welcome issue.
 - **Test an MCP client.** Claude Code and Codex CLI are tested end to end. If you connect another client, send
   the exact configuration that worked to [docs/connect-your-agent.md](docs/connect-your-agent.md).
 - **Fix or improve something.** For anything larger than a small fix, open an issue first so we agree on the
@@ -20,13 +20,13 @@ By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 ## Repository layout
 
 ```
-kittybox/            the Python package
+trumanbox/            the Python package
   config.py          boxes and settings (shared by every part)
   secrets.py         passwords, tokens, panel sessions
   runtime.py         start, stop and revive a box; screenshots; screen input
-  daemon.py          kittyboxd: the aiohttp app and the supervisor
+  daemon.py          trumanboxd: the aiohttp app and the supervisor
   api.py             /api/*, the viewer page and its websocket, static files
-  cli.py             the `kittybox` command
+  cli.py             the `trumanbox` command
   mcp/               the MCP gateway: HTTP transport, sessions, DevTools filter, windows, tools
   web/               the panel: static files, no build step
 docker/              Dockerfile, entrypoint, compose.yaml
@@ -44,8 +44,8 @@ change that file in the same commit.** [docs/MCP.md](docs/MCP.md) records how th
 You need Python 3.11 or later, Node 22, and Docker for anything that touches real boxes.
 
 ```bash
-git clone https://github.com/NicolasCarrasco/kittybox
-cd kittybox
+git clone https://github.com/NicolasCarrasco/trumanbox
+cd trumanbox
 python3 -m venv .venv
 .venv/bin/pip install -e ".[test]"
 npm ci                                   # @playwright/mcp, pinned in package.json
@@ -77,15 +77,15 @@ The display, DevTools port and HTTP port they use are at the top of `tests/mcp_s
 Build the image, start a container on spare ports, run the setup wizard, then point the live tests at it:
 
 ```bash
-docker build -f docker/Dockerfile -t kittybox:dev .
-docker build -f docker/Dockerfile --target test -t kittybox:dev-test .    # adds an RDP client
-docker run -d --name kittybox-dev --shm-size=1g --stop-timeout 30 \
+docker build -f docker/Dockerfile -t trumanbox:dev .
+docker build -f docker/Dockerfile --target test -t trumanbox:dev-test .    # adds an RDP client
+docker run -d --name trumanbox-dev --shm-size=1g --stop-timeout 30 \
   -p 127.0.0.1:16900:6900 -p 127.0.0.1:13390-13399:3390-3399 \
-  -e KITTYBOX_PUBLIC_PORT=16900 -e KITTYBOX_PUBLIC_RDP_BASE=13389 \
-  -v kittybox-dev-data:/data kittybox:dev
+  -e TRUMANBOX_PUBLIC_PORT=16900 -e TRUMANBOX_PUBLIC_RDP_BASE=13389 \
+  -v trumanbox-dev-data:/data trumanbox:dev
 
-KITTYBOX_LIVE_URL=http://127.0.0.1:16900 KITTYBOX_LIVE_CONTAINER=kittybox-dev \
-KITTYBOX_LIVE_RDP_IMAGE=kittybox:dev-test .venv/bin/python -m pytest tests/test_runtime_live.py
+TRUMANBOX_LIVE_URL=http://127.0.0.1:16900 TRUMANBOX_LIVE_CONTAINER=trumanbox-dev \
+TRUMANBOX_LIVE_RDP_IMAGE=trumanbox:dev-test .venv/bin/python -m pytest tests/test_runtime_live.py
 ```
 
 Use a throwaway volume for this, never the one that holds your real logins.
@@ -102,8 +102,8 @@ More in [plugin/README.md](plugin/README.md).
 
 ### The panel and the landing page
 
-Both are static files with no build step. Edit `kittybox/web/` and reload; edit `site/` and open
-`site/index.html`. User-facing strings of the panel live in `kittybox/web/i18n.js`: add every key to both `en`
+Both are static files with no build step. Edit `trumanbox/web/` and reload; edit `site/` and open
+`site/index.html`. User-facing strings of the panel live in `trumanbox/web/i18n.js`: add every key to both `en`
 and `es`.
 
 ## What a good change looks like
@@ -124,12 +124,12 @@ and `es`.
 Please do not send these; they will be declined:
 
 - Stealth or anti-detection patches, fingerprint spoofing, captcha solvers.
-- Changes that make KittyBox listen on public interfaces by default, or that add an unauthenticated mode.
+- Changes that make TrumanBox listen on public interfaces by default, or that add an unauthenticated mode.
 - Telemetry, analytics or update checks.
 
 ## Sign your commits (DCO)
 
-KittyBox uses the [Developer Certificate of Origin](https://developercertificate.org/) instead of a contributor
+TrumanBox uses the [Developer Certificate of Origin](https://developercertificate.org/) instead of a contributor
 agreement. It is a statement that you wrote the change, or otherwise have the right to submit it under the
 project's license. Add it to every commit with `-s`:
 

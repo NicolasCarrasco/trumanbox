@@ -1,14 +1,14 @@
 """Shared pieces of the MCP gateway tests: a fake runtime, a tiny MCP client and the fixtures.
 
-The fake runtime stands in for ``kittybox.runtime``: it runs one real Chrome on an Xvfb display and
+The fake runtime stands in for ``trumanbox.runtime``: it runs one real Chrome on an Xvfb display and
 "revives" it when it is killed. Everything it starts is killed by PID at the end.
 
 Environment (all optional):
-    KITTYBOX_TEST_DISPLAY   X display number for the test browser (default 61)
-    KITTYBOX_TEST_CDP_PORT  CDP port of the test browser (default 9461); the box index is port - 9200
-    KITTYBOX_TEST_PORT      port of the test HTTP server (default 16961)
-    KITTYBOX_TEST_DIR       scratch directory (default: a temp dir)
-    KITTYBOX_TEST_BROWSER   browser binary (default: google-chrome, chromium, chromium-browser)
+    TRUMANBOX_TEST_DISPLAY   X display number for the test browser (default 61)
+    TRUMANBOX_TEST_CDP_PORT  CDP port of the test browser (default 9461); the box index is port - 9200
+    TRUMANBOX_TEST_PORT      port of the test HTTP server (default 16961)
+    TRUMANBOX_TEST_DIR       scratch directory (default: a temp dir)
+    TRUMANBOX_TEST_BROWSER   browser binary (default: google-chrome, chromium, chromium-browser)
 """
 from __future__ import annotations
 
@@ -29,25 +29,25 @@ import pytest
 import pytest_asyncio
 from aiohttp import web
 
-DISPLAY = ":" + os.environ.get("KITTYBOX_TEST_DISPLAY", "61")
-CDP_PORT = int(os.environ.get("KITTYBOX_TEST_CDP_PORT", "9461"))
-HTTP_PORT = int(os.environ.get("KITTYBOX_TEST_PORT", "16961"))
+DISPLAY = ":" + os.environ.get("TRUMANBOX_TEST_DISPLAY", "61")
+CDP_PORT = int(os.environ.get("TRUMANBOX_TEST_CDP_PORT", "9461"))
+HTTP_PORT = int(os.environ.get("TRUMANBOX_TEST_PORT", "16961"))
 TOKEN = "test-agent-token"
 BOX = "work"
 ROOT = Path(__file__).resolve().parent.parent
-SCRATCH = Path(os.environ.get("KITTYBOX_TEST_DIR") or tempfile.mkdtemp(prefix="kittybox-mcp-test-"))
+SCRATCH = Path(os.environ.get("TRUMANBOX_TEST_DIR") or tempfile.mkdtemp(prefix="trumanbox-mcp-test-"))
 
-os.environ["KITTYBOX_DATA"] = str(SCRATCH / "data")
-from kittybox import config  # noqa: E402  (after KITTYBOX_DATA is set)
-from kittybox import mcp  # noqa: E402
-from kittybox.mcp import windows  # noqa: E402
+os.environ["TRUMANBOX_DATA"] = str(SCRATCH / "data")
+from trumanbox import config  # noqa: E402  (after TRUMANBOX_DATA is set)
+from trumanbox import mcp  # noqa: E402
+from trumanbox.mcp import windows  # noqa: E402
 
 
 SCREEN_TOOLS = ("Xvfb", "xdotool", "xwd", "xwininfo")  # what the fake runtime runs besides the browser
 
 
 def browser_binary() -> str | None:
-    for name in (os.environ.get("KITTYBOX_TEST_BROWSER"), "google-chrome", "chromium", "chromium-browser"):
+    for name in (os.environ.get("TRUMANBOX_TEST_BROWSER"), "google-chrome", "chromium", "chromium-browser"):
         if name and shutil.which(name):
             return shutil.which(name)
     return None
@@ -89,7 +89,7 @@ def _xwd_to_png(xwd: bytes) -> bytes:
 
 
 class FakeRuntime:
-    """The part of ``kittybox.runtime`` the gateway uses, for one box, without containers."""
+    """The part of ``trumanbox.runtime`` the gateway uses, for one box, without containers."""
 
     def __init__(self) -> None:
         self.xvfb: subprocess.Popen | None = None

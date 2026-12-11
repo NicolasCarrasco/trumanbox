@@ -16,9 +16,9 @@ import pytest
 
 from mcp_support import (CDP_PORT, HTTP_PORT, BOX, McpClient, browser_pages, browser_rig, child_pids, page, ref,  # noqa: F401
                          rig, until)
-from kittybox import mcp
-from kittybox.mcp import session as session_mod
-from kittybox.mcp import windows
+from trumanbox import mcp
+from trumanbox.mcp import session as session_mod
+from trumanbox.mcp import windows
 
 pytestmark = pytest.mark.asyncio(loop_scope="module")
 
@@ -211,7 +211,7 @@ async def test_quiet_session_loses_playwright_but_keeps_its_windows(browser_rig)
     a = await rig.client("agent-a")
     await a.tool("browser_navigate", {"url": page("A")})
     child, pa = await child_of(rig, a), rig.owned(a)
-    rig.session(a).last_used = time.time() - 11 * 60  # KITTYBOX_PLAYWRIGHT_IDLE_S defaults to 10 min
+    rig.session(a).last_used = time.time() - 11 * 60  # TRUMANBOX_PLAYWRIGHT_IDLE_S defaults to 10 min
     assert await rig.gateway.reap() == 0, "the session itself is not expired"
     assert child not in child_pids() and pa <= set(await browser_pages())
     snap = await a.tool("browser_snapshot")
@@ -396,19 +396,19 @@ async def test_screen_tools_use_the_real_mouse_and_keyboard(browser_rig):
     assert (rig.runtime.top_window() or "").startswith("empty"), "its window was raised for the capture"
 
     assert not (await a.tool("screen_click", {"x": 500, "y": 400}))["isError"]
-    assert not (await a.tool("screen_type", {"text": "hello kittybox"}))["isError"]
+    assert not (await a.tool("screen_type", {"text": "hello trumanbox"}))["isError"]
 
     async def title() -> str:
         return titles(await browser_pages(), rig.owned(a))[0]
 
     async def typed() -> bool:
-        return await title() == "hello kittybox"
+        return await title() == "hello trumanbox"
 
     assert await until(typed), await title()
     assert not (await a.tool("screen_key", {"keys": "Return"}))["isError"]
 
     async def entered() -> bool:
-        return await title() == "hello kittybox!"
+        return await title() == "hello trumanbox!"
 
     assert await until(entered), await title()
     assert not (await a.tool("screen_scroll", {"direction": "down", "amount": 2}))["isError"]
@@ -419,7 +419,7 @@ async def test_screen_tools_use_the_real_mouse_and_keyboard(browser_rig):
     assert time.time() - started < 8, "it waited for seconds, not for minutes"
     assert (rig.runtime.top_window() or "").startswith("B:"), "B's window was raised before B's click"
     assert not (await b.tool("screen_key", {"keys": "x"}))["isError"]
-    assert await title() == "hello kittybox!", "B's mouse and keyboard never landed on A's page"
+    assert await title() == "hello trumanbox!", "B's mouse and keyboard never landed on A's page"
     assert rig.state.focus()["session"] == b.public_id()
 
     # And back: A's next call raises A's window again and types into A's page.
@@ -427,7 +427,7 @@ async def test_screen_tools_use_the_real_mouse_and_keyboard(browser_rig):
     assert (rig.runtime.top_window() or "").startswith("hello"), "A's window is on top for A's call"
 
     async def typed_again() -> bool:
-        return await title() == "hello kittybox again"
+        return await title() == "hello trumanbox again"
 
     assert await until(typed_again), await title()
     assert (await a.tool("screen_click", {"x": "left"}))["code"] == "invalid_arguments"
@@ -445,7 +445,7 @@ async def test_screen_tools_use_the_real_mouse_and_keyboard(browser_rig):
     started = time.time()
     assert (await b.tool("screen_click", {"x": 500, "y": 400}))["code"] == "focus_held"
     assert time.time() - started < 2, "no waiting for a hold that lasts minutes"
-    assert await title() == "hello kittybox again"
+    assert await title() == "hello trumanbox again"
 
     await a.tool("box_focus", {"action": "release"})
     assert not (await b.tool("screen_capture"))["isError"]

@@ -3,12 +3,12 @@
 ## ¿Qué es exactamente una box?
 
 Un usuario de Linux, una pantalla virtual y un Chromium con su propio perfil, dentro del contenedor de
-KittyBox. Desde afuera se comporta como un computador pequeño: tiene una pantalla que puedes mirar, teclado y
+TrumanBox. Desde afuera se comporta como un computador pequeño: tiene una pantalla que puedes mirar, teclado y
 mouse, un navegador que conserva las sesiones y una carpeta de descargas.
 
 ## ¿Se envía algo a la nube?
 
-No. KittyBox corre en tu máquina o en tu servidor, y KittyBox por sí mismo no se comunica con nadie: no hay
+No. TrumanBox corre en tu máquina o en tu servidor, y TrumanBox por sí mismo no se comunica con nadie: no hay
 cuenta ni telemetría. El único tráfico es el de los navegadores de tus boxes, más el de tus agentes hablando
 con su proveedor de modelos, como siempre. Las capturas y el contenido de las páginas que lee un agente llegan
 al modelo de ese agente, igual que cualquier otra cosa que lea.
@@ -16,7 +16,7 @@ al modelo de ese agente, igual que cualquier otra cosa que lea.
 ## ¿Qué agentes funcionan?
 
 Claude Code, en la terminal y en la aplicación de escritorio, y Codex CLI: los dos están probados de punta a
-punta y el instalador los conecta. KittyBox habla MCP estándar por HTTP con un token, así que cualquier otro
+punta y el instalador los conecta. TrumanBox habla MCP estándar por HTTP con un token, así que cualquier otro
 cliente que admita un servidor MCP remoto puede usar el JSON genérico de
 [Conecta tu agente](connect-your-agent.md#cualquier-otro-cliente); el proyecto todavía no los prueba. ChatGPT
 necesita una dirección pública y llega con el túnel administrado de la hoja de ruta.
@@ -25,12 +25,12 @@ necesita una dirección pública y llega con el túnel administrado de la hoja d
 
 Chromium por defecto: el paquete `chromium` de Debian, una compilación común, que se actualiza al reconstruir
 la imagen. Viene sin Widevine, así que lo esperable es que el video protegido con DRM no se reproduzca. Google
-Chrome es opcional: agrégalo a la imagen y define `KITTYBOX_BROWSER=chrome`.
+Chrome es opcional: agrégalo a la imagen y define `TRUMANBOX_BROWSER=chrome`.
 
 ## ¿Cuántas boxes puedo correr?
 
 Hasta 10 por contenedor. El límite real es la memoria: como regla práctica, calcula 2 GB para la primera box y
-1 GB por cada una adicional. Medido en el sistema del que nació KittyBox, una box sin uso ocupa entre 110 y
+1 GB por cada una adicional. Medido en el sistema del que nació TrumanBox, una box sin uso ocupa entre 110 y
 360 MB, y una con pestañas pesadas, entre 1 y 2 GB.
 
 ## ¿Qué pasa con una box que nadie está usando?
@@ -56,7 +56,7 @@ cliente. Evita que un agente use la cuenta equivocada, y borrar una box elimina 
 
 Trabaja la página con las mismas herramientas que cualquier otra. Cuando se queda atascado, o necesita algo que
 solo tú tienes (una contraseña, un código en tu teléfono), te la entrega: `box_view` trae su ventana al frente y
-te da el enlace del visor y la dirección RDP; tú haces ese paso y el agente sigue. KittyBox no trae
+te da el enlace del visor y la dirección RDP; tú haces ese paso y el agente sigue. TrumanBox no trae
 solucionador de captchas ni camuflaje.
 
 ## ¿Puede un agente hacer daño?
@@ -68,7 +68,7 @@ qué cuentas pones en qué box.
 
 ## ¿Los sitios lo detectan como automatización?
 
-KittyBox no intenta esconderse. Es un Chromium sin modificar, en una pantalla común, con tu sesión de siempre, manejado
+TrumanBox no intenta esconderse. Es un Chromium sin modificar, en una pantalla común, con tu sesión de siempre, manejado
 por el protocolo de DevTools. Los términos de cada sitio valen para ti, hagas clic tú o tu agente.
 
 ## ¿Funciona en Mac, en Windows, en una Raspberry Pi?
@@ -85,7 +85,7 @@ el servicio corra como root para crear un usuario por box. Docker es la forma co
 
 ## ¿Cómo actualizo?
 
-Baja la imagen nueva y vuelve a crear el contenedor con el mismo `docker run` con que instalaste. El volumen `kittybox-data`
+Baja la imagen nueva y vuelve a crear el contenedor con el mismo `docker run` con que instalaste. El volumen `trumanbox-data`
 conserva las boxes, las sesiones y los secretos. Ver [Inicio rápido](quickstart.md#el-día-a-día).
 
 ## ¿Cómo lo mudo a otra máquina?
@@ -100,8 +100,8 @@ cifrado o aceptas lo que significa una copia del disco. Ver [Acceso remoto](remo
 ## ¿Está encendido el sandbox de Chromium?
 
 Depende de cómo levantes el contenedor. Con el `docker run` simple, no: la configuración por defecto de Docker
-lo bloquea, y KittyBox oculta la barra de advertencia que Chromium mostraría. Con el comando recomendado o con
-Compose, sí: el perfil `docker/seccomp.json` incluido lo deja correr. `docker exec kittybox kittybox status`
+lo bloquea, y TrumanBox oculta la barra de advertencia que Chromium mostraría. Con el comando recomendado o con
+Compose, sí: el perfil `docker/seccomp.json` incluido lo deja correr. `docker exec trumanbox trumanbox status`
 imprime cuál es el caso. Ver
 [Solución de problemas](troubleshooting.md#el-sandbox-de-chromium-está-apagado).
 
@@ -116,6 +116,6 @@ ruta.
 Es Apache-2.0 y no hay edición de pago. Lo mantiene una sola persona, y las contribuciones son bienvenidas:
 mira [CONTRIBUTING.md](../../CONTRIBUTING.md) (en inglés).
 
-## ¿Por qué un gato?
+## ¿Por qué el nombre?
 
-A los gatos les encantan las cajas. Este es un robot, y trabaja ahí adentro.
+Truman es el robot de los dibujos. Cada box es el pequeño mundo donde trabaja, y tú puedes mirar cuando quieras.

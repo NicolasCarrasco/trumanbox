@@ -54,7 +54,7 @@ No pegues contraseñas en un chat. El visor es el lugar para eso.
 | Cookies y sesiones de los sitios | Sí, en el perfil de la box, en tu disco |
 | Almacenamiento de los sitios, historial y permisos que diste | Sí |
 | Descargas | Sí, en la carpeta de descargas de la box |
-| Entre `docker stop` y `docker start`, reinicios y actualizaciones de la imagen | Sí, mientras exista el volumen `kittybox-data` |
+| Entre `docker stop` y `docker start`, reinicios y actualizaciones de la imagen | Sí, mientras exista el volumen `trumanbox-data` |
 | Después de borrar una box | Sí, salvo que marques **Eliminar también el perfil del navegador**. Crear una box con el mismo nombre trae de vuelta las sesiones |
 
 Un sitio igual puede cerrar una sesión por su lado (por tiempo, o con "cerrar sesión en todos los

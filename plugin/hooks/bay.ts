@@ -1,6 +1,6 @@
 // Plain functions the pane is built on: no `$`, no engine types, so the same
 // file runs under `claude plugin test` and under plain Node against a live
-// KittyBox (see ../tests/live-check.mjs).
+// TrumanBox (see ../tests/live-check.mjs).
 
 export type BoxState = 'up' | 'asleep' | 'degraded' | 'down' | 'unknown'
 
@@ -85,11 +85,11 @@ const hostOf = (base: string): string => {
   return host === '127.0.0.1' || host === '[::1]' ? 'localhost' : host
 }
 
-/** Whether that KittyBox runs on this machine: only then can its container be asked for the token. */
+/** Whether that TrumanBox runs on this machine: only then can its container be asked for the token. */
 export const isLocal = (base: string): boolean =>
   /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(base)
 
-/** The agent token in what `kittybox token` printed (its last line), or null. */
+/** The agent token in what `trumanbox token` printed (its last line), or null. */
 export const readToken = (printed: string): string | null => {
   const last = printed
     .split('\n')
@@ -102,7 +102,7 @@ export const readToken = (printed: string): string | null => {
 
 /** A Docker container name, or null: it becomes an argument of `docker exec`. */
 export const containerName = (raw: unknown): string | null => {
-  const name = text(raw).trim() || 'kittybox'
+  const name = text(raw).trim() || 'trumanbox'
 
   return /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(name) ? name : null
 }
@@ -191,7 +191,7 @@ export const parseState = (body: string): Bay => {
   const raw: unknown = JSON.parse(body)
 
   if (!isRecord(raw) || !Array.isArray(raw['boxes'])) {
-    throw new Error('not a KittyBox state document')
+    throw new Error('not a TrumanBox state document')
   }
 
   return {
@@ -209,20 +209,20 @@ export const pickBoxes = (boxes: BoxInfo[], wanted: readonly string[]): BoxInfo[
   wanted.length === 0 ? boxes : boxes.filter(box => wanted.includes(box.name))
 
 /**
- * The box a tool call drives. With the single server `kittybox` (what /kittybox:connect
- * registers) it is the call's `box` argument: `mcp__kittybox__browser_click` with
+ * The box a tool call drives. With the single server `trumanbox` (what /trumanbox:connect
+ * registers) it is the call's `box` argument: `mcp__trumanbox__browser_click` with
  * `{box: "work"}` gives `work`. With a server per box it is in the server's name:
- * `mcp__kittybox-work__...`. A KittyBox tool that names no box (`boxes_list`) gives an
+ * `mcp__trumanbox-work__...`. A TrumanBox tool that names no box (`boxes_list`) gives an
  * empty string; any other tool gives null.
  */
 export const boxOfTool = (tool: string, box?: unknown): string | null => {
   const server = /^mcp__(.+?)__/.exec(tool)?.[1]
 
-  if (server === undefined || !/kittybox/i.test(server)) return null
+  if (server === undefined || !/trumanbox/i.test(server)) return null
 
-  // `kittybox`, or a plugin's `plugin_kittybox_kittybox`: the single server.
-  const isSingle = /(^|[-_])kittybox$/i.test(server)
-  const named = /.*kittybox[-_]([a-z][a-z0-9-]{0,23})$/i.exec(server)?.[1]?.toLowerCase()
+  // `trumanbox`, or a plugin's `plugin_trumanbox_trumanbox`: the single server.
+  const isSingle = /(^|[-_])trumanbox$/i.test(server)
+  const named = /.*trumanbox[-_]([a-z][a-z0-9-]{0,23})$/i.exec(server)?.[1]?.toLowerCase()
 
   if (!isSingle && named !== undefined) return named
 

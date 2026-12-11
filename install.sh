@@ -1,17 +1,17 @@
 #!/bin/sh
-# KittyBox installer for macOS and Linux.
+# TrumanBox installer for macOS and Linux.
 #
-#   curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.sh | sh
-#   curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.sh | sh -s -- --yes
+#   curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh -s -- --yes
 #
-# It checks Docker, starts the container `kittybox` (panel and MCP on 127.0.0.1 only), does the first-run
-# setup (an admin password and the boxes work and personal), registers the one MCP server `kittybox` in
+# It checks Docker, starts the container `trumanbox` (panel and MCP on 127.0.0.1 only), does the first-run
+# setup (an admin password and the boxes work and personal), registers the one MCP server `trumanbox` in
 # Claude Code and Codex when their commands are on the PATH, and prints what to do next.
 # Safe to run again: it updates the image and keeps the data. Nothing is exposed to the network.
 #
 # Options:
-#   --yes         answer yes to the one question (installing Docker on Linux); also KITTYBOX_YES=1
-#   --port N      port of the panel and MCP on this machine (default 6900); also KITTYBOX_PORT
+#   --yes         answer yes to the one question (installing Docker on Linux); also TRUMANBOX_YES=1
+#   --port N      port of the panel and MCP on this machine (default 6900); also TRUMANBOX_PORT
 #   --uninstall   stop and remove the container; the data stays unless --purge is added
 #   --help        show this text
 #
@@ -20,11 +20,11 @@
 # (--name, --volume, --image, --no-agent, --no-rdp and --no-open exist for the project's own tests.)
 set -eu
 
-REPO_RAW="https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main"
-IMAGE="${KITTYBOX_IMAGE:-ghcr.io/nicolascarrasco/kittybox:latest}"
-PORT="${KITTYBOX_PORT:-6900}"
-NAME="kittybox"
-VOLUME="kittybox-data"
+REPO_RAW="https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main"
+IMAGE="${TRUMANBOX_IMAGE:-ghcr.io/nicolascarrasco/trumanbox:latest}"
+PORT="${TRUMANBOX_PORT:-6900}"
+NAME="trumanbox"
+VOLUME="trumanbox-data"
 YES=0
 NO_AGENT=0
 NO_RDP=0
@@ -37,9 +37,9 @@ PORT_SET=0
 VOLUME_SET=0
 RDP_SET=0
 SUDO=0
-[ "${KITTYBOX_YES:-}" = 1 ] && YES=1
-[ "${KITTYBOX_NO_AGENT:-}" = 1 ] && NO_AGENT=1
-[ -n "${KITTYBOX_PORT:-}" ] && PORT_SET=1
+[ "${TRUMANBOX_YES:-}" = 1 ] && YES=1
+[ "${TRUMANBOX_NO_AGENT:-}" = 1 ] && NO_AGENT=1
+[ -n "${TRUMANBOX_PORT:-}" ] && PORT_SET=1
 
 case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
   es*) L=es ;;
@@ -58,10 +58,10 @@ die() {
 
 usage() {
   cat <<'USAGE'
-KittyBox installer for macOS and Linux.
+TrumanBox installer for macOS and Linux.
 
-  curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.sh | sh
-  curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.sh | sh -s -- --yes
+  curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh
+  curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh -s -- --yes
 
 Options:
   --yes         answer yes to the one question (installing Docker on Linux)
@@ -181,8 +181,8 @@ ensure_docker() {
       die "Docker is not installed and this system ($OS) is not one this script can install it on. Install Docker and run this again." \
         "Docker no está instalado y este script no sabe instalarlo en este sistema ($OS). Instala Docker y vuelve a ejecutar esto."
     fi
-    question="KittyBox needs Docker, and it is not installed. Install it now with Docker's official script (needs sudo)?"
-    [ "$L" = es ] && question="KittyBox necesita Docker y no está instalado. ¿Lo instalo ahora con el script oficial de Docker (pide sudo)?"
+    question="TrumanBox needs Docker, and it is not installed. Install it now with Docker's official script (needs sudo)?"
+    [ "$L" = es ] && question="TrumanBox necesita Docker y no está instalado. ¿Lo instalo ahora con el script oficial de Docker (pide sudo)?"
     if ! confirm "$question"; then
       die "Docker was not installed. Install it (https://docs.docker.com/engine/install/) and run this again, or add --yes." \
         "No se instaló Docker. Instálalo (https://docs.docker.com/engine/install/) y vuelve a ejecutar esto, o agrega --yes."
@@ -258,14 +258,14 @@ if [ "$UNINSTALL" = 1 ]; then
       "Los datos quedan en el volumen de Docker $VOLUME (boxes, sesiones, ajustes). Agrega --purge para borrarlos también."
   fi
   if [ "$NO_AGENT" = 0 ] && have claude; then
-    if claude mcp remove kittybox -s user >/dev/null 2>&1; then
-      say "Removed the kittybox MCP server from Claude Code." "Se quitó el servidor MCP kittybox de Claude Code."
+    if claude mcp remove trumanbox -s user >/dev/null 2>&1; then
+      say "Removed the trumanbox MCP server from Claude Code." "Se quitó el servidor MCP trumanbox de Claude Code."
     fi
   fi
   if [ "$NO_AGENT" = 0 ] && [ -f "${CODEX_HOME:-$HOME/.codex}/config.toml" ] &&
-    grep -q '^\[mcp_servers\.kittybox\]' "${CODEX_HOME:-$HOME/.codex}/config.toml"; then
-    say "Codex still has a [mcp_servers.kittybox] table in its config.toml: remove it by hand if you want." \
-      "Codex todavía tiene una tabla [mcp_servers.kittybox] en su config.toml: quítala a mano si quieres."
+    grep -q '^\[mcp_servers\.trumanbox\]' "${CODEX_HOME:-$HOME/.codex}/config.toml"; then
+    say "Codex still has a [mcp_servers.trumanbox] table in its config.toml: remove it by hand if you want." \
+      "Codex todavía tiene una tabla [mcp_servers.trumanbox] en su config.toml: quítala a mano si quieres."
   fi
   exit 0
 fi
@@ -273,6 +273,21 @@ fi
 # ---------------------------------------------------------------------------- install
 
 ensure_docker
+
+# An install made under the project's first name carries on: same boxes, same port. Only the container is replaced.
+LEGACY=kittybox
+if [ "$NAME" = trumanbox ] && ! dk inspect "$NAME" >/dev/null 2>&1 && dk inspect "$LEGACY" >/dev/null 2>&1; then
+  if [ "$PORT_SET" = 0 ]; then
+    old_port="$(dk port "$LEGACY" 6900/tcp 2>/dev/null | sed -n '1s/.*:\([0-9][0-9]*\)$/\1/p')"
+    [ -n "$old_port" ] && PORT="$old_port" && PORT_SET=1
+  fi
+  if [ "$VOLUME_SET" = 0 ]; then
+    old_volume="$(dk inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$LEGACY" 2>/dev/null || true)"
+    [ -n "$old_volume" ] && VOLUME="$old_volume" && VOLUME_SET=1
+  fi
+  dk rm -f "$LEGACY" >/dev/null 2>&1 || true
+  if command -v claude >/dev/null 2>&1; then claude mcp remove "$LEGACY" -s user >/dev/null 2>&1 || true; fi
+fi
 
 EXISTS=0
 if dk inspect "$NAME" >/dev/null 2>&1; then
@@ -319,7 +334,7 @@ here="$(dirname "$0" 2>/dev/null || echo .)"
 if [ -f "$here/docker/seccomp.json" ]; then
   SECCOMP="$(cd "$here/docker" && pwd)/seccomp.json"
 else
-  cfg_dir="${XDG_CONFIG_HOME:-$HOME/.config}/kittybox"
+  cfg_dir="${XDG_CONFIG_HOME:-$HOME/.config}/trumanbox"
   if mkdir -p "$cfg_dir" 2>/dev/null && download "$REPO_RAW/docker/seccomp.json" "$cfg_dir/seccomp.json.tmp" 2>/dev/null &&
     [ -s "$cfg_dir/seccomp.json.tmp" ]; then
     mv "$cfg_dir/seccomp.json.tmp" "$cfg_dir/seccomp.json"
@@ -341,14 +356,14 @@ start_container() {
   if [ -n "$profile" ]; then set -- "$@" --security-opt "seccomp=$profile"; fi
   set -- "$@" -p "127.0.0.1:$PORT:6900"
   if [ "$NO_RDP" = 0 ]; then set -- "$@" -p 127.0.0.1:3390-3399:3390-3399; fi
-  if [ "$PORT" != 6900 ]; then set -- "$@" -e "KITTYBOX_PUBLIC_PORT=$PORT"; fi
+  if [ "$PORT" != 6900 ]; then set -- "$@" -e "TRUMANBOX_PUBLIC_PORT=$PORT"; fi
   set -- "$@" -v "$VOLUME:/data" "$IMAGE"
   dk "$@"
 }
 
 create() {
-  say "Starting KittyBox (the first run downloads the image, about 500 MB)..." \
-    "Levantando KittyBox (la primera vez descarga la imagen, unos 500 MB)..."
+  say "Starting TrumanBox (the first run downloads the image, about 500 MB)..." \
+    "Levantando TrumanBox (la primera vez descarga la imagen, unos 500 MB)..."
   if [ -n "$SECCOMP" ]; then
     if start_container "$SECCOMP" >/dev/null; then return 0; fi
     dk rm -f "$NAME" >/dev/null 2>&1 || true
@@ -361,15 +376,15 @@ create() {
 }
 
 if [ "$EXISTS" = 1 ]; then
-  say "KittyBox is already installed: checking for a newer image..." \
-    "KittyBox ya está instalado: buscando una imagen más nueva..."
+  say "TrumanBox is already installed: checking for a newer image..." \
+    "TrumanBox ya está instalado: buscando una imagen más nueva..."
   dk pull "$IMAGE" >/dev/null 2>&1 || true # an image built on this machine has no registry to pull from
   running_image="$(dk inspect --format '{{.Image}}' "$NAME" 2>/dev/null || true)"
   latest_image="$(dk image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null || true)"
   if [ -n "$latest_image" ] && [ "$running_image" != "$latest_image" ]; then
     say "Updating: the container is made again with the new image; the data stays in the volume $VOLUME." \
       "Actualizando: el contenedor se vuelve a crear con la imagen nueva; los datos quedan en el volumen $VOLUME."
-    OLD_VERSION="$(dk exec "$NAME" kittybox status 2>/dev/null | sed -n '1s/^kittybox \([^ ]*\).*/\1/p' || true)"
+    OLD_VERSION="$(dk exec "$NAME" trumanbox status 2>/dev/null | sed -n '1s/^trumanbox \([^ ]*\).*/\1/p' || true)"
     dk stop "$NAME" >/dev/null 2>&1 || true # a clean stop: every Chromium writes its cookies and session to disk
     dk rm -f "$NAME" >/dev/null
     create
@@ -381,7 +396,7 @@ else
   create
 fi
 
-say "Waiting for KittyBox to answer..." "Esperando a que KittyBox responda..."
+say "Waiting for TrumanBox to answer..." "Esperando a que TrumanBox responda..."
 i=0
 healthy=0
 while [ "$i" -lt 60 ]; do
@@ -390,7 +405,7 @@ while [ "$i" -lt 60 ]; do
     break
   fi
   # Without curl or wget, ask from inside the container.
-  if ! have curl && ! have wget && dk exec "$NAME" kittybox status >/dev/null 2>&1; then
+  if ! have curl && ! have wget && dk exec "$NAME" trumanbox status >/dev/null 2>&1; then
     healthy=1
     break
   fi
@@ -399,18 +414,18 @@ while [ "$i" -lt 60 ]; do
 done
 if [ "$healthy" = 0 ]; then
   dk logs --tail 30 "$NAME" >&2 || true
-  die "KittyBox did not answer on port $PORT within two minutes. Its last log lines are above." \
-    "KittyBox no respondió en el puerto $PORT en dos minutos. Sus últimas líneas de log están arriba."
+  die "TrumanBox did not answer on port $PORT within two minutes. Its last log lines are above." \
+    "TrumanBox no respondió en el puerto $PORT en dos minutos. Sus últimas líneas de log están arriba."
 fi
 
 # First-run setup: the admin password and the first two boxes. It works once.
 PASSWORD=""
 SETUP_NEW=0
-setup_out="$(dk exec "$NAME" kittybox setup --generate --boxes work,personal --lang "$L" --json 2>&1)" && SETUP_NEW=1
+setup_out="$(dk exec "$NAME" trumanbox setup --generate --boxes work,personal --lang "$L" --json 2>&1)" && SETUP_NEW=1
 if [ "$SETUP_NEW" = 0 ]; then
   case "$setup_out" in
     *"unrecognized arguments"*) # an older image, without --lang
-      setup_out="$(dk exec "$NAME" kittybox setup --generate --boxes work,personal --json 2>&1)" && SETUP_NEW=1 ;;
+      setup_out="$(dk exec "$NAME" trumanbox setup --generate --boxes work,personal --json 2>&1)" && SETUP_NEW=1 ;;
   esac
 fi
 if [ "$SETUP_NEW" = 1 ]; then
@@ -425,17 +440,17 @@ else
   esac
 fi
 
-PANEL="http://kittybox.localhost:$PORT"
-VIEWERS="$(dk exec "$NAME" kittybox connect-info --json 2>/dev/null | sed -n 's/.*"viewer_url": *"\([^"]*\)".*/\1/p' || true)"
+PANEL="http://trumanbox.localhost:$PORT"
+VIEWERS="$(dk exec "$NAME" trumanbox connect-info --json 2>/dev/null | sed -n 's/.*"viewer_url": *"\([^"]*\)".*/\1/p' || true)"
 
 # Connect the agents that are installed here. The token is never printed.
 CLAUDE_OK=0
 CODEX_OK=0
 if [ "$NO_AGENT" = 0 ]; then
-  TOKEN="$(dk exec "$NAME" kittybox token 2>/dev/null | sed -n '$p' || true)"
+  TOKEN="$(dk exec "$NAME" trumanbox token 2>/dev/null | sed -n '$p' || true)"
   if [ -n "$TOKEN" ] && have claude; then
-    claude mcp remove kittybox -s user >/dev/null 2>&1 || true
-    if claude mcp add --transport http -s user kittybox "http://localhost:$PORT/mcp" \
+    claude mcp remove trumanbox -s user >/dev/null 2>&1 || true
+    if claude mcp add --transport http -s user trumanbox "http://localhost:$PORT/mcp" \
       --header "Authorization: Bearer $TOKEN" >/dev/null 2>&1; then
       CLAUDE_OK=1
     fi
@@ -443,8 +458,8 @@ if [ "$NO_AGENT" = 0 ]; then
   if [ -n "$TOKEN" ] && have codex; then
     codex_dir="${CODEX_HOME:-$HOME/.codex}"
     mkdir -p "$codex_dir"
-    if ! grep -q '^\[mcp_servers\.kittybox\]' "$codex_dir/config.toml" 2>/dev/null; then
-      printf '\n[mcp_servers.kittybox]\nurl = "http://localhost:%s/mcp"\nbearer_token_env_var = "KITTYBOX_TOKEN"\n' \
+    if ! grep -q '^\[mcp_servers\.trumanbox\]' "$codex_dir/config.toml" 2>/dev/null; then
+      printf '\n[mcp_servers.trumanbox]\nurl = "http://localhost:%s/mcp"\nbearer_token_env_var = "TRUMANBOX_TOKEN"\n' \
         "$PORT" >>"$codex_dir/config.toml"
     fi
     case "${SHELL:-}" in
@@ -453,8 +468,8 @@ if [ "$NO_AGENT" = 0 ]; then
       *) profile="$HOME/.profile" ;;
     esac
     tmp="$(mktemp)"
-    if [ -f "$profile" ]; then grep -v '^export KITTYBOX_TOKEN=' "$profile" >"$tmp" || true; fi
-    printf 'export KITTYBOX_TOKEN=%s\n' "$TOKEN" >>"$tmp"
+    if [ -f "$profile" ]; then grep -v '^export TRUMANBOX_TOKEN=' "$profile" >"$tmp" || true; fi
+    printf 'export TRUMANBOX_TOKEN=%s\n' "$TOKEN" >>"$tmp"
     cat "$tmp" >"$profile"
     rm -f "$tmp"
     CODEX_OK=1
@@ -465,9 +480,9 @@ fi
 # ---------------------------------------------------------------------------- what to do next
 
 echo
-say "KittyBox is running." "KittyBox está corriendo."
+say "TrumanBox is running." "TrumanBox está corriendo."
 if [ "$UPDATED" = 1 ]; then
-  NEW_VERSION="$(dk exec "$NAME" kittybox status 2>/dev/null | sed -n '1s/^kittybox \([^ ]*\).*/\1/p' || true)"
+  NEW_VERSION="$(dk exec "$NAME" trumanbox status 2>/dev/null | sed -n '1s/^trumanbox \([^ ]*\).*/\1/p' || true)"
   say "  Updated:   ${OLD_VERSION:-?} -> ${NEW_VERSION:-?} (boxes, logins and settings kept)" \
     "  Actualizado: ${OLD_VERSION:-?} -> ${NEW_VERSION:-?} (boxes, sesiones y ajustes conservados)"
 fi
@@ -480,15 +495,15 @@ if [ -n "$PASSWORD" ]; then
   say "             replace it with one of your own the first time you sign in." \
     "               ofrece cambiarla por una tuya la primera vez que entras."
 else
-  say "  Password:  the one chosen when KittyBox was first set up." \
-    "  Contraseña:  la que se eligió cuando KittyBox se configuró por primera vez."
+  say "  Password:  the one chosen when TrumanBox was first set up." \
+    "  Contraseña:  la que se eligió cuando TrumanBox se configuró por primera vez."
 fi
 if [ "$CLAUDE_OK" = 1 ]; then
-  say "  Claude Code: connected (MCP server \"kittybox\")." "  Claude Code: conectado (servidor MCP \"kittybox\")."
+  say "  Claude Code: connected (MCP server \"trumanbox\")." "  Claude Code: conectado (servidor MCP \"trumanbox\")."
 fi
 if [ "$CODEX_OK" = 1 ]; then
-  say "  Codex: connected (config.toml, and KITTYBOX_TOKEN in your shell profile: open a new terminal)." \
-    "  Codex: conectado (config.toml, y KITTYBOX_TOKEN en el perfil de tu shell: abre una terminal nueva)."
+  say "  Codex: connected (config.toml, and TRUMANBOX_TOKEN in your shell profile: open a new terminal)." \
+    "  Codex: conectado (config.toml, y TRUMANBOX_TOKEN en el perfil de tu shell: abre una terminal nueva)."
 fi
 if [ "$CLAUDE_OK" = 0 ] && [ "$CODEX_OK" = 0 ]; then
   say "  Agent: not connected from here. The panel shows the command under \"Connect your agent\"." \
@@ -503,8 +518,8 @@ if [ -n "$VIEWERS" ]; then
 else
   echo "       $PANEL"
 fi
-say "  2. Start a NEW session of your agent (its KittyBox tools load when a session starts)." \
-  "  2. Abre una sesión NUEVA de tu agente (las herramientas de KittyBox cargan al iniciar la sesión)."
+say "  2. Start a NEW session of your agent (its TrumanBox tools load when a session starts)." \
+  "  2. Abre una sesión NUEVA de tu agente (las herramientas de TrumanBox cargan al iniciar la sesión)."
 say "  3. Ask it: \"List my boxes\", or \"In the work box, open example.com and tell me the page title\"." \
   "  3. Pídele: \"Lista mis boxes\", o \"En la box work, abre example.com y dime el título de la página\"."
 echo

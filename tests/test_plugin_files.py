@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def helper():
-    spec = importlib.util.spec_from_file_location("kittybox_plugin_helper", ROOT / "plugin/scripts/kittybox.py")
+    spec = importlib.util.spec_from_file_location("trumanbox_plugin_helper", ROOT / "plugin/scripts/trumanbox.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -21,9 +21,9 @@ def helper():
 
 def test_the_plugin_registers_the_single_server_and_holds_no_install_logic():
     """Installing is install.sh / install.ps1; the plugin only connects Claude Code to what runs."""
-    from kittybox import api
+    from trumanbox import api
     kb = helper()
-    assert kb.SERVER == api.HUB_SERVER == "kittybox"
+    assert kb.SERVER == api.HUB_SERVER == "trumanbox"
     assert not hasattr(kb, "cmd_up") and not (ROOT / "plugin/scripts/seccomp.json").exists()
     setup = (ROOT / "plugin/skills/setup/SKILL.md").read_text()
     assert "install.sh" in setup and "install.ps1" in setup and "docker run" not in setup
@@ -37,18 +37,18 @@ def test_the_sandbox_profile_keeps_the_rule_chromium_needs():
 
 def test_the_installers_and_the_daemon_agree():
     """The image, the server name and the setup command are written in the installers too."""
-    from kittybox import api
+    from trumanbox import api
     for name in ("install.sh", "install.ps1"):
         text = (ROOT / name).read_text()
         assert f"{api.IMAGE}:latest" in text, name
         flat = text.replace("'", "").replace('"', "")
-        assert "kittybox setup --generate --boxes work,personal --lang" in flat, name
-        assert "mcp add --transport http -s user kittybox http://localhost:" in flat, name
-        assert "kittybox.localhost" in text, name
+        assert "trumanbox setup --generate --boxes work,personal --lang" in flat, name
+        assert "mcp add --transport http -s user trumanbox http://localhost:" in flat, name
+        assert "trumanbox.localhost" in text, name
 
 
 def test_agents_are_told_when_to_use_a_box_in_the_same_words_everywhere():
-    from kittybox.mcp import tools
+    from trumanbox.mcp import tools
     rule = ("If the service has its own API, CLI or MCP server available to you, use that first: it is faster "
             "and more reliable. Use a box for what those can't reach: sites and internal tools with no API, "
             "steps that only exist in the web UI, checking what a person actually sees, downloads behind a "
@@ -63,9 +63,9 @@ def test_agents_are_told_when_to_use_a_box_in_the_same_words_everywhere():
 def test_the_panel_knows_when_an_agent_is_working_and_says_everything_in_both_languages():
     """The viewer's "an agent is working in <box>" notice and the bay's badge share one rule (web/api.js)."""
     script = """
-      import { isWorking, WORKING_MS } from "./kittybox/web/api.js";
+      import { isWorking, WORKING_MS } from "./trumanbox/web/api.js";
       const now = Date.now();
-      const text = (await import("node:fs")).readFileSync("kittybox/web/i18n.js", "utf8");
+      const text = (await import("node:fs")).readFileSync("trumanbox/web/i18n.js", "utf8");
       const keys = (name) => new Set([...text.split(`const ${name} = {`)[1].split("\\n};")[0].matchAll(/^  "([^"]+)":/gm)].map((m) => m[1]));
       const [en, es] = [keys("en"), keys("es")];
       console.log(JSON.stringify({

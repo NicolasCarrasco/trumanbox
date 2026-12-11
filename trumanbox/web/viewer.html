@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>TrumanBox</title>
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/trumanbox.css">
+  <script src="/boot.js"></script>
+</head>
+<body class="viewer-page">
+  <header class="viewer-bar" id="bar"></header>
+  <main class="viewer-stage" id="stage">
+    <div class="viewer-scroll" id="scroll"><div class="viewer-screen" id="screen"></div></div>
+    <div class="viewer-overlay" id="overlay" hidden></div>
+  </main>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <noscript><p class="noscript">TrumanBox needs JavaScript to show the viewer.</p></noscript>
+  <script type="module" src="/viewer.js"></script>
+</body>
+</html>

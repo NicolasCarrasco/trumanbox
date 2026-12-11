@@ -2,7 +2,7 @@
 
 Short version: **you do not need to write any.**
 
-- **KittyBox tells the agent how to use it.** When an MCP client connects, the `kittybox` server sends its own
+- **TrumanBox tells the agent how to use it.** When an MCP client connects, the `trumanbox` server sends its own
   instructions: how to choose a box, how windows and the screen are shared, when to call a person, what to do
   when something is down, and that each box has its own autonomy rule. This works with any client, with nothing to configure.
 - **Claude Code with the plugin gets more.** The plugin ships a `browser-boxes` skill that Claude reads on its
@@ -17,10 +17,10 @@ Paste this into your project's `AGENTS.md` (Codex CLI, Gemini CLI, Cursor and ot
 (Claude Code), and edit the table so it lists your boxes. The rest says the same thing the server already says.
 
 ```markdown
-## Browser boxes (KittyBox)
+## Browser boxes (TrumanBox)
 
-Each KittyBox box is a real Chromium on its own screen, signed in to its own accounts.
-One MCP server, `kittybox`, reaches all of them: every browser and screen tool takes a `box`
+Each TrumanBox box is a real Chromium on its own screen, signed in to its own accounts.
+One MCP server, `trumanbox`, reaches all of them: every browser and screen tool takes a `box`
 argument. Use the box that matches the account:
 
 | Box | Use it for |
@@ -56,7 +56,7 @@ argument. Use the box that matches the account:
   each box's purpose through `boxes_list` and `box_info`, so keep the two in line (the purpose is set in the panel, under the
   box's **Settings**).
 - **The autonomy line** describes the setting; it does not set it. The setting lives in the panel, per box, and
-  the agent reads it from `boxes_list` or `box_info`. It is an instruction the agent follows, not a lock KittyBox enforces.
+  the agent reads it from `boxes_list` or `box_info`. It is an instruction the agent follows, not a lock TrumanBox enforces.
 - **Do not put passwords or the agent token here.** Passwords go into the box by hand, through the viewer. The
   token goes into the MCP client's configuration ([Connect your agent](connect-your-agent.md)).
 
@@ -64,10 +64,10 @@ argument. Use the box that matches the account:
 
 | What | Who gets it | Source |
 |---|---|---|
-| Server instructions | Every MCP client, on connecting | `kittybox/mcp/tools.py` |
+| Server instructions | Every MCP client, on connecting | `trumanbox/mcp/tools.py` |
 | `boxes_list`, `box_info` | Any agent that calls them: purpose, autonomy rule, state, viewer link, who else is on the box (`box_info` adds the paths) | the same file |
 | `browser-boxes` skill | Claude Code with the plugin | `plugin/skills/browser-boxes/SKILL.md` |
 
 If your agent does something these rules should have prevented, that is worth an
-[issue](https://github.com/NicolasCarrasco/kittybox/issues): the fix belongs in the built-in text, so everybody
+[issue](https://github.com/NicolasCarrasco/trumanbox/issues): the fix belongs in the built-in text, so everybody
 gets it.

@@ -1,13 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="KittyBox">
-  <!-- Placeholder mark: robot cat head. Replace this file to rebrand (logo + favicon). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="TrumanBox">
+  <!-- Placeholder mark: robot head. Replace this file to rebrand (logo + favicon). -->
   <g stroke="#0a0a0a" stroke-width="2.5" stroke-linejoin="round" fill="#c8f03c">
-    <path d="M11 29 13 7l17 12z"/>
-    <path d="M53 29 51 7 34 19z"/>
-    <rect x="7" y="15" width="50" height="42" rx="15"/>
+    <path d="M32 15V8" fill="none" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="32" cy="7" r="4"/>
+    <rect x="7" y="15" width="50" height="42" rx="11"/>
   </g>
   <rect x="13" y="23" width="38" height="17" rx="8.5" fill="#0a0a0a"/>
   <rect x="21" y="27" width="6" height="9" rx="3" fill="#c8f03c"/>
   <rect x="37" y="27" width="6" height="9" rx="3" fill="#c8f03c"/>
-  <path d="M29.5 44.500h5l-2.500 3z" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="1.5" stroke-linejoin="round"/>
-  <path d="M12.500 46l7 1M12.500 51l7-1M51.500 46l-7 1M51.500 51l-7-1" stroke="#0a0a0a" stroke-width="2" stroke-linecap="round" fill="none"/>
+  <path d="M24 48h16" stroke="#0a0a0a" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 3" fill="none"/>
 </svg>

@@ -86,14 +86,14 @@ test('addresses are spelled for the surface that draws them', async () => {
 })
 
 test('a tool name says which box it drives', async () => {
-  expect(boxOfTool('mcp__kittybox-work__browser_click')).toBe('work')
-  expect(boxOfTool('mcp__plugin_kittybox_kittybox-qa-2__box_info')).toBe('qa-2')
-  expect(boxOfTool('mcp__kittybox__box_info')).toBe('')
-  expect(boxOfTool('mcp__kittybox__browser_click', 'work')).toBe('work')
-  expect(boxOfTool('mcp__plugin_kittybox_kittybox__screen_capture', 'qa-2')).toBe('qa-2')
-  expect(boxOfTool('mcp__kittybox__boxes_list', undefined)).toBe('')
-  expect(boxOfTool('mcp__kittybox__box_info', 'Not A Name')).toBe('')
-  expect(boxOfTool('mcp__kittybox-work__browser_click', 'other')).toBe('work')
+  expect(boxOfTool('mcp__trumanbox-work__browser_click')).toBe('work')
+  expect(boxOfTool('mcp__plugin_trumanbox_trumanbox-qa-2__box_info')).toBe('qa-2')
+  expect(boxOfTool('mcp__trumanbox__box_info')).toBe('')
+  expect(boxOfTool('mcp__trumanbox__browser_click', 'work')).toBe('work')
+  expect(boxOfTool('mcp__plugin_trumanbox_trumanbox__screen_capture', 'qa-2')).toBe('qa-2')
+  expect(boxOfTool('mcp__trumanbox__boxes_list', undefined)).toBe('')
+  expect(boxOfTool('mcp__trumanbox__box_info', 'Not A Name')).toBe('')
+  expect(boxOfTool('mcp__trumanbox-work__browser_click', 'other')).toBe('work')
   expect(boxOfTool('mcp__github__create_issue', 'work')).toBe(null)
   expect(boxOfTool('mcp__github__create_issue')).toBe(null)
   expect(boxOfTool('Bash')).toBe(null)
@@ -143,7 +143,7 @@ test('a sleeping box is asleep, not down', async () => {
   expect(noRdp?.state).toBe('degraded')
   expect(noRdp?.statusText).toBe('sleeping · rdp down')
 
-  // An older KittyBox sends no `asleep`: its stopped browser reads as before.
+  // An older TrumanBox sends no `asleep`: its stopped browser reads as before.
   const old = box({ up: false, stopped: false, display: true, browser: false, rdp: true })
 
   expect(old?.statusText).toBe('browser down')
@@ -159,13 +159,13 @@ test('the token is only looked for where it can be', async () => {
   expect(isLocal('https://boxes.example.com')).toBe(false)
   expect(isLocal('http://localhost.example.com:6900')).toBe(false)
 
-  expect(readToken('kb_0123456789abcdefghij\n')).toBe('kb_0123456789abcdefghij')
-  expect(readToken('a warning line\nkb_0123456789abcdefghij\n\n')).toBe('kb_0123456789abcdefghij')
+  expect(readToken('tb_0123456789abcdefghij\n')).toBe('tb_0123456789abcdefghij')
+  expect(readToken('a warning line\nkb_0123456789abcdefghij\n\n')).toBe('tb_0123456789abcdefghij')
   expect(readToken('')).toBe(null)
-  expect(readToken('Error: No such container: kittybox')).toBe(null)
+  expect(readToken('Error: No such container: trumanbox')).toBe(null)
 
-  expect(containerName(undefined)).toBe('kittybox')
-  expect(containerName(' kittybox-dev ')).toBe('kittybox-dev')
+  expect(containerName(undefined)).toBe('trumanbox')
+  expect(containerName(' trumanbox-dev ')).toBe('trumanbox-dev')
   expect(containerName('--privileged')).toBe(null)
   expect(containerName('a b')).toBe(null)
 })

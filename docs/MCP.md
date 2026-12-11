@@ -1,7 +1,7 @@
 # The MCP gateway
 
-Agents reach KittyBox at `http://<host>:6900/mcp` with MCP over Streamable HTTP and the agent token as
-`Authorization: Bearer <token>`: one server, named `kittybox`, for every box. This file records how its
+Agents reach TrumanBox at `http://<host>:6900/mcp` with MCP over Streamable HTTP and the agent token as
+`Authorization: Bearer <token>`: one server, named `trumanbox`, for every box. This file records how its
 sessions work, which protocol revisions are served and why. The interfaces and the tool table are in
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -50,8 +50,8 @@ A session ends:
   recently used of those stay. "The same client" is the same `clientInfo.name` from the same remote
   address. `claude -p` never says goodbye, so without this every run left a session and its windows in
   the box for the full idle time. A session used in the last 2 minutes, or with a call running, is never
-  ended this way, and neither is one a stateless client named itself (`Kittybox-Session`);
-- after 15 minutes without a call (`KITTYBOX_EMPTY_SESSION_IDLE_S`), if it holds nothing: no windows and no
+  ended this way, and neither is one a stateless client named itself (`Trumanbox-Session`);
+- after 15 minutes without a call (`TRUMANBOX_EMPTY_SESSION_IDLE_S`), if it holds nothing: no windows and no
   Playwright process. Most clients never send `DELETE`, so this is how their sessions end. A client that
   is still there gets `404` on its next request and initializes again, having lost nothing.
 
@@ -79,20 +79,20 @@ OpenAI Codex CLI 0.172 (December 2026).
 | Revision | Shape | Served |
 |---|---|---|
 | 2025-03-26, 2025-06-18, 2025-11-25 | `initialize` mints `Mcp-Session-Id`; `DELETE` ends the session | Yes, the default |
-| 2026-07-28 | Stateless: no `initialize`, no session id; metadata in `_meta` and mirrored headers | Only with a `Kittybox-Session` header |
+| 2026-07-28 | Stateless: no `initialize`, no session id; metadata in `_meta` and mirrored headers | Only with a `Trumanbox-Session` header |
 
 The 2026-07-28 revision removed protocol-level sessions, and a stateless client sends nothing that tells
-two of its processes apart. KittyBox cannot work that way by default: two agents with the same token would
+two of its processes apart. TrumanBox cannot work that way by default: two agents with the same token would
 share windows without knowing it. So:
 
 - **Session-era clients** work as the specification of their revision says. An unknown or expired session
   id gets `404`, and the client initializes again.
 - **Clients that speak both eras** (Claude Code does) open with a stateless `server/discover`. Without a
-  `Kittybox-Session` header KittyBox answers `400` with JSON-RPC error `-32000`, exactly what a session-era
+  `Trumanbox-Session` header TrumanBox answers `400` with JSON-RPC error `-32000`, exactly what a session-era
   server answers to a request without a session id. That is not one of the stateless-era errors, so the
   client falls back to `initialize` and gets a session of its own.
 - **Stateless-only clients** name their session themselves: every request carries
-  `Kittybox-Session: <name>` (letters, digits, `. _ : @ -`, up to 64). Requests with the same name on the
+  `Trumanbox-Session: <name>` (letters, digits, `. _ : @ -`, up to 64). Requests with the same name on the
   same box are the same session. They are then served per 2026-07-28: `server/discover`, `tools/list`,
   `tools/call`, header validation (`-32020`), unsupported version (`-32022`), unknown method (`404`).
   Two agents need two names.
@@ -101,7 +101,7 @@ What Claude Code 2.1.341 does over HTTP, as observed:
 
 1. `POST server/discover` with `MCP-Protocol-Version: 2026-07-28` and `Mcp-Method`.
 2. On the refusal above: `POST initialize` asking for `2025-11-25`, then `notifications/initialized`.
-3. `GET` for a server stream (answered `405`: KittyBox never sends unsolicited messages), `tools/list`.
+3. `GET` for a server stream (answered `405`: TrumanBox never sends unsolicited messages), `tools/list`.
 4. `tools/call` with `Accept: application/json, text/event-stream`.
 5. It does **not** send `DELETE` when it exits. Idle expiry is how its sessions end, so agents are told to
    call `box_release` when they finish.
@@ -117,12 +117,12 @@ What the Codex CLI 0.172 (`codex-mcp-client`) does, as observed with `tests/test
 4. `DELETE` when it exits: its session ends at once and its windows close.
 
 Nothing in the gateway had to change for it. Its whole configuration, in `~/.codex/config.toml`, with the
-token in the environment (`export KITTYBOX_TOKEN=kb_...`):
+token in the environment (`export TRUMANBOX_TOKEN=tb_...`):
 
 ```toml
-[mcp_servers.kittybox-work]
+[mcp_servers.trumanbox-work]
 url = "http://localhost:6900/mcp/work"
-bearer_token_env_var = "KITTYBOX_TOKEN"
+bearer_token_env_var = "TRUMANBOX_TOKEN"
 ```
 
 In the interactive TUI Codex asks before each MCP tool call. `codex exec` cannot ask and refuses them
@@ -133,12 +133,12 @@ autonomy setting.
 ## Transport details
 
 - `tools/call` is answered as a short SSE stream when the client accepts it, with a comment line every 15 s.
-  A slow call (up to `KITTYBOX_CALL_TIMEOUT_S`, default 300) does not trip HTTP idle timeouts, and a client
+  A slow call (up to `TRUMANBOX_CALL_TIMEOUT_S`, default 300) does not trip HTTP idle timeouts, and a client
   that closes the stream cancels its call. Everything else is plain JSON.
 - `notifications/cancelled` (session era) cancels the named call.
 - `GET` is `405`. Batches are refused (removed from the protocol in 2025-06-18).
-- `Origin`, when present, must be `localhost`, `kittybox.localhost`, a loopback address, the configured `public_host`, or listed
-  in `KITTYBOX_ALLOWED_ORIGINS` (comma separated); otherwise `403`. The `Host` header is not trusted.
+- `Origin`, when present, must be `localhost`, `trumanbox.localhost`, a loopback address, the configured `public_host`, or listed
+  in `TRUMANBOX_ALLOWED_ORIGINS` (comma separated); otherwise `403`. The `Host` header is not trusted.
 - `initialize` and `tools/list` never start a browser or Node: the Playwright tool list is cached per
   `@playwright/mcp` version in `<data>/cache/`.
 - The `Mcp-Session-Id` is a credential. Panels and state files show a short public id derived from it.
@@ -176,9 +176,9 @@ Playwright clicks on it time out.
 python3 -m venv .venv && .venv/bin/pip install aiohttp pytest pytest-asyncio
 npm install                                   # @playwright/mcp, pinned in package.json
 .venv/bin/python -m pytest                    # everything that needs no container and no model
-KITTYBOX_E2E_CLAUDE=1 .venv/bin/python -m pytest tests/test_mcp_claude_e2e.py -s    # real Claude Code, one model call
-KITTYBOX_E2E_CODEX=1 .venv/bin/python -m pytest tests/test_mcp_codex_e2e.py -s      # real Codex CLI, one model call
-KITTYBOX_LIVE_URL=http://127.0.0.1:6900 KITTYBOX_LIVE_CONTAINER=kittybox \
+TRUMANBOX_E2E_CLAUDE=1 .venv/bin/python -m pytest tests/test_mcp_claude_e2e.py -s    # real Claude Code, one model call
+TRUMANBOX_E2E_CODEX=1 .venv/bin/python -m pytest tests/test_mcp_codex_e2e.py -s      # real Codex CLI, one model call
+TRUMANBOX_LIVE_URL=http://127.0.0.1:6900 TRUMANBOX_LIVE_CONTAINER=trumanbox \
   .venv/bin/python -m pytest tests/test_runtime_live.py -s    # a running container: both protocol eras, sleep and wake, RDP
 ```
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the KittyBox site from site/_src. Python standard library only.
+"""Build the TrumanBox site from site/_src. Python standard library only.
 
     python3 tools/build_site.py           write the pages
     python3 tools/build_site.py --check   write nothing; exit 1 if a page is stale

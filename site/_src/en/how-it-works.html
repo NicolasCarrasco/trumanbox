@@ -1,16 +1,16 @@
-<!--meta {"title": "How KittyBox works — one container, a real screen per box", "description": "Inside KittyBox: three doors into one screen (MCP, web viewer, RDP), how agents share a box, sleep and memory, what runs in the container and the open-source projects it is built on."} -->
+<!--meta {"title": "How TrumanBox works — one container, a real screen per box", "description": "Inside TrumanBox: three doors into one screen (MCP, web viewer, RDP), how agents share a box, sleep and memory, what runs in the container and the open-source projects it is built on."} -->
 
 <section class="hero sub">
   <div class="wrap">
     <p class="eyebrow">How it works</p>
     <h1>One container. Inside, every box is a Linux user with a screen.</h1>
-    <p class="lede">KittyBox runs in one Docker container: a sealed package that runs apart from the rest of your computer. No magic and nothing proprietary inside: Chromium, a virtual display, the Playwright MCP server (the browser tools agents use) behind a filter, and xrdp for remote desktop. All of it answers only on <code>127.0.0.1</code>, your own computer.</p>
+    <p class="lede">TrumanBox runs in one Docker container: a sealed package that runs apart from the rest of your computer. No magic and nothing proprietary inside: Chromium, a virtual display, the Playwright MCP server (the browser tools agents use) behind a filter, and xrdp for remote desktop. All of it answers only on <code>127.0.0.1</code>, your own computer.</p>
     <p class="note-line"><strong>Is a box a computer or a browser?</strong> A box is a small computer inside yours: its own screen, keyboard, mouse, files and downloads folder. Today the one program it runs is a real Chromium browser. More programs per box are on the <a href="#roadmap">roadmap</a>.</p>
     <!-- The bay: decorative, described for screen readers by the caption below -->
     <div class="bay" role="img" aria-label="Animation: an AI agent in a terminal works in three browser boxes at once. One box shows a sign-in prompt, a person joins through RDP, types a verification code, and the agent continues on its own.">
       <div class="bay-top" aria-hidden="true">
         <span class="lights"><i></i><i></i><i></i></span>
-        <span><b>kittybox</b> <span class="hide-s">· localhost:6900</span></span>
+        <span><b>trumanbox</b> <span class="hide-s">· localhost:6900</span></span>
         <span class="sp"><span class="live"></span>3 boxes up</span>
       </div>
       <div class="bay-grid" aria-hidden="true">
@@ -127,7 +127,7 @@
 <section id="box">
   <div class="wrap">
     <div class="sec-head">
-      <p class="eyebrow">Every cat gets a box</p>
+      <p class="eyebrow">Every agent gets a box</p>
       <h2>Each box is a small, real computer.</h2>
       <p class="lede">“Box” is what developers call a computer. Each one has its own screen, keyboard, mouse and files, and today it runs one program: a real Chromium browser. Run several on one machine and you have <strong>a small set of separate computers on hardware you already pay for</strong>.</p>
     </div>
@@ -164,7 +164,7 @@
         <p class="door-n"><b>02</b> For people<svg aria-hidden="true"><use href="{{assets}}icons.svg#i-browser"/></svg></p>
         <h3>Web viewer</h3>
         <p>Open the box in a browser tab and you are looking at its screen. Watch the agent's windows move, or put your hands on the mouse and keyboard.</p>
-        <p class="addr">http://kittybox.localhost:6900/viewer/&lt;box&gt;</p>
+        <p class="addr">http://trumanbox.localhost:6900/viewer/&lt;box&gt;</p>
         <ul>
           <li>One sign-in for the whole panel.</li>
           <li>Nothing to install: it is a page in the panel.</li>
@@ -193,7 +193,7 @@
       <div class="kbox ubox">
         <div class="kbox-bar"><b>work</b><span class="meta">screen :1</span><span class="pill">3 addresses</span></div>
         <ul class="addrs">
-          <li class="hu"><svg class="ai" aria-hidden="true"><use href="{{assets}}icons.svg#i-browser"/></svg><span><small>Watch live or step in · any browser</small><code>http://kittybox.localhost:6900/viewer/work</code></span><button class="copy" type="button" data-copy="http://kittybox.localhost:6900/viewer/work" aria-label="Copy the viewer address"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></li>
+          <li class="hu"><svg class="ai" aria-hidden="true"><use href="{{assets}}icons.svg#i-browser"/></svg><span><small>Watch live or step in · any browser</small><code>http://trumanbox.localhost:6900/viewer/work</code></span><button class="copy" type="button" data-copy="http://trumanbox.localhost:6900/viewer/work" aria-label="Copy the viewer address"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></li>
           <li class="hu"><svg class="ai" aria-hidden="true"><use href="{{assets}}icons.svg#i-screen"/></svg><span><small>Remote desktop (RDP) · 3391 for the next box</small><code>localhost:3390</code></span><button class="copy" type="button" data-copy="localhost:3390" aria-label="Copy the RDP address"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></li>
           <li><svg class="ai" aria-hidden="true"><use href="{{assets}}icons.svg#i-term"/></svg><span><small>For agents · MCP</small><code>http://localhost:6900/mcp</code></span><button class="copy" type="button" data-copy="http://localhost:6900/mcp" aria-label="Copy the MCP address"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></li>
         </ul>
@@ -210,7 +210,7 @@
         <h3>Step in when you want, or when the agent calls you.</h3>
         <p>Most of the time nobody is watching. When a step needs you (a password, a code on your phone, a captcha the agent cannot pass), the agent stops and calls a person. You take the screen for a moment and it carries on.</p>
       </div>
-    <div class="ho-art"><img src="{{assets}}mascot-handoff.svg" alt="The robot cat steps aside while a human hand takes the mouse." loading="lazy" width="480" height="296"></div>
+    <div class="ho-art"><img src="{{assets}}mascot-handoff.svg" alt="The robot steps aside while a human hand takes the mouse." loading="lazy" width="480" height="296"></div>
     </div>
     <ol class="handoff">
       <li class="hstep">
@@ -222,7 +222,7 @@
           <span class="m">⎿ "I need a person in box ads"</span>
         </div>
         <h3>The agent stops and asks</h3>
-        <p>It calls <code>box_view</code>, gives you the viewer link and the RDP address, and waits. KittyBox has no captcha solver and no stealth.</p>
+        <p>It calls <code>box_view</code>, gives you the viewer link and the RDP address, and waits. TrumanBox has no captcha solver and no stealth.</p>
       </li>
       <li class="hstep is-human">
         <p class="hstep-n">You walk in</p>
@@ -302,7 +302,7 @@
       <div class="req"><b>110–360 MB</b><span>measured: an idle box.</span></div>
       <div class="req"><b>1–2 GB</b><span>measured: a box with several sessions and heavy tabs.</span></div>
     </div>
-    <p class="note-line">Memory figures were measured on the system KittyBox grew out of; the sleep figures come from a single measurement. One installation holds up to ten boxes.</p>
+    <p class="note-line">Memory figures were measured on the system TrumanBox grew out of; the sleep figures come from a single measurement. One installation holds up to ten boxes.</p>
   </div>
 </section>
 
@@ -316,12 +316,12 @@
     <div class="secx">
       <ul>
         <li><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-lock"/></svg><strong>Cookies are credentials</strong><span>A box's profile folder is as sensitive as every account signed in there. Inside the container, file permissions are what protect it, so use an encrypted disk.</span></li>
-        <li><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-home"/></svg><strong>Localhost only, token required</strong><span>By default KittyBox answers only on <code>127.0.0.1</code>, your own computer, and agents need a token (a long secret key). From another machine, use Tailscale, an SSH tunnel or a TLS proxy. Do not publish the ports: a box's screen password is 8 characters.</span></li>
+        <li><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-home"/></svg><strong>Localhost only, token required</strong><span>By default TrumanBox answers only on <code>127.0.0.1</code>, your own computer, and agents need a token (a long secret key). From another machine, use Tailscale, an SSH tunnel or a TLS proxy. Do not publish the ports: a box's screen password is 8 characters.</span></li>
         <li><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-user"/></svg><strong>One identity per box</strong><span>Every session in a box acts as the same person. Each box runs as its own Linux user and cannot read another box's cookies.</span></li>
-        <li><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-screen"/></svg><strong>KittyBox contacts nobody</strong><span>No account, no cloud, no telemetry. Profiles, downloads and state live in one data volume on your disk. What an agent reads in a box goes to that agent's model, as with anything it reads.</span></li>
+        <li><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-screen"/></svg><strong>TrumanBox contacts nobody</strong><span>No account, no cloud, no telemetry. Profiles, downloads and state live in one data volume on your disk. What an agent reads in a box goes to that agent's model, as with anything it reads.</span></li>
       </ul>
-      <p class="secx-foot"><strong>Chromium's sandbox depends on how you start the container.</strong> With the plain <code>docker run</code>, Docker's defaults block it and Chromium runs without its sandbox (KittyBox hides the warning bar Chromium would show). The <a href="../install/#diy">recommended command</a> and Compose use the shipped seccomp profile, which turns it on.</p>
-      <p class="secx-foot"><strong>Autonomy is an instruction, not a lock.</strong> "Ask first" tells the agent to confirm before it sends, pays, publishes or deletes; "full" tells it to carry on and report. KittyBox does not block clicks.</p>
+      <p class="secx-foot"><strong>Chromium's sandbox depends on how you start the container.</strong> With the plain <code>docker run</code>, Docker's defaults block it and Chromium runs without its sandbox (TrumanBox hides the warning bar Chromium would show). The <a href="../install/#diy">recommended command</a> and Compose use the shipped seccomp profile, which turns it on.</p>
+      <p class="secx-foot"><strong>Autonomy is an instruction, not a lock.</strong> "Ask first" tells the agent to confirm before it sends, pays, publishes or deletes; "full" tells it to carry on and report. TrumanBox does not block clicks.</p>
       <p class="secx-foot"><strong>No stealth, no captcha solver.</strong> The browser is an unmodified Chromium, and a person can take its screen at any moment.</p>
     </div>
   </div>
@@ -335,8 +335,8 @@
     </div>
     <figure class="arch">
       <svg viewBox="0 0 960 500" role="img" aria-labelledby="arch-t arch-d">
-        <title id="arch-t">KittyBox architecture</title>
-        <desc id="arch-d">Agents reach the KittyBox daemon over MCP on port 6900; the daemon runs one Playwright MCP per session behind a filter and talks to the box's Chromium over the DevTools protocol. People reach the same box screen through the web viewer on port 6900 or through RDP on one port per box. Each box is a Linux user with a Chromium and an Xvnc display. Profiles and files live in a local data volume.</desc>
+        <title id="arch-t">TrumanBox architecture</title>
+        <desc id="arch-d">Agents reach the TrumanBox daemon over MCP on port 6900; the daemon runs one Playwright MCP per session behind a filter and talks to the box's Chromium over the DevTools protocol. People reach the same box screen through the web viewer on port 6900 or through RDP on one port per box. Each box is a Linux user with a Chromium and an Xvnc display. Profiles and files live in a local data volume.</desc>
         <defs>
           <marker id="ar-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0l10 5-10 5z" style="fill:var(--accent-ink)"/></marker>
           <marker id="ar-h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0l10 5-10 5z" style="fill:var(--human-ink)"/></marker>
@@ -361,10 +361,10 @@
 
         <!-- container -->
         <rect class="bx-c" x="270" y="20" width="670" height="460" rx="14"/>
-        <text class="tm" x="286" y="44">kittybox container · ports bound to 127.0.0.1</text>
+        <text class="tm" x="286" y="44">trumanbox container · ports bound to 127.0.0.1</text>
 
         <rect class="bx" x="290" y="62" width="230" height="198" rx="10"/>
-        <text class="tt" x="306" y="90">kittyboxd</text>
+        <text class="tt" x="306" y="90">trumanboxd</text>
         <text class="tm" x="306" y="112">panel + setup wizard</text>
         <text class="tm" x="306" y="132">MCP gateway, per session:</text>
         <text class="tm" x="306" y="152">  playwright-mcp → CDP filter</text>
@@ -453,7 +453,7 @@
     <div class="sec-head">
       <p class="eyebrow">Standing on open source</p>
       <h2 id="h-built">Built on projects you already trust.</h2>
-      <p class="lede">Nothing inside a box is exotic. KittyBox wires well-known open-source parts together and adds what was missing to run agents on them every day.</p>
+      <p class="lede">Nothing inside a box is exotic. TrumanBox wires well-known open-source parts together and adds what was missing to run agents on them every day.</p>
     </div>
     <ul class="built">
       <li><a href="https://www.chromium.org/"><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-chromium"/></svg>Chromium</a><span>The browser in every box, unmodified.</span></li>
@@ -463,7 +463,7 @@
       <li><a href="https://tigervnc.org/">TigerVNC</a><span>The screen itself: one virtual display per box.</span></li>
       <li><a href="https://www.xrdp.org/">xrdp</a><span>The RDP door: your remote desktop client, into the same screen.</span></li>
       <li><a href="https://www.docker.com/"><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-docker"/></svg>Docker</a><span>One container and one volume hold everything.</span></li>
-      <li class="adds"><b>What KittyBox adds</b><span>The boxes, isolation between agent sessions, screen focus and handoff to a person, self-healing, sleep, the panel and the Claude Code plugin.</span></li>
+      <li class="adds"><b>What TrumanBox adds</b><span>The boxes, isolation between agent sessions, screen focus and handoff to a person, self-healing, sleep, the panel and the Claude Code plugin.</span></li>
     </ul>
   </div>
 </section>

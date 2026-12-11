@@ -1,6 +1,6 @@
 {
   "skip": "Skip to content",
-  "brand_aria": "KittyBox, home",
+  "brand_aria": "TrumanBox, home",
   "nav_aria": "Pages",
   "nav": {
     "how": "How it works",
@@ -9,10 +9,10 @@
   },
   "lang_aria": "Language",
   "theme_aria": "Switch between light and dark theme",
-  "gh_aria": "KittyBox on GitHub",
-  "repo": "https://github.com/NicolasCarrasco/kittybox",
-  "docs_url": "https://github.com/NicolasCarrasco/kittybox/tree/main/docs",
-  "og_alt": "KittyBox: a robot cat at a computer, next to a box screen that a person has just taken over.",
+  "gh_aria": "TrumanBox on GitHub",
+  "repo": "https://github.com/NicolasCarrasco/trumanbox",
+  "docs_url": "https://github.com/NicolasCarrasco/trumanbox/tree/main/docs",
+  "og_alt": "TrumanBox: a robot at a computer, next to a box screen that a person has just taken over.",
   "og_locale": "en_US",
   "og_locale_alt": "es_419",
   "macos_soon": "macOS: coming soon",
@@ -28,20 +28,20 @@
     "docs": "Docs",
     "license": "License",
     "other_lang": "Español",
-    "fine": "Chromium and Chrome are trademarks of Google LLC. Windows is a trademark of the Microsoft group of companies. Other product names belong to their owners and are used only to say what KittyBox connects to. KittyBox is not affiliated with any of them. This page loads no trackers and makes no third-party requests; the Geist typeface is self-hosted under the SIL Open Font License. All trademarks and logos belong to their respective owners. KittyBox is an independent open-source project, not affiliated with or endorsed by them."
+    "fine": "Chromium and Chrome are trademarks of Google LLC. Windows is a trademark of the Microsoft group of companies. Other product names belong to their owners and are used only to say what TrumanBox connects to. TrumanBox is not affiliated with any of them. This page loads no trackers and makes no third-party requests; the Geist typeface is self-hosted under the SIL Open Font License. All trademarks and logos belong to their respective owners. TrumanBox is an independent open-source project, not affiliated with or endorsed by them."
   },
   "install": {
     "aria": "Ways to install",
     "assistant": "Assistant",
     "terminal": "Terminal",
     "docker": "Docker",
-    "prompt_before": "Install KittyBox on this machine by following ",
+    "prompt_before": "Install TrumanBox on this machine by following ",
     "prompt_after": " step by step. Use the defaults and don't ask me questions unless something fails.",
     "copy_prompt": "Copy the install prompt",
     "copy_command": "Copy command",
     "os": "Your system",
     "cap_assistant": "<b>For most people.</b> Paste it into Claude Code, in the terminal or the desktop app. It installs everything and ends by showing you an address and a password. You only need Docker.",
-    "cap_terminal": "<b>If you like the terminal.</b> One line. It asks once before installing Docker if it is missing, starts KittyBox, creates two boxes, prints the address and the password, and opens the page.",
+    "cap_terminal": "<b>If you like the terminal.</b> One line. It asks once before installing Docker if it is missing, starts TrumanBox, creates two boxes, prints the address and the password, and opens the page.",
     "cap_docker": "<b>If you want to see every setting.</b> The same thing, by hand. Or use <a href=\"{{s.repo}}/blob/main/docker/compose.yaml\">the ready-made file</a>."
   }
 }

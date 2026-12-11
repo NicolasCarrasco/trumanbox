@@ -2,7 +2,7 @@
 
 Actualizar es ejecutar el instalador otra vez. Descarga la imagen más nueva y vuelve a crear el contenedor.
 Tus boxes, sus sesiones y descargas, la contraseña de administración, el token del agente y todos los ajustes
-viven en el volumen de Docker (`kittybox-data`), y el volumen se conserva.
+viven en el volumen de Docker (`trumanbox-data`), y el volumen se conserva.
 
 Las boxes se reinician durante la actualización (sus páginas abiertas vuelven), así que hazlo cuando ningún
 agente esté en medio de una tarea.
@@ -12,19 +12,19 @@ agente esté en medio de una tarea.
 **Pídeselo a tu agente.** Pega:
 
 ```text
-Actualiza KittyBox en este computador siguiendo https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/docs/install-with-your-agent.md#updating
+Actualiza TrumanBox en este computador siguiendo https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docs/install-with-your-agent.md#updating
 ```
 
 **Una línea en una terminal.** macOS y Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.ps1 | iex
 ```
 
 Al final imprime `Actualizado: <anterior> -> <nueva>`. Si esa línea no aparece, ya tenías la versión más nueva.
@@ -33,16 +33,16 @@ Al final imprime `Actualizado: <anterior> -> <nueva>`. Si esa línea no aparece,
 mismo comando con que lo instalaste ([inicio rápido](quickstart.md)):
 
 ```bash
-docker pull ghcr.io/nicolascarrasco/kittybox
-docker rm -f kittybox
-docker run -d --name kittybox ...   # las mismas opciones de antes, con -v kittybox-data:/data
+docker pull ghcr.io/nicolascarrasco/trumanbox
+docker rm -f trumanbox
+docker run -d --name trumanbox ...   # las mismas opciones de antes, con -v trumanbox-data:/data
 ```
 
 Después abre una sesión nueva de tu agente si las herramientas cambiaron.
 
 ## ¿Hay una versión nueva?
 
-KittyBox nunca se conecta hacia afuera, así que no lo revisa por su cuenta. `kittybox status`, `/api/health`
+TrumanBox nunca se conecta hacia afuera, así que no lo revisa por su cuenta. `trumanbox status`, `/api/health`
 y el `boxes_list` del agente dicen qué versión está corriendo. En el panel, **Buscar actualizaciones** (abajo)
 le pregunta a GitHub por la última versión desde tu navegador, solo cuando haces clic.
 
@@ -51,17 +51,17 @@ le pregunta a GitHub por la última versión desde tu navegador, solo cuando hac
 El instalador usa `:latest`. Para quedarte en una versión, nómbrala:
 
 ```bash
-KITTYBOX_IMAGE=ghcr.io/nicolascarrasco/kittybox:0.1.0 sh install.sh
+TRUMANBOX_IMAGE=ghcr.io/nicolascarrasco/trumanbox:0.2.0 sh install.sh
 ```
 
-(PowerShell: `$env:KITTYBOX_IMAGE = "ghcr.io/nicolascarrasco/kittybox:0.1.0"` antes de la línea.)
+(PowerShell: `$env:TRUMANBOX_IMAGE = "ghcr.io/nicolascarrasco/trumanbox:0.2.0"` antes de la línea.)
 
 ## Volver a la versión anterior
 
 Ejecuta el instalador con la etiqueta anterior, como arriba. Si la versión nueva cambió el formato de los
 datos, dejó la configuración antigua junto a la nueva, como `config.toml.bak-<número>` en el volumen: un
-KittyBox más antiguo se niega a partir con datos escritos por uno más nuevo y lo dice en
-`docker logs kittybox`. Detén el contenedor, vuelve a poner ese archivo como `config.toml` e inicia la versión
+TrumanBox más antiguo se niega a partir con datos escritos por uno más nuevo y lo dice en
+`docker logs trumanbox`. Detén el contenedor, vuelve a poner ese archivo como `config.toml` e inicia la versión
 anterior.
 
 ## Cómo se numeran las versiones

@@ -15,7 +15,7 @@ terminal.
 Pega esto en Claude Code (terminal o aplicación de escritorio) o en Codex CLI:
 
 ```text
-Instala KittyBox en este computador siguiendo paso a paso https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/docs/install-with-your-agent.md. Usa los valores por defecto y no me preguntes nada, salvo que algo falle.
+Instala TrumanBox en este computador siguiendo paso a paso https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docs/install-with-your-agent.md. Usa los valores por defecto y no me preguntes nada, salvo que algo falle.
 ```
 
 ### Una línea en la terminal
@@ -23,13 +23,13 @@ Instala KittyBox en este computador siguiendo paso a paso https://raw.githubuser
 macOS y Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.ps1 | iex
 ```
 
 El instalador revisa Docker (y pregunta una vez antes de instalarlo si falta), levanta el contenedor con sus
@@ -39,7 +39,7 @@ guárdala) y qué hacer después. Ejecútalo de nuevo cuando quieras para actual
 
 Opciones: `--yes` (sin pregunta), `--port N` (puerto del panel, 6900 por defecto) y `--uninstall` (agrega
 `--purge` para borrar también los datos). Van después de `sh -s --`, como en `... | sh -s -- --yes --port 7000`.
-En PowerShell define antes `$env:KITTYBOX_YES = 1` o `$env:KITTYBOX_PORT`, o guarda el archivo y ejecuta
+En PowerShell define antes `$env:TRUMANBOX_YES = 1` o `$env:TRUMANBOX_PORT`, o guarda el archivo y ejecuta
 `.\install.ps1 -Yes`. Lee los scripts antes de ejecutarlos: [`install.sh`](../../install.sh),
 [`install.ps1`](../../install.ps1).
 
@@ -48,31 +48,31 @@ En PowerShell define antes `$env:KITTYBOX_YES = 1` o `$env:KITTYBOX_PORT`, o gua
 La referencia, para quien quiere ver cada opción:
 
 ```bash
-docker run -d --name kittybox --restart unless-stopped --shm-size=1g -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v kittybox-data:/data ghcr.io/nicolascarrasco/kittybox:latest
+docker run -d --name trumanbox --restart unless-stopped --shm-size=1g -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox:latest
 ```
 
-Después abre <http://kittybox.localhost:6900>: la primera visita muestra un asistente donde eliges la
+Después abre <http://trumanbox.localhost:6900>: la primera visita muestra un asistente donde eliges la
 contraseña de administrador y tus primeras boxes.
 
 | Opción | Para qué |
 |---|---|
-| `--restart unless-stopped` | KittyBox vuelve solo después de reiniciar el equipo |
+| `--restart unless-stopped` | TrumanBox vuelve solo después de reiniciar el equipo |
 | `--shm-size=1g` | Chromium guarda ahí su memoria compartida; el valor por defecto es muy chico |
 | `-p 127.0.0.1:6900:6900` | El panel, el visor y MCP, solo en esta máquina |
 | `-p 127.0.0.1:3390-3399:3390-3399` | RDP, un puerto por box, solo en esta máquina |
-| `-v kittybox-data:/data` | Todo lo que vale la pena conservar: configuración, secretos y el perfil de cada box |
+| `-v trumanbox-data:/data` | Todo lo que vale la pena conservar: configuración, secretos y el perfil de cada box |
 
 La configuración por defecto de Docker bloquea el sandbox propio de Chromium, así que con este comando
 Chromium corre sin él. El instalador y el archivo de Compose ([Construir desde el código](#construir-desde-el-código))
 lo encienden agregando `--security-opt seccomp=seccomp.json` con
 [`docker/seccomp.json`](../../docker/seccomp.json): haz lo mismo si los agentes van a abrir páginas en las que
-no confías. `docker exec kittybox kittybox status` imprime `sandbox on` o `sandbox off` en su primera línea.
+no confías. `docker exec trumanbox trumanbox status` imprime `sandbox on` o `sandbox off` en su primera línea.
 
 ## Después de instalar
 
 ### 1. Entra al panel
 
-Abre <http://kittybox.localhost:6900> y entra con la contraseña de administrador. (`kittybox.localhost` es este
+Abre <http://trumanbox.localhost:6900> y entra con la contraseña de administrador. (`trumanbox.localhost` es este
 mismo computador: los navegadores resuelven solos cualquier nombre `*.localhost`, y `localhost:6900` a secas
 también funciona.) Si la contraseña la generó el instalador, el panel te ofrece una vez cambiarla por una
 tuya; **Cambiar contraseña**, en la barra de arriba, lo hace después.
@@ -121,32 +121,32 @@ de medio segundo, con la sesión iniciada. Más en [Boxes](boxes.md#dormir).
 ## El día a día
 
 ```bash
-docker exec kittybox kittybox status      # qué está corriendo
-docker logs kittybox                      # el registro del servicio
-docker stop kittybox                      # detener todo (los navegadores cierran bien)
-docker start kittybox                     # y volver a levantarlo
+docker exec trumanbox trumanbox status      # qué está corriendo
+docker logs trumanbox                      # el registro del servicio
+docker stop trumanbox                      # detener todo (los navegadores cierran bien)
+docker start trumanbox                     # y volver a levantarlo
 ```
 
 Para actualizar, ejecuta el instalador de nuevo. A mano: baja la imagen nueva y vuelve a crear el contenedor.
 El volumen conserva tus boxes y sus sesiones:
 
 ```bash
-docker pull ghcr.io/nicolascarrasco/kittybox
-docker stop kittybox && docker rm kittybox
+docker pull ghcr.io/nicolascarrasco/trumanbox
+docker stop trumanbox && docker rm trumanbox
 # y el mismo docker run de antes
 ```
 
 ## Construir desde el código
 
 ```bash
-git clone https://github.com/NicolasCarrasco/kittybox
-cd kittybox
+git clone https://github.com/NicolasCarrasco/trumanbox
+cd trumanbox
 docker compose -f docker/compose.yaml up -d --build
 ```
 
-El archivo de Compose construye la imagen en tu máquina, llama `kittybox` al contenedor, publica los mismos
+El archivo de Compose construye la imagen en tu máquina, llama `trumanbox` al contenedor, publica los mismos
 puertos en `127.0.0.1` y aplica `docker/seccomp.json`, así que el sandbox de Chromium queda encendido. Hasta que
-la primera imagen esté publicada en el registro, esta es la forma de correr KittyBox.
+la primera imagen esté publicada en el registro, esta es la forma de correr TrumanBox.
 
 ## Siguiente
 

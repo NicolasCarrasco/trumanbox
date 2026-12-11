@@ -3,7 +3,7 @@
 A box is one small computer: a screen, a Chromium with its own profile, a downloads folder and its own Linux
 user. Rule of thumb: **one box per identity or role**. Every agent session in a box acts as the same person.
 
-You manage boxes from the panel (the **bay**, at <http://localhost:6900>) or from a shell with the `kittybox`
+You manage boxes from the panel (the **bay**, at <http://localhost:6900>) or from a shell with the `trumanbox`
 command inside the container. Both do the same things.
 
 ## Create a box
@@ -11,7 +11,7 @@ command inside the container. Both do the same things.
 Panel: **Add box**, then a name, a purpose and its autonomy.
 
 ```bash
-docker exec kittybox kittybox add ads "Ad accounts"
+docker exec trumanbox trumanbox add ads "Ad accounts"
 ```
 
 The command prints the box's screen password, its viewer link, its RDP address and the line that connects
@@ -29,11 +29,11 @@ sites ([Logging in](logging-in.md)).
 ## See what is running
 
 ```bash
-docker exec kittybox kittybox status
+docker exec trumanbox trumanbox status
 ```
 
 ```
-kittybox 0.1.0  setup done  sandbox off
+trumanbox 0.1.0  setup done  sandbox off
   work         :1  rdp 3390  display=ok browser=ok rdp=ok  sessions=1
   qa           :2  rdp 3391  display=ok browser=ok rdp=ok  sessions=0
 ```
@@ -51,7 +51,7 @@ every agent connecting to it is told about:
 - **Full** tells the agent to carry the task through on its own and report what it did.
 
 Change it in the panel: **Settings** on the box's card. A running agent picks up the change on its next
-`box_info`. The setting is an instruction the agent reads, not a lock on the browser: KittyBox does not inspect
+`box_info`. The setting is an instruction the agent reads, not a lock on the browser: TrumanBox does not inspect
 or block clicks. The firm control is which accounts you sign in to in which box. Give a box the accounts you
 would give a new colleague, and no more.
 
@@ -60,15 +60,15 @@ would give a new colleague, and no more.
 Panel: **Stop**, **Start** and **Revive** on the box's card.
 
 ```bash
-docker exec kittybox kittybox down ads      # stop it; it stays stopped until you start it
-docker exec kittybox kittybox up ads        # start it
-docker exec kittybox kittybox revive ads    # restart only what is down
+docker exec trumanbox trumanbox down ads      # stop it; it stays stopped until you start it
+docker exec trumanbox trumanbox up ads        # start it
+docker exec trumanbox trumanbox revive ads    # restart only what is down
 ```
 
 `up` and `down` without a name act on every box. A stopped box uses no memory, keeps its profile, and stays
 stopped until you start it (a sleeping box, below, wakes by itself).
 
-KittyBox checks every box every few seconds and restarts whatever died, so **Revive** is rarely needed by hand.
+TrumanBox checks every box every few seconds and restarts whatever died, so **Revive** is rarely needed by hand.
 Agents have the same button as a tool, `box_revive`.
 
 ## Sleep
@@ -89,8 +89,8 @@ use: any agent tool call, a person opening the viewer or connecting over RDP, or
 To change it:
 
 - Per box: **Settings** → **Sleep when idle**, in minutes. `0` means the box never sleeps.
-- For the whole installation: `-e KITTYBOX_IDLE_SLEEP_MINUTES=60` (or `0` to turn sleeping off).
-- By hand: `docker exec kittybox kittybox sleep ads`.
+- For the whole installation: `-e TRUMANBOX_IDLE_SLEEP_MINUTES=60` (or `0` to turn sleeping off).
+- By hand: `docker exec trumanbox trumanbox sleep ads`.
 
 ## Delete a box
 
@@ -99,13 +99,13 @@ creating a box with the same name later brings the logins back. Tick **Also dele
 remove logins, cookies and downloads for good.
 
 ```bash
-docker exec kittybox kittybox rm ads            # keeps the profile
-docker exec kittybox kittybox rm ads --purge    # deletes profile, downloads and output; cannot be undone
+docker exec trumanbox trumanbox rm ads            # keeps the profile
+docker exec trumanbox trumanbox rm ads --purge    # deletes profile, downloads and output; cannot be undone
 ```
 
 ## Where the data lives
 
-Everything is in the `kittybox-data` Docker volume, mounted at `/data` in the container:
+Everything is in the `trumanbox-data` Docker volume, mounted at `/data` in the container:
 
 ```
 /data/config.toml              boxes and settings
@@ -119,15 +119,15 @@ Everything is in the `kittybox-data` Docker volume, mounted at `/data` in the co
 To get a file out of a box:
 
 ```bash
-docker cp kittybox:/data/boxes/work/downloads/report.pdf .
+docker cp trumanbox:/data/boxes/work/downloads/report.pdf .
 ```
 
 ## Passwords and the token
 
 | Secret | Where to see it | How to change it |
 |---|---|---|
-| Admin password (panel and viewer) | You chose it in the wizard | `docker exec -it kittybox kittybox passwd` (signs everyone out) |
-| Agent token (all boxes) | Panel → **Connect your agent**, or `docker exec kittybox kittybox token` | `docker exec kittybox kittybox token --rotate`, then update every agent |
+| Admin password (panel and viewer) | You chose it in the wizard | `docker exec -it trumanbox trumanbox passwd` (signs everyone out) |
+| Agent token (all boxes) | Panel → **Connect your agent**, or `docker exec trumanbox trumanbox token` | `docker exec trumanbox trumanbox token --rotate`, then update every agent |
 | Box password (RDP) | Panel → the box's **Connect** | Generated per box, 8 characters |
 
 ## Back up and restore
@@ -138,17 +138,17 @@ passwords**: store it encrypted.
 Back up (stop first, so the browsers write their cookies to disk):
 
 ```bash
-docker stop kittybox
-docker run --rm -v kittybox-data:/data:ro -v "$PWD":/backup busybox \
-  tar czf /backup/kittybox-backup.tgz -C /data .
-docker start kittybox
+docker stop trumanbox
+docker run --rm -v trumanbox-data:/data:ro -v "$PWD":/backup busybox \
+  tar czf /backup/trumanbox-backup.tgz -C /data .
+docker start trumanbox
 ```
 
 Restore, into an empty volume on this or another machine:
 
 ```bash
-docker run --rm -v kittybox-data:/data -v "$PWD":/backup busybox \
-  tar xzf /backup/kittybox-backup.tgz -C /data
+docker run --rm -v trumanbox-data:/data -v "$PWD":/backup busybox \
+  tar xzf /backup/trumanbox-backup.tgz -C /data
 # then the same docker run you used to install
 ```
 
@@ -161,12 +161,12 @@ Set these with `-e` on `docker run` (or under `environment:` in Compose):
 
 | Variable | Default | What |
 |---|---|---|
-| `KITTYBOX_SCREEN` | `1600x1000` | Size of every box's screen |
-| `KITTYBOX_IDLE_SLEEP_MINUTES` | `30` | Minutes without use before a box sleeps; `0` disables sleeping |
-| `KITTYBOX_BROWSER` | `chromium` | `chrome`, or an absolute path, to use another browser you added to the image |
+| `TRUMANBOX_SCREEN` | `1600x1000` | Size of every box's screen |
+| `TRUMANBOX_IDLE_SLEEP_MINUTES` | `30` | Minutes without use before a box sleeps; `0` disables sleeping |
+| `TRUMANBOX_BROWSER` | `chromium` | `chrome`, or an absolute path, to use another browser you added to the image |
 | `TZ` | UTC | Time zone inside the boxes, for example `America/New_York` |
-| `KITTYBOX_PUBLIC_HOST` | `localhost` | Name people and agents use to reach this host; shown in links and commands |
-| `KITTYBOX_PUBLIC_PORT` | `6900` | Host port of the panel, if you publish it elsewhere |
-| `KITTYBOX_PUBLIC_RDP_BASE` | `3389` | Host RDP port of box N is this plus N |
-| `KITTYBOX_PUBLIC_SCHEME` | `http` | `https` when a TLS proxy stands in front of the panel |
-| `KITTYBOX_ALLOWED_ORIGINS` | empty | Extra browser origins allowed to call the API and MCP, comma separated |
+| `TRUMANBOX_PUBLIC_HOST` | `localhost` | Name people and agents use to reach this host; shown in links and commands |
+| `TRUMANBOX_PUBLIC_PORT` | `6900` | Host port of the panel, if you publish it elsewhere |
+| `TRUMANBOX_PUBLIC_RDP_BASE` | `3389` | Host RDP port of box N is this plus N |
+| `TRUMANBOX_PUBLIC_SCHEME` | `http` | `https` when a TLS proxy stands in front of the panel |
+| `TRUMANBOX_ALLOWED_ORIGINS` | empty | Extra browser origins allowed to call the API and MCP, comma separated |

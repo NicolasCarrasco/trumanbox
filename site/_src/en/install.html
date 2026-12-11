@@ -1,4 +1,4 @@
-<!--meta {"title": "Install KittyBox — one message to your agent, or one line", "description": "Install KittyBox by pasting one message into Claude Code, with one terminal line, or by hand with Docker. {{s.platforms}}"} -->
+<!--meta {"title": "Install TrumanBox — one message to your agent, or one line", "description": "Install TrumanBox by pasting one message into Claude Code, with one terminal line, or by hand with Docker. {{s.platforms}}"} -->
 
 <section class="hero sub">
   <div class="wrap">
@@ -15,18 +15,18 @@
     <p class="os-note">On a real Windows 11 machine this took about a minute and a half. <a href="{{s.repo}}/blob/main/docs/install-with-your-agent.md">Read exactly what the agent will do</a>.</p>
     <h3 class="way-h">What the assistant does</h3>
     <ol class="ask-steps">
-      <li><strong>Checks Docker</strong> and that the ports KittyBox needs are free. If something is missing, it tells you the one thing to install and stops.</li>
-      <li><strong>Starts KittyBox</strong> and creates two boxes, <code>work</code> and <code>personal</code>.</li>
-      <li><strong>Connects itself to KittyBox</strong> over MCP, the standard way agents plug in tools.</li>
+      <li><strong>Checks Docker</strong> and that the ports TrumanBox needs are free. If something is missing, it tells you the one thing to install and stops.</li>
+      <li><strong>Starts TrumanBox</strong> and creates two boxes, <code>work</code> and <code>personal</code>.</li>
+      <li><strong>Connects itself to TrumanBox</strong> over MCP, the standard way agents plug in tools.</li>
       <li><strong>Hands you the keys:</strong> the address of the page with your boxes, the password it generated, and how to enter each box.</li>
     </ol>
-    <p class="note-line"><strong>What the Terminal line does.</strong> It asks once before installing Docker if it is missing, starts KittyBox, creates two boxes, connects Claude Code and Codex if you have them, and opens the page with your boxes.</p>
+    <p class="note-line"><strong>What the Terminal line does.</strong> It asks once before installing Docker if it is missing, starts TrumanBox, creates two boxes, connects Claude Code and Codex if you have them, and opens the page with your boxes.</p>
     <details class="diy" id="diy" data-itabs>
       <summary>Docker, by hand <span>every setting, and the recommended command</span></summary>
       <div class="itab-more">
-        <p class="os-note"><b>If you want to see every setting.</b> KittyBox is one Docker container (a sealed package Docker runs apart from the rest of your computer) and one volume (the folder where it keeps your data).</p>
+        <p class="os-note"><b>If you want to see every setting.</b> TrumanBox is one Docker container (a sealed package Docker runs apart from the rest of your computer) and one volume (the folder where it keeps your data).</p>
         {{> os-switch}}
-        <p class="rec"><b>Recommended</b><strong>With Chromium's sandbox on.</strong> The same container, started with the seccomp profile KittyBox ships (a list of what a program may ask the system to do).</p>
+        <p class="rec"><b>Recommended</b><strong>With Chromium's sandbox on.</strong> The same container, started with the seccomp profile TrumanBox ships (a list of what a program may ask the system to do).</p>
         <div class="code os-unix"><pre><code><span class="pl">{{c.seccomp_fetch_unix}}</span>
 <span class="pl">{{c.docker_seccomp_unix}}</span></code></pre>
         <button class="copy" type="button" aria-label="{{s.install.copy_command}}"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></div>
@@ -61,17 +61,17 @@
         <li><strong>Open your boxes.</strong> Go to <code>{{c.panel_url}}</code> in your usual browser. It is a page on your own computer, not on the internet, and it shows every box, live.</li>
         <li><strong>Enter the password.</strong> The installer made one and showed it to you once, at the end. Save it in your password manager.</li>
         <li><strong>Sign in to a site inside a box.</strong> Click a box to open its screen. Go to the site and sign in by hand, as you would on a new laptop. The box stays signed in.</li>
-        <li><strong>Start a new Claude Code session.</strong> The KittyBox tools load when a session starts. The first thing to type: <span class="say">List my boxes</span></li>
+        <li><strong>Start a new Claude Code session.</strong> The TrumanBox tools load when a session starts. The first thing to type: <span class="say">List my boxes</span></li>
         <li><strong>Ask for something real.</strong> <span class="say">In the work box, open my inbox and list this week's invoices.</span> Need another box? Ask for it: <span class="say">Make me a box for downloads.</span></li>
-        <li><strong>Watch from inside Claude Code.</strong> The KittyBox plugin adds a side panel that lists every box next to the conversation. It opens by itself the first time the agent uses a box; <code>/kittybox</code> opens it by hand. To add the plugin: <code>{{c.plugin_add}}</code>, then <code>{{c.plugin_install}}</code>.</li>
+        <li><strong>Watch from inside Claude Code.</strong> The TrumanBox plugin adds a side panel that lists every box next to the conversation. It opens by itself the first time the agent uses a box; <code>/trumanbox</code> opens it by hand. To add the plugin: <code>{{c.plugin_add}}</code>, then <code>{{c.plugin_install}}</code>.</li>
       </ol>
       <div class="after-figs">
-        <figure class="after-fig"><svg viewBox="0 0 360 190" role="img" aria-label="Drawing of the KittyBox page at kittybox.localhost:6900, with two boxes, work and personal, and a slot for a new one."><rect class="pa-w" x="1" y="1" width="358" height="188" rx="10"/><rect class="pa-s" x="14" y="12" width="332" height="20" rx="10"/><text class="pa-t" x="28" y="25.500">kittybox.localhost:6900</text><text class="pa-t pa-b" x="16" y="56">KittyBox</text><text class="pa-t pa-m" x="296" y="56">2 boxes up</text>
+        <figure class="after-fig"><svg viewBox="0 0 360 190" role="img" aria-label="Drawing of the TrumanBox page at trumanbox.localhost:6900, with two boxes, work and personal, and a slot for a new one."><rect class="pa-w" x="1" y="1" width="358" height="188" rx="10"/><rect class="pa-s" x="14" y="12" width="332" height="20" rx="10"/><text class="pa-t" x="28" y="25.500">trumanbox.localhost:6900</text><text class="pa-t pa-b" x="16" y="56">TrumanBox</text><text class="pa-t pa-m" x="296" y="56">2 boxes up</text>
 <rect class="pa-w" x="14" y="68" width="104" height="104" rx="7"/><rect class="pa-s" x="22" y="76" width="88" height="56" rx="4"/><path class="pa-a" d="M60 96v12l3.200-2.900 2.100 4.900 2-.900-2.200-4.800 4.300-.300z"/><text class="pa-t pa-b" x="22" y="150">work</text><text class="pa-t pa-m" x="22" y="163">open screen</text>
 <rect class="pa-w" x="128" y="68" width="104" height="104" rx="7"/><rect class="pa-s" x="136" y="76" width="88" height="56" rx="4"/><path class="pa-h" d="M176 96v12l3.200-2.900 2.100 4.900 2-.900-2.200-4.800 4.300-.300z"/><text class="pa-t pa-b" x="136" y="150">personal</text><text class="pa-t pa-m" x="136" y="163">open screen</text>
 <rect class="pa-w pa-d" x="242" y="68" width="104" height="104" rx="7"/><text class="pa-t pa-m" x="268" y="124">+ new box</text></svg><figcaption>The page with your boxes. Click one to see its screen.</figcaption></figure>
-        <figure class="after-fig"><svg viewBox="0 0 360 150" role="img" aria-label="Drawing of Claude Code with the KittyBox side panel showing two boxes."><rect class="pa-w" x="1" y="1" width="358" height="148" rx="10"/><path class="pa-l" d="M236 1v148"/><text class="pa-t pa-m" x="14" y="20">Claude Code</text><text class="pa-t" x="14" y="42">&gt; List my boxes</text><rect class="pa-s" x="14" y="54" width="150" height="6" rx="3"/><rect class="pa-s" x="14" y="68" width="110" height="6" rx="3"/><rect class="pa-s" x="14" y="82" width="134" height="6" rx="3"/><circle class="pa-a" cx="20" cy="108" r="6"/><path class="pa-k" d="m17.200 108 2 2 3.700-4"/><rect class="pa-s" x="32" y="105" width="70" height="6" rx="3"/>
-<text class="pa-t pa-b" x="248" y="20">KittyBox</text><rect class="pa-w" x="248" y="30" width="98" height="48" rx="5"/><rect class="pa-s" x="254" y="36" width="86" height="24" rx="3"/><text class="pa-t" x="254" y="72">work</text><rect class="pa-w" x="248" y="88" width="98" height="48" rx="5"/><rect class="pa-s" x="254" y="94" width="86" height="24" rx="3"/><text class="pa-t" x="254" y="130">personal</text><path class="pa-a" d="M292 42v12l3.200-2.900 2.100 4.900 2-.900-2.200-4.800 4.300-.300z"/></svg><figcaption>The side panel in Claude Code.</figcaption></figure>
+        <figure class="after-fig"><svg viewBox="0 0 360 150" role="img" aria-label="Drawing of Claude Code with the TrumanBox side panel showing two boxes."><rect class="pa-w" x="1" y="1" width="358" height="148" rx="10"/><path class="pa-l" d="M236 1v148"/><text class="pa-t pa-m" x="14" y="20">Claude Code</text><text class="pa-t" x="14" y="42">&gt; List my boxes</text><rect class="pa-s" x="14" y="54" width="150" height="6" rx="3"/><rect class="pa-s" x="14" y="68" width="110" height="6" rx="3"/><rect class="pa-s" x="14" y="82" width="134" height="6" rx="3"/><circle class="pa-a" cx="20" cy="108" r="6"/><path class="pa-k" d="m17.200 108 2 2 3.700-4"/><rect class="pa-s" x="32" y="105" width="70" height="6" rx="3"/>
+<text class="pa-t pa-b" x="248" y="20">TrumanBox</text><rect class="pa-w" x="248" y="30" width="98" height="48" rx="5"/><rect class="pa-s" x="254" y="36" width="86" height="24" rx="3"/><text class="pa-t" x="254" y="72">work</text><rect class="pa-w" x="248" y="88" width="98" height="48" rx="5"/><rect class="pa-s" x="254" y="94" width="86" height="24" rx="3"/><text class="pa-t" x="254" y="130">personal</text><path class="pa-a" d="M292 42v12l3.200-2.900 2.100 4.900 2-.900-2.200-4.800 4.300-.300z"/></svg><figcaption>The side panel in Claude Code.</figcaption></figure>
       </div>
     </div>
     <p class="note-line"><strong>Prefer a remote desktop window?</strong> Each box also has its own remote desktop (RDP) address and password, shown on the page with your boxes. On Windows it is built in: <code>mstsc /v:localhost:3390</code>. On Linux, FreeRDP (the client we test with) or Remmina. On macOS, Microsoft's free Windows App at <code>localhost:3390</code>.</p>
@@ -83,7 +83,7 @@
     <div class="sec-head">
       <p class="eyebrow">Works with</p>
       <h2 id="h-works">Claude Code and Codex today. More on the way.</h2>
-      <p class="lede">KittyBox is one MCP server (MCP is the standard way agents plug in tools) at one URL, with one token, a long secret key: <code>http://localhost:6900/mcp</code>. It reaches every box, and the agent can list and create boxes through it. If <a href="#agent">your agent installed KittyBox</a>, it is already connected. The snippets below do it by hand; <code>kb_...</code> stands for your agent token, and the panel shows them with yours filled in.</p>
+      <p class="lede">TrumanBox is one MCP server (MCP is the standard way agents plug in tools) at one URL, with one token, a long secret key: <code>http://localhost:6900/mcp</code>. It reaches every box, and the agent can list and create boxes through it. If <a href="#agent">your agent installed TrumanBox</a>, it is already connected. The snippets below do it by hand; <code>tb_...</code> stands for your agent token, and the panel shows them with yours filled in.</p>
     </div>
     <p class="cgroup">Available now</p>
     <div class="clients">
@@ -99,8 +99,8 @@
             <div class="code"><pre><code><span class="pl">{{c.plugin_add}}</span>
 <span class="pl">{{c.plugin_install}}</span></code></pre>
             <button class="copy" type="button" aria-label="Copy command"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></div>
-            <p>Then run <code>/kittybox:connect</code> inside Claude Code and start a new session. Without the plugin, one line:</p>
-            <div class="code"><pre><code><span class="pl">claude mcp add --transport http -s user kittybox http://localhost:6900/mcp --header "Authorization: Bearer kb_..."</span></code></pre>
+            <p>Then run <code>/trumanbox:connect</code> inside Claude Code and start a new session. Without the plugin, one line:</p>
+            <div class="code"><pre><code><span class="pl">claude mcp add --transport http -s user trumanbox http://localhost:6900/mcp --header "Authorization: Bearer tb_..."</span></code></pre>
             <button class="copy" type="button" aria-label="Copy command"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></div>
           </div>
         </details>
@@ -114,12 +114,12 @@
         <details open>
           <summary>Setup <span class="file">~/.codex/config.toml</span></summary>
           <div class="snip">
-            <div class="code"><pre><code>[mcp_servers.kittybox]
+            <div class="code"><pre><code>[mcp_servers.trumanbox]
 url = "http://localhost:6900/mcp"
-bearer_token_env_var = "KITTYBOX_TOKEN"</code></pre>
+bearer_token_env_var = "TRUMANBOX_TOKEN"</code></pre>
             <button class="copy" type="button" aria-label="Copy command"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></div>
             <p>Then put the token in the shell that starts Codex. For unattended runs with <code>codex exec</code>, add <code>default_tools_approval_mode = "approve"</code> to the same table.</p>
-            <div class="code"><pre><code><span class="pl">export KITTYBOX_TOKEN=kb_...</span></code></pre>
+            <div class="code"><pre><code><span class="pl">export TRUMANBOX_TOKEN=tb_...</span></code></pre>
             <button class="copy" type="button" aria-label="Copy command"><svg class="i-cp" aria-hidden="true"><use href="{{assets}}icons.svg#i-cp"/></svg><svg class="i-ok" aria-hidden="true"><use href="{{assets}}icons.svg#i-ok"/></svg></button></div>
           </div>
         </details>
@@ -136,8 +136,8 @@ bearer_token_env_var = "KITTYBOX_TOKEN"</code></pre>
       <li><svg aria-hidden="true"><use href="{{assets}}icons.svg#b-openai"/></svg>ChatGPT <small>through a managed tunnel</small></li>
       <li><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-plug"/></svg>Stdio-only clients <small>through mcp-remote</small></li>
     </ul>
-    <p class="note-line"><strong>Standard MCP.</strong> KittyBox speaks MCP over HTTP, so other MCP clients are expected to connect. Official guides for the ones above are coming; if you want to try now, <a href="https://github.com/NicolasCarrasco/kittybox/blob/main/docs/connect-your-agent.md">the generic snippet is in the docs</a>.</p>
-    <p class="note-line"><strong>No prompt to write.</strong> Every box sends its own usage instructions to whichever client connects. To pin house rules in a project anyway, there is <a href="https://github.com/NicolasCarrasco/kittybox/blob/main/docs/agent-instructions.md">a paste-ready block for <code>AGENTS.md</code> or <code>CLAUDE.md</code></a>.</p>
+    <p class="note-line"><strong>Standard MCP.</strong> TrumanBox speaks MCP over HTTP, so other MCP clients are expected to connect. Official guides for the ones above are coming; if you want to try now, <a href="https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/connect-your-agent.md">the generic snippet is in the docs</a>.</p>
+    <p class="note-line"><strong>No prompt to write.</strong> Every box sends its own usage instructions to whichever client connects. To pin house rules in a project anyway, there is <a href="https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/agent-instructions.md">a paste-ready block for <code>AGENTS.md</code> or <code>CLAUDE.md</code></a>.</p>
   </div>
 </section>
 
@@ -153,10 +153,10 @@ bearer_token_env_var = "KITTYBOX_TOKEN"</code></pre>
         <p>The quickstart covers the first steps in detail. The architecture file is the contract between the parts and lists every tool a box gives an agent. The MCP reference covers sessions, protocol revisions and errors.</p>
       </div>
       <div class="docs-links">
-        <a class="btn btn-primary" href="https://github.com/NicolasCarrasco/kittybox/blob/main/docs/quickstart.md"><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-book"/></svg>Quickstart</a>
-        <a class="btn" href="https://github.com/NicolasCarrasco/kittybox/tree/main/docs">All docs</a>
-        <a class="btn" href="https://github.com/NicolasCarrasco/kittybox/blob/main/docs/MCP.md">MCP reference</a>
-        <a class="btn" href="https://github.com/NicolasCarrasco/kittybox/blob/main/docs/agent-instructions.md">Agent instructions</a>
+        <a class="btn btn-primary" href="https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/quickstart.md"><svg aria-hidden="true"><use href="{{assets}}icons.svg#i-book"/></svg>Quickstart</a>
+        <a class="btn" href="https://github.com/NicolasCarrasco/trumanbox/tree/main/docs">All docs</a>
+        <a class="btn" href="https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/MCP.md">MCP reference</a>
+        <a class="btn" href="https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/agent-instructions.md">Agent instructions</a>
       </div>
     </div>
   </div>

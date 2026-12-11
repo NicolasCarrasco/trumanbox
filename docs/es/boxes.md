@@ -5,14 +5,14 @@ propio usuario de Linux. La regla: **una box por identidad o por rol**. Todas la
 actúan como la misma persona.
 
 Las boxes se administran desde el panel (la **bahía**, en <http://localhost:6900>) o desde una terminal con el
-comando `kittybox` dentro del contenedor. Los dos hacen lo mismo.
+comando `trumanbox` dentro del contenedor. Los dos hacen lo mismo.
 
 ## Crear una box
 
 Panel: **Agregar box**, y luego un nombre, un propósito y su autonomía.
 
 ```bash
-docker exec kittybox kittybox add ads "Cuentas de publicidad"
+docker exec trumanbox trumanbox add ads "Cuentas de publicidad"
 ```
 
 El comando imprime la contraseña de pantalla de la box, el enlace de su visor, su dirección RDP y la línea que
@@ -30,11 +30,11 @@ sitios ([Iniciar sesión](logging-in.md)).
 ## Ver qué está corriendo
 
 ```bash
-docker exec kittybox kittybox status
+docker exec trumanbox trumanbox status
 ```
 
 ```
-kittybox 0.1.0  setup done  sandbox off
+trumanbox 0.1.0  setup done  sandbox off
   work         :1  rdp 3390  display=ok browser=ok rdp=ok  sessions=1
   qa           :2  rdp 3391  display=ok browser=ok rdp=ok  sessions=0
 ```
@@ -52,7 +52,7 @@ ajuste de autonomía, y a todo agente que se conecta se le informa cuál es:
 - **Total** le indica al agente que lleve la tarea hasta el final por su cuenta y te cuente lo que hizo.
 
 Se cambia en el panel: **Ajustes** en la tarjeta de la box. Un agente que ya está trabajando ve el cambio en su
-siguiente `box_info`. El ajuste es una instrucción que el agente lee, no un candado sobre el navegador: KittyBox
+siguiente `box_info`. El ajuste es una instrucción que el agente lee, no un candado sobre el navegador: TrumanBox
 no inspecciona ni bloquea clics. El control firme es en qué box inicias sesión con qué cuentas. Dale a una box
 las cuentas que le darías a un colega nuevo, y nada más.
 
@@ -61,15 +61,15 @@ las cuentas que le darías a un colega nuevo, y nada más.
 Panel: **Detener**, **Iniciar** y **Revivir** en la tarjeta de la box.
 
 ```bash
-docker exec kittybox kittybox down ads      # la detiene; queda detenida hasta que la inicies
-docker exec kittybox kittybox up ads        # la inicia
-docker exec kittybox kittybox revive ads    # reinicia solo lo que está caído
+docker exec trumanbox trumanbox down ads      # la detiene; queda detenida hasta que la inicies
+docker exec trumanbox trumanbox up ads        # la inicia
+docker exec trumanbox trumanbox revive ads    # reinicia solo lo que está caído
 ```
 
 `up` y `down` sin nombre actúan sobre todas las boxes. Una box detenida no usa memoria, conserva su perfil y
 queda detenida hasta que la inicies (una box dormida, más abajo, despierta sola).
 
-KittyBox revisa cada box cada pocos segundos y reinicia lo que se haya caído, así que **Revivir** casi nunca
+TrumanBox revisa cada box cada pocos segundos y reinicia lo que se haya caído, así que **Revivir** casi nunca
 hace falta a mano. Los agentes tienen el mismo botón como herramienta: `box_revive`.
 
 ## Dormir
@@ -91,8 +91,8 @@ o se conecta por RDP, o **Despertar** en su tarjeta.
 Para cambiarlo:
 
 - Por box: **Ajustes** → **Dormir sin uso**, en minutos. `0` significa que la box no duerme nunca.
-- Para toda la instalación: `-e KITTYBOX_IDLE_SLEEP_MINUTES=60` (o `0` para apagar el dormir).
-- A mano: `docker exec kittybox kittybox sleep ads`.
+- Para toda la instalación: `-e TRUMANBOX_IDLE_SLEEP_MINUTES=60` (o `0` para apagar el dormir).
+- A mano: `docker exec trumanbox trumanbox sleep ads`.
 
 ## Borrar una box
 
@@ -101,13 +101,13 @@ disco**, así que crear después una box con el mismo nombre trae de vuelta las 
 el perfil del navegador** para borrar sesiones, cookies y descargas de forma definitiva.
 
 ```bash
-docker exec kittybox kittybox rm ads            # conserva el perfil
-docker exec kittybox kittybox rm ads --purge    # borra perfil, descargas y archivos generados; no se puede deshacer
+docker exec trumanbox trumanbox rm ads            # conserva el perfil
+docker exec trumanbox trumanbox rm ads --purge    # borra perfil, descargas y archivos generados; no se puede deshacer
 ```
 
 ## Dónde viven los datos
 
-Todo está en el volumen de Docker `kittybox-data`, montado en `/data` dentro del contenedor:
+Todo está en el volumen de Docker `trumanbox-data`, montado en `/data` dentro del contenedor:
 
 ```
 /data/config.toml              boxes y ajustes
@@ -121,15 +121,15 @@ Todo está en el volumen de Docker `kittybox-data`, montado en `/data` dentro de
 Para sacar un archivo de una box:
 
 ```bash
-docker cp kittybox:/data/boxes/work/downloads/informe.pdf .
+docker cp trumanbox:/data/boxes/work/downloads/informe.pdf .
 ```
 
 ## Contraseñas y token
 
 | Secreto | Dónde se ve | Cómo se cambia |
 |---|---|---|
-| Contraseña de administrador (panel y visor) | La elegiste en el asistente | `docker exec -it kittybox kittybox passwd` (cierra la sesión de todos) |
-| Token de agente (todas las boxes) | Panel → **Conecta tu agente**, o `docker exec kittybox kittybox token` | `docker exec kittybox kittybox token --rotate`, y luego actualizar cada agente |
+| Contraseña de administrador (panel y visor) | La elegiste en el asistente | `docker exec -it trumanbox trumanbox passwd` (cierra la sesión de todos) |
+| Token de agente (todas las boxes) | Panel → **Conecta tu agente**, o `docker exec trumanbox trumanbox token` | `docker exec trumanbox trumanbox token --rotate`, y luego actualizar cada agente |
 | Contraseña de la box (RDP) | Panel → **Conectar** en la box | Se genera por box, de 8 caracteres |
 
 ## Respaldar y restaurar
@@ -140,17 +140,17 @@ lleno de contraseñas**: guárdalo cifrado.
 Respaldar (primero detén, para que los navegadores escriban sus cookies en el disco):
 
 ```bash
-docker stop kittybox
-docker run --rm -v kittybox-data:/data:ro -v "$PWD":/backup busybox \
-  tar czf /backup/kittybox-backup.tgz -C /data .
-docker start kittybox
+docker stop trumanbox
+docker run --rm -v trumanbox-data:/data:ro -v "$PWD":/backup busybox \
+  tar czf /backup/trumanbox-backup.tgz -C /data .
+docker start trumanbox
 ```
 
 Restaurar, en un volumen vacío, en esta máquina o en otra:
 
 ```bash
-docker run --rm -v kittybox-data:/data -v "$PWD":/backup busybox \
-  tar xzf /backup/kittybox-backup.tgz -C /data
+docker run --rm -v trumanbox-data:/data -v "$PWD":/backup busybox \
+  tar xzf /backup/trumanbox-backup.tgz -C /data
 # y luego el mismo docker run que usaste para instalar
 ```
 
@@ -163,12 +163,12 @@ Se definen con `-e` en `docker run` (o en `environment:` con Compose):
 
 | Variable | Por defecto | Qué es |
 |---|---|---|
-| `KITTYBOX_SCREEN` | `1600x1000` | Tamaño de la pantalla de todas las boxes |
-| `KITTYBOX_IDLE_SLEEP_MINUTES` | `30` | Minutos sin uso antes de que una box se duerma; `0` apaga el dormir |
-| `KITTYBOX_BROWSER` | `chromium` | `chrome`, o una ruta absoluta, para usar otro navegador que agregaste a la imagen |
+| `TRUMANBOX_SCREEN` | `1600x1000` | Tamaño de la pantalla de todas las boxes |
+| `TRUMANBOX_IDLE_SLEEP_MINUTES` | `30` | Minutos sin uso antes de que una box se duerma; `0` apaga el dormir |
+| `TRUMANBOX_BROWSER` | `chromium` | `chrome`, o una ruta absoluta, para usar otro navegador que agregaste a la imagen |
 | `TZ` | UTC | Zona horaria dentro de las boxes, por ejemplo `America/Santiago` |
-| `KITTYBOX_PUBLIC_HOST` | `localhost` | Nombre con que personas y agentes llegan a este equipo; aparece en enlaces y comandos |
-| `KITTYBOX_PUBLIC_PORT` | `6900` | Puerto del panel en el equipo, si lo publicas en otro |
-| `KITTYBOX_PUBLIC_RDP_BASE` | `3389` | El puerto RDP de la box N en el equipo es este número más N |
-| `KITTYBOX_PUBLIC_SCHEME` | `http` | `https` cuando hay un proxy con TLS delante del panel |
-| `KITTYBOX_ALLOWED_ORIGINS` | vacío | Orígenes de navegador adicionales que pueden llamar a la API y a MCP, separados por comas |
+| `TRUMANBOX_PUBLIC_HOST` | `localhost` | Nombre con que personas y agentes llegan a este equipo; aparece en enlaces y comandos |
+| `TRUMANBOX_PUBLIC_PORT` | `6900` | Puerto del panel en el equipo, si lo publicas en otro |
+| `TRUMANBOX_PUBLIC_RDP_BASE` | `3389` | El puerto RDP de la box N en el equipo es este número más N |
+| `TRUMANBOX_PUBLIC_SCHEME` | `http` | `https` cuando hay un proxy con TLS delante del panel |
+| `TRUMANBOX_ALLOWED_ORIGINS` | vacío | Orígenes de navegador adicionales que pueden llamar a la API y a MCP, separados por comas |

@@ -1,5 +1,5 @@
 {
-  "site_url": "https://nicolascarrasco.github.io/kittybox",
+  "site_url": "https://nicolascarrasco.github.io/trumanbox",
   "languages": [
     "en",
     "es"
@@ -15,19 +15,19 @@
     "install"
   ],
   "commands": {
-    "agent_guide": "https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/docs/install-with-your-agent.md",
-    "terminal_unix": "curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.sh | sh",
-    "terminal_windows": "irm https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/install.ps1 | iex",
-    "docker_unix": "docker run -d --name kittybox --restart unless-stopped \\\n  --shm-size=1g --stop-timeout 30 \\\n  -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 \\\n  -v kittybox-data:/data ghcr.io/nicolascarrasco/kittybox",
-    "docker_windows": "docker run -d --name kittybox --restart unless-stopped --shm-size=1g --stop-timeout 30 -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v kittybox-data:/data ghcr.io/nicolascarrasco/kittybox",
-    "seccomp_fetch_unix": "curl -fsSLO https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/docker/seccomp.json",
-    "seccomp_fetch_windows": "curl.exe -fsSLO https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/docker/seccomp.json",
-    "docker_seccomp_unix": "docker run -d --name kittybox --restart unless-stopped \\\n  --shm-size=1g --stop-timeout 30 \\\n  --security-opt seccomp=seccomp.json \\\n  -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 \\\n  -v kittybox-data:/data ghcr.io/nicolascarrasco/kittybox",
-    "docker_seccomp_windows": "docker run -d --name kittybox --restart unless-stopped --shm-size=1g --stop-timeout 30 --security-opt seccomp=seccomp.json -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v kittybox-data:/data ghcr.io/nicolascarrasco/kittybox",
+    "agent_guide": "https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docs/install-with-your-agent.md",
+    "terminal_unix": "curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh",
+    "terminal_windows": "irm https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.ps1 | iex",
+    "docker_unix": "docker run -d --name trumanbox --restart unless-stopped \\\n  --shm-size=1g --stop-timeout 30 \\\n  -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 \\\n  -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox",
+    "docker_windows": "docker run -d --name trumanbox --restart unless-stopped --shm-size=1g --stop-timeout 30 -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox",
+    "seccomp_fetch_unix": "curl -fsSLO https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docker/seccomp.json",
+    "seccomp_fetch_windows": "curl.exe -fsSLO https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docker/seccomp.json",
+    "docker_seccomp_unix": "docker run -d --name trumanbox --restart unless-stopped \\\n  --shm-size=1g --stop-timeout 30 \\\n  --security-opt seccomp=seccomp.json \\\n  -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 \\\n  -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox",
+    "docker_seccomp_windows": "docker run -d --name trumanbox --restart unless-stopped --shm-size=1g --stop-timeout 30 --security-opt seccomp=seccomp.json -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox",
     "compose": "docker compose -f docker/compose.yaml up -d",
     "ssh_tunnel": "ssh -N -L 6900:127.0.0.1:6900 -L 3390:127.0.0.1:3390 you@your-vps",
-    "plugin_add": "claude plugin marketplace add NicolasCarrasco/kittybox",
-    "plugin_install": "claude plugin install kittybox@kittybox",
-    "panel_url": "http://kittybox.localhost:6900"
+    "plugin_add": "claude plugin marketplace add NicolasCarrasco/trumanbox",
+    "plugin_install": "claude plugin install trumanbox@trumanbox",
+    "panel_url": "http://trumanbox.localhost:6900"
   }
 }

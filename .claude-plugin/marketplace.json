@@ -1,12 +1,12 @@
 {
-  "name": "kittybox",
-  "description": "KittyBox: every AI agent gets its own browser.",
+  "name": "trumanbox",
+  "description": "TrumanBox: every AI agent gets its own browser.",
   "owner": {
-    "name": "KittyBox contributors"
+    "name": "TrumanBox contributors"
   },
   "plugins": [
     {
-      "name": "kittybox",
+      "name": "trumanbox",
       "source": "./plugin",
       "description": "Give Claude its own browsers: real Chromium boxes with persistent logins, driven over MCP, with a side panel that shows every box live.",
       "category": "browser"

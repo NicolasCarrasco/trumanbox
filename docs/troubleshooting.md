@@ -3,24 +3,24 @@
 First, the three commands that answer most questions:
 
 ```bash
-docker ps --filter name=kittybox            # is the container up, and on which ports?
-docker exec kittybox kittybox status        # is every part of every box up?
-docker logs --tail 100 kittybox             # what does the daemon say?
+docker ps --filter name=trumanbox            # is the container up, and on which ports?
+docker exec trumanbox trumanbox status        # is every part of every box up?
+docker logs --tail 100 trumanbox             # what does the daemon say?
 ```
 
 Per-box logs are in the volume, under `/data/boxes/<box>/state/logs/` (`display.log`, `browser.log`, `rdp.log`,
 `playwright-mcp.log`):
 
 ```bash
-docker exec kittybox tail -n 50 /data/boxes/work/state/logs/browser.log
+docker exec trumanbox tail -n 50 /data/boxes/work/state/logs/browser.log
 ```
 
 ## The panel does not open
 
 - `curl http://localhost:6900/api/health` should answer `{"ok": true, "version": "..."}`. If it does not, the
-  container is not running or the port is not published: check `docker ps` and `docker logs kittybox`.
-- **Port 6900 is taken.** Publish another one and tell KittyBox, so its links match:
-  `-p 127.0.0.1:7900:6900 -e KITTYBOX_PUBLIC_PORT=7900`.
+  container is not running or the port is not published: check `docker ps` and `docker logs trumanbox`.
+- **Port 6900 is taken.** Publish another one and tell TrumanBox, so its links match:
+  `-p 127.0.0.1:7900:6900 -e TRUMANBOX_PUBLIC_PORT=7900`.
 - **The image cannot be pulled.** Build it from a clone of the repository instead:
   `docker compose -f docker/compose.yaml up -d --build`.
 - **You opened it from another machine.** Ports are bound to localhost on purpose. See
@@ -29,7 +29,7 @@ docker exec kittybox tail -n 50 /data/boxes/work/state/logs/browser.log
 ## I forgot the admin password
 
 ```bash
-docker exec -it kittybox kittybox passwd
+docker exec -it trumanbox trumanbox passwd
 ```
 
 It asks for a new one twice and signs everyone out. Boxes, logins and the agent token are not touched.
@@ -40,7 +40,7 @@ After ten wrong attempts the panel refuses logins for a few minutes. Wait five m
 
 ## A box says "Sleeping"
 
-Nothing is wrong. Nobody used it for 30 minutes, so its browser stopped to free memory; `kittybox status` shows
+Nothing is wrong. Nobody used it for 30 minutes, so its browser stopped to free memory; `trumanbox status` shows
 `browser=DOWN` for it. It wakes on the next agent call, viewer visit or RDP connection, or with **Wake** on its
 card. To keep a box awake, set **Sleep when idle** to `0` in its **Settings**.
 
@@ -49,41 +49,41 @@ card. To keep a box awake, set **Sleep when idle** to `0` in its **Settings**.
 Choose **Revive** on its card, or:
 
 ```bash
-docker exec kittybox kittybox revive work
+docker exec trumanbox trumanbox revive work
 ```
 
-It restarts only what is down and prints what it did. KittyBox does the same by itself every few seconds, so if
+It restarts only what is down and prints what it did. TrumanBox does the same by itself every few seconds, so if
 a box keeps falling over, read its `browser.log` and `display.log`.
 
 - **Chromium crashes on heavy pages:** check that the container was started with `--shm-size=1g`.
 - **Boxes die when several are busy:** the machine is out of memory. Count 2 GB for the first box and 1 GB for
   each extra one; stop the boxes you are not using.
 
-## The agent has no KittyBox tools
+## The agent has no TrumanBox tools
 
-- MCP tools load when the agent's session starts. After adding the `kittybox` server, start a new session. A
+- MCP tools load when the agent's session starts. After adding the `trumanbox` server, start a new session. A
   new box needs neither: the one server reaches every box, and the agent can create boxes itself (`box_create`).
-- Claude Code: `/mcp` lists the servers and their state. With the plugin, run `/kittybox:connect` again if the
+- Claude Code: `/mcp` lists the servers and their state. With the plugin, run `/trumanbox:connect` again if the
   server is missing or the token changed.
 - Check the URL by hand. This must return the server's description, not an error:
 
   ```bash
   curl -s http://localhost:6900/mcp \
-    -H "Authorization: Bearer $KITTYBOX_TOKEN" \
+    -H "Authorization: Bearer $TRUMANBOX_TOKEN" \
     -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" \
     -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}'
   ```
 
 ## The agent gets `401`
 
-The token is missing or wrong. Print the current one with `docker exec kittybox kittybox token` and compare.
+The token is missing or wrong. Print the current one with `docker exec trumanbox trumanbox token` and compare.
 If the token was rotated, every client needs the new one. The header is exactly
-`Authorization: Bearer kb_...`.
+`Authorization: Bearer tb_...`.
 
 ## The agent gets `403`
 
-A browser-based client sent an `Origin` KittyBox does not know. Set `KITTYBOX_PUBLIC_HOST` to the name you use
-to reach KittyBox, or list the client's origin in `KITTYBOX_ALLOWED_ORIGINS`.
+A browser-based client sent an `Origin` TrumanBox does not know. Set `TRUMANBOX_PUBLIC_HOST` to the name you use
+to reach TrumanBox, or list the client's origin in `TRUMANBOX_ALLOWED_ORIGINS`.
 
 ## A tool fails with `focus_held` or `exclusive_held`
 
@@ -96,18 +96,18 @@ to reach KittyBox, or list the client's origin in `KITTYBOX_ALLOWED_ORIGINS`.
 
 ## A tool fails with `not_retried`
 
-The browser connection broke in the middle of an action. KittyBox revived the box and did **not** repeat the
+The browser connection broke in the middle of an action. TrumanBox revived the box and did **not** repeat the
 action, because it may already have happened. The agent should look at the page and decide.
 
 ## RDP does not connect
 
-- **Port:** the first box is `3390`, the second `3391`. `kittybox status` shows each box's port.
+- **Port:** the first box is `3390`, the second `3391`. `trumanbox status` shows each box's port.
 - **Username and password:** the username is the box name; the password is the box's own 8 characters (panel →
   **Connect**), not the admin password.
 - **Certificate warning:** expected; the certificate is self-signed. Accept it.
-- **The `rdp` part is down:** `kittybox status` shows `rdp=DOWN`. Revive the box.
-- **Ports 3390-3399 are taken on the host:** publish another range and tell KittyBox the base, which is one
-  less than the first port: `-p 127.0.0.1:13390-13399:3390-3399 -e KITTYBOX_PUBLIC_RDP_BASE=13389`.
+- **The `rdp` part is down:** `trumanbox status` shows `rdp=DOWN`. Revive the box.
+- **Ports 3390-3399 are taken on the host:** publish another range and tell TrumanBox the base, which is one
+  less than the first port: `-p 127.0.0.1:13390-13399:3390-3399 -e TRUMANBOX_PUBLIC_RDP_BASE=13389`.
 - **From another machine:** RDP is bound to localhost. Use an SSH tunnel or a private network
   ([Remote access](remote-access.md)).
 
@@ -124,7 +124,7 @@ clipboard works the way your RDP client handles it.
 ## A site keeps logging the box out
 
 That is the site's decision (session timeout, a new location, "sign out everywhere"). Sign in again through the
-viewer. If it happens right after you moved KittyBox to another server, the site noticed the new address.
+viewer. If it happens right after you moved TrumanBox to another server, the site noticed the new address.
 
 ## A box cannot reach a service on my own machine
 
@@ -141,30 +141,30 @@ from a container. Start it on `0.0.0.0` (or on the bridge address) and mind your
 
 ## Chromium sandbox is off
 
-`kittybox status` prints `sandbox off` when the container was started with the plain `docker run`. Chromium's
-own sandbox needs unprivileged user namespaces, which Docker's default seccomp profile blocks, so KittyBox
+`trumanbox status` prints `sandbox off` when the container was started with the plain `docker run`. Chromium's
+own sandbox needs unprivileged user namespaces, which Docker's default seccomp profile blocks, so TrumanBox
 starts Chromium with `--no-sandbox` and hides the yellow warning bar Chromium would show in every window. Each
 box is still its own unprivileged Linux user inside the container.
 
-To turn the sandbox on, recreate the container with the profile KittyBox ships. It is Docker's default profile
+To turn the sandbox on, recreate the container with the profile TrumanBox ships. It is Docker's default profile
 with one rule added: `clone`, `unshare` and `setns` are allowed, which is what creating a namespace needs.
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/docker/seccomp.json
-docker stop kittybox && docker rm kittybox
-docker run -d --name kittybox --restart unless-stopped \
+curl -fsSLO https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docker/seccomp.json
+docker stop trumanbox && docker rm trumanbox
+docker run -d --name trumanbox --restart unless-stopped \
   --shm-size=1g --stop-timeout 30 \
   --security-opt seccomp=seccomp.json \
   -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 \
-  -v kittybox-data:/data ghcr.io/nicolascarrasco/kittybox
+  -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox
 ```
 
-`docker/compose.yaml` applies the same profile by default. KittyBox tests for user namespaces at start-up and
-uses the sandbox when they work; `kittybox status` then prints `sandbox on`. The trade: code inside the
+`docker/compose.yaml` applies the same profile by default. TrumanBox tests for user namespaces at start-up and
+uses the sandbox when they work; `trumanbox status` then prints `sandbox on`. The trade: code inside the
 container can reach more of the kernel's namespace code, which is why Docker blocks those calls by default. Do
 not use `--cap-add SYS_ADMIN` or `seccomp=unconfined` for this; they give away much more.
 
 ## Still stuck
 
 Open an issue with the output of the three commands at the top (remove tokens and passwords first):
-<https://github.com/NicolasCarrasco/kittybox/issues>.
+<https://github.com/NicolasCarrasco/trumanbox/issues>.

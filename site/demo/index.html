@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KittyBox — animated walkthrough</title>
-<meta name="description" content="A 40-second animated walkthrough of KittyBox: one ask, two boxes working at the same time, and a person stepping in on the same screen.">
+<title>TrumanBox — animated walkthrough</title>
+<meta name="description" content="A 40-second animated walkthrough of TrumanBox: one ask, two boxes working at the same time, and a person stepping in on the same screen.">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0a0a0a">
 <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
 <!--
-  KittyBox animated walkthrough. No dependencies, no network calls beyond this folder's siblings (fonts, mark).
+  TrumanBox animated walkthrough. No dependencies, no network calls beyond this folder's siblings (fonts, mark).
   It is a drawn animation, not a screen recording: the apps, people and companies in the screens are invented.
 
   The whole animation is a pure function of ONE clock (seconds). Nothing uses CSS transitions or CSS animations,
@@ -359,8 +359,8 @@ var HERO = [4.2, 9.6, 15.2, 20.6, 26.6, 36.6];        /* the frame that best sho
 
 var TEXT = {
   en: {
-    title: 'KittyBox — animated walkthrough',
-    aria: 'Animated walkthrough of KittyBox. A person asks an agent in a terminal to reply to a supplier and pause a campaign. Three boxes appear; two are asleep and wake up. The agent opens the supplier mail in the work box, saves the invoice and writes a reply, while the campaign is paused in the ads box. The mail site asks for a verification code: a person opens the same screen from another device, types the code, and the agent continues. The boxes go back to sleep.',
+    title: 'TrumanBox — animated walkthrough',
+    aria: 'Animated walkthrough of TrumanBox. A person asks an agent in a terminal to reply to a supplier and pause a campaign. Three boxes appear; two are asleep and wake up. The agent opens the supplier mail in the work box, saves the invoice and writes a reply, while the campaign is paused in the ads box. The mail site asks for a verification code: a person opens the same screen from another device, types the code, and the agent continues. The boxes go back to sleep.',
     caps: ['One ask. <em>Two accounts.</em>', 'Three boxes. Idle ones <em>sleep.</em>', 'The agent picks its boxes. <em>They wake.</em>', 'A real browser, <em>already signed in.</em>', 'Two boxes at work. <em>Same time.</em>', 'Same screen. Watch live, or <em>take the wheel.</em>', 'Done. Idle boxes <em>go back to sleep.</em>'],
     prompt: 'Reply to the supplier about the late invoice, and pause the campaign that overspent.',
     rackSub: 'one Docker container', rackNote: 'asleep ≈ ' + MEM.asleep + ' MB · awake ≈ ' + MEM.awake + ' MB', idle: '30 min idle',
@@ -382,15 +382,15 @@ var TEXT = {
     c1: 'Spring launch', c2: 'Brand search', c3: 'Weekend promo', c4: 'Retargeting', active: 'Active', paused: 'Paused', toast: 'Spring launch paused',
     devNote: 'You, from any browser: phone or laptop', live: 'live',
     tagline: 'Real computers for <em>your AI agents</em>', paste: 'Paste this into Claude Code',
-    inst: 'Install KittyBox on this machine by following <u>https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/docs/install-with-your-agent.md</u> step by step. Use the defaults and don\'t ask me questions unless something fails.',
+    inst: 'Install TrumanBox on this machine by following <u>https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docs/install-with-your-agent.md</u> step by step. Use the defaults and don\'t ask me questions unless something fails.',
     lic: 'Open source · Apache-2.0',
     play: 'Play', pause: 'Pause', replay: 'Replay', scene: 'Scene',
-    sbTitle: 'KittyBox walkthrough, in six frames', sbNote: 'Your system asks for reduced motion, so this is the storyboard.', sbPlay: 'Play the animation anyway',
+    sbTitle: 'TrumanBox walkthrough, in six frames', sbNote: 'Your system asks for reduced motion, so this is the storyboard.', sbPlay: 'Play the animation anyway',
     sbFin: 'Paste this into Claude Code to install it:'
   },
   es: {
-    title: 'KittyBox — recorrido animado',
-    aria: 'Recorrido animado de KittyBox. Una persona le pide a un agente, en un terminal, que le responda a un proveedor y pause una campaña. Aparecen tres boxes; dos duermen y despiertan. El agente abre el correo del proveedor en la box work, guarda la factura y escribe la respuesta, mientras la campaña se pausa en la box ads. El correo pide un código de verificación: una persona abre la misma pantalla desde otro dispositivo, escribe el código y el agente sigue. Las boxes vuelven a dormir.',
+    title: 'TrumanBox — recorrido animado',
+    aria: 'Recorrido animado de TrumanBox. Una persona le pide a un agente, en un terminal, que le responda a un proveedor y pause una campaña. Aparecen tres boxes; dos duermen y despiertan. El agente abre el correo del proveedor en la box work, guarda la factura y escribe la respuesta, mientras la campaña se pausa en la box ads. El correo pide un código de verificación: una persona abre la misma pantalla desde otro dispositivo, escribe el código y el agente sigue. Las boxes vuelven a dormir.',
     caps: ['Un pedido. <em>Dos cuentas.</em>', 'Tres boxes. Las que no se usan <em>duermen.</em>', 'El agente elige sus boxes. <em>Y despiertan.</em>', 'Un navegador real, <em>con la sesión iniciada.</em>', 'Dos boxes trabajando <em>a la vez.</em>', 'La misma pantalla. Mira en vivo o <em>toma el control.</em>', 'Listo. Las boxes sin uso <em>vuelven a dormir.</em>'],
     prompt: 'Respóndele al proveedor por la factura atrasada y pausa la campaña que se pasó del presupuesto.',
     rackSub: 'un contenedor Docker', rackNote: 'dormida ≈ ' + MEM.asleep + ' MB · despierta ≈ ' + MEM.awake + ' MB', idle: '30 min sin uso',
@@ -412,10 +412,10 @@ var TEXT = {
     c1: 'Lanzamiento de primavera', c2: 'Búsqueda de marca', c3: 'Promo de fin de semana', c4: 'Retargeting', active: 'Activa', paused: 'En pausa', toast: 'Campaña en pausa',
     devNote: 'Tú, desde cualquier navegador: teléfono o laptop', live: 'en vivo',
     tagline: 'Computadores reales para <em>tus agentes de IA</em>', paste: 'Pega esto en Claude Code',
-    inst: 'Instala KittyBox en este computador siguiendo paso a paso <u>https://raw.githubusercontent.com/NicolasCarrasco/kittybox/main/docs/install-with-your-agent.md</u>. Usa los valores por defecto y no me preguntes nada, salvo que algo falle.',
+    inst: 'Instala TrumanBox en este computador siguiendo paso a paso <u>https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docs/install-with-your-agent.md</u>. Usa los valores por defecto y no me preguntes nada, salvo que algo falle.',
     lic: 'Código abierto · Apache-2.0',
     play: 'Reproducir', pause: 'Pausar', replay: 'Repetir', scene: 'Escena',
-    sbTitle: 'Recorrido de KittyBox, en seis cuadros', sbNote: 'Tu sistema pide reducir el movimiento, así que este es el guion gráfico.', sbPlay: 'Reproducir la animación de todos modos',
+    sbTitle: 'Recorrido de TrumanBox, en seis cuadros', sbNote: 'Tu sistema pide reducir el movimiento, así que este es el guion gráfico.', sbPlay: 'Reproducir la animación de todos modos',
     sbFin: 'Pega esto en Claude Code para instalarlo:'
   }
 };
@@ -513,7 +513,7 @@ function stageHTML(L) {
   var pgChat = '<i class="bub"></i><i class="bub me"></i><i class="bub" style="width:46%"></i><i class="bub me" style="width:52%"></i>';
   var pgAds = '<div class="r2"><i></i><i></i><i></i></div><i class="d" style="width:86%"></i><i class="o"></i><i></i><i></i>';
   return '<div class="st">' +
-    '<div class="brand" data-k="brand"><img src="../assets/mark.svg" alt="">KittyBox</div>' +
+    '<div class="brand" data-k="brand"><img src="../assets/mark.svg" alt="">TrumanBox</div>' +
 
     '<div class="abs ask gpu" data-k="ask"><div class="win-h"><span class="lights"><i></i><i></i><i></i></span>' + ic('b-claude') + 'Claude Code</div>' +
       '<div class="ask-b"><span class="pr">&gt;</span><span data-k="askTxt"></span><i class="caret" data-k="askCaret"></i></div></div>' +
@@ -532,7 +532,7 @@ function stageHTML(L) {
       '<path data-k="lnW" pathLength="1" stroke-dasharray="1" d="M662 500 C 720 500 702 328 760 328"/>' +
       '<path data-k="lnA" pathLength="1" stroke-dasharray="1" d="M662 500 C 720 500 702 753 760 753"/></svg>' +
 
-    '<div class="abs rack gpu" data-k="rack"><div class="rack-h"><b>kittybox</b> · kittybox.localhost:6900 · ' + L.rackSub +
+    '<div class="abs rack gpu" data-k="rack"><div class="rack-h"><b>trumanbox</b> · trumanbox.localhost:6900 · ' + L.rackSub +
         '<span class="sp"><span data-k="rackNote">' + L.rackNote + '</span><span class="chip-idle" data-k="idle">' + ic('i-clock') + L.idle + '</span></span></div>' +
       '<div class="rows">' + rackRow('W', 'work', L.pWork, pgMail) + rackRow('M', 'messages', L.pMsg, pgChat) + rackRow('A', 'ads', L.pAds, pgAds) + '</div></div>' +
 
@@ -540,11 +540,11 @@ function stageHTML(L) {
     '<div class="abs big gpu" data-k="bigWork"><div class="kbar"><b>work</b><span class="meta">/viewer/work</span>' +
       '<span class="pill" data-k="pA">' + L.agentDriving + '</span><span class="pill hu" data-k="pN">' + L.needsPerson + '</span><span class="pill hu" data-k="pH">' + L.personDriving + '</span></div>' + mailScreen(L) + '</div>' +
 
-    '<div class="abs upill" data-k="upill">' + ic('i-browser') + 'kittybox.localhost:6900/viewer/work</div>' +
-    '<div class="abs dev gpu" data-k="dev"><div class="dev-f"><div class="dev-u">' + ic('i-lock') + 'kittybox.localhost:6900/viewer/work<em>' + L.live + '</em></div><div class="mirror">' + mailScreen(L) + '</div></div>' +
+    '<div class="abs upill" data-k="upill">' + ic('i-browser') + 'trumanbox.localhost:6900/viewer/work</div>' +
+    '<div class="abs dev gpu" data-k="dev"><div class="dev-f"><div class="dev-u">' + ic('i-lock') + 'trumanbox.localhost:6900/viewer/work<em>' + L.live + '</em></div><div class="mirror">' + mailScreen(L) + '</div></div>' +
       '<p class="dev-n">' + ic('i-user') + L.devNote + '</p></div>' +
 
-    '<div class="end" data-k="end"><img src="../assets/mark.svg" alt="" data-k="eMark"><h2 data-k="eName">KittyBox</h2><p class="tagl" data-k="eTag">' + L.tagline + '</p>' +
+    '<div class="end" data-k="end"><img src="../assets/mark.svg" alt="" data-k="eMark"><h2 data-k="eName">TrumanBox</h2><p class="tagl" data-k="eTag">' + L.tagline + '</p>' +
       '<div class="inst" data-k="eInst"><small>' + ic('b-claude') + L.paste + '</small><code>' + L.inst + '</code></div><p class="lic" data-k="eLic">' + L.lic + '</p></div>' +
 
     L.caps.map(function (c, i) { return '<p class="cap" data-k="cap' + i + '">' + c + '</p>'; }).join('') +

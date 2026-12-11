@@ -1,10 +1,10 @@
 # Icons and logos on the landing page
 
 The landing shows third-party marks as small SVG symbols (the shared sprite `site/assets/icons.svg`, ids
-starting with `b-`, used by every page). They are there to say what KittyBox **works with**, **runs on**
+starting with `b-`, used by every page). They are there to say what TrumanBox **works with**, **runs on**
 and **is built on**. Nothing is hot-linked: the paths are copied into that file.
 
-All trademarks and logos belong to their respective owners. KittyBox is an independent open-source project,
+All trademarks and logos belong to their respective owners. TrumanBox is an independent open-source project,
 not affiliated with or endorsed by them.
 
 ## Rules
@@ -12,7 +12,7 @@ not affiliated with or endorsed by them.
 - Nominative use only: next to the product's name, in a "works with", "runs on" or "built on" context.
 - Unmodified shape. Single colour following the page theme (`currentColor`), except Chromium, which keeps its
   own colours.
-- Small: never larger or more prominent than KittyBox's own mark, never combined with it.
+- Small: never larger or more prominent than TrumanBox's own mark, never combined with it.
 - No logo inside the drawn screens of the use cases: those show invented apps only.
 - A brand that has no mark in the sources below is shown as text.
 
