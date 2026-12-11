@@ -51,6 +51,19 @@ Replace `100.64.0.10` with the server's address on the private network (`tailsca
 `my-server` with the name or address your devices use for it. `TRUMANBOX_PUBLIC_HOST` is what the panel puts in
 its links and commands, and what the browser-origin checks accept.
 
+**On Linux, make it survive a reboot.** At boot Docker can start before the private network has its address.
+Docker then cannot publish the ports on that address, leaves TrumanBox stopped and does not try again. Let the
+system reserve an address that is not up yet, once:
+
+```bash
+echo 'net.ipv4.ip_nonlocal_bind = 1' | sudo tee /etc/sysctl.d/99-trumanbox.conf
+sudo sysctl --system
+```
+
+If it already happened, `docker ps -a` shows TrumanBox as `Exited` and `journalctl -u docker` shows
+`cannot assign requested address`. Run `docker restart trumanbox`; if the panel still does not answer, run
+`docker network connect bridge trumanbox` and restart it again.
+
 Then, from any device on that network: the panel at `http://my-server:6900`, RDP at `my-server:3390`, agents at
 `http://my-server:6900/mcp`. The private network encrypts the traffic; only its members can connect.
 

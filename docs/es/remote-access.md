@@ -51,6 +51,19 @@ Cambia `100.64.0.10` por la dirección del servidor en la red privada (`tailscal
 `mi-servidor` por el nombre o la dirección con que tus dispositivos lo encuentran. `TRUMANBOX_PUBLIC_HOST` es lo
 que el panel pone en sus enlaces y comandos, y lo que aceptan las comprobaciones de origen del navegador.
 
+**En Linux, haz que resista un reinicio.** Al arrancar, Docker puede partir antes de que la red privada tenga
+su dirección. Entonces no logra publicar los puertos en esa dirección, deja TrumanBox detenido y no vuelve a
+intentarlo. Permite que el sistema reserve una dirección que aún no existe, una sola vez:
+
+```bash
+echo 'net.ipv4.ip_nonlocal_bind = 1' | sudo tee /etc/sysctl.d/99-trumanbox.conf
+sudo sysctl --system
+```
+
+Si ya pasó, `docker ps -a` muestra TrumanBox como `Exited` y `journalctl -u docker` muestra
+`cannot assign requested address`. Ejecuta `docker restart trumanbox`; si el panel sigue sin responder, ejecuta
+`docker network connect bridge trumanbox` y reinícialo otra vez.
+
 Después, desde cualquier dispositivo de esa red: el panel en `http://mi-servidor:6900`, el RDP en
 `mi-servidor:3390` y los agentes en `http://mi-servidor:6900/mcp`. La red privada cifra el tráfico y solo
 sus miembros pueden conectarse.
