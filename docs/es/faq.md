@@ -6,6 +6,18 @@ Un usuario de Linux, una pantalla virtual y un Chromium con su propio perfil, de
 TrumanBox. Desde afuera se comporta como un computador pequeño: tiene una pantalla que puedes mirar, teclado y
 mouse, un navegador que conserva las sesiones y una carpeta de descargas.
 
+## ¿Esto no lo hace ya la app de escritorio de Claude, o Codex?
+
+Para una tarea a la vez, sí, y si eso te alcanza no necesitas TrumanBox. Es para el caso que no cubren: varios
+agentes trabajando al mismo tiempo, cada uno en su computador aislado con sus propias cuentas, en una máquina
+que queda encendida, sin ocupar tu pantalla ni tu mouse. Las mismas boxes sirven para Claude Code, Codex o
+cualquier otro cliente MCP.
+
+Un caso concreto: un agente saca facturas del portal de un proveedor en la box del trabajo, otro revisa la
+cuenta de anuncios de un cliente en la box de ese cliente, y un tercero responde mensajes en otra box. Todo a
+la vez, mientras tú usas tu navegador. Cuando un sitio pide un código, lo escribes desde el teléfono y el
+agente sigue.
+
 ## ¿Se envía algo a la nube?
 
 No. TrumanBox corre en tu máquina o en tu servidor, y TrumanBox por sí mismo no se comunica con nadie: no hay

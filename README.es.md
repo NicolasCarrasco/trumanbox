@@ -32,6 +32,20 @@ cliente de escritorio remoto común.
 
 TrumanBox no trae un agente propio. Se suma al que ya usas, como Claude Code o Codex.
 
+## Para quién es
+
+TrumanBox es para agentes que trabajan todo el día, no para una tarea suelta. Si le pides a un agente que abra
+una página una vez, el navegador que ya trae la app de escritorio de Claude o Codex alcanza.
+
+Se gana su lugar cuando corres **varios agentes al mismo tiempo**, sobre cuentas que deben seguir con la sesión
+iniciada y separadas entre sí, sin ceder tu propia pantalla.
+
+**Una mañana concreta.** Un agente descarga las facturas del mes pasado del portal de un proveedor, en la box
+del trabajo. Otro revisa la cuenta de anuncios de un cliente, en la box de ese cliente. Un tercero responde
+mensajes de clientes en la box de mensajes. Los tres corren a la vez, en una máquina que queda encendida. Tú
+sigues trabajando en tu navegador, y cuando el portal del proveedor pide un código, abres el enlace en el
+teléfono y lo escribes.
+
 ## Qué obtienes
 
 - **Un computador real por agente.** Cada box tiene su pantalla, su perfil de navegador, su carpeta de descargas

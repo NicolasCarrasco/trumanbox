@@ -31,6 +31,19 @@ same screen, or take it, through a web viewer or a normal remote desktop client.
 
 TrumanBox brings no agent of its own. It plugs into the one you already use, such as Claude Code or Codex.
 
+## Who it is for
+
+TrumanBox is for agents that work all day, not for a single task. If you ask one agent to open a page once,
+the browser that already comes with Claude's desktop app or with Codex is enough.
+
+It earns its place when you run **several agents at the same time**, on accounts that must stay signed in and
+apart from each other, without giving up your own screen.
+
+**A concrete morning.** One agent downloads last month's invoices from a supplier portal in the work box.
+Another checks a client's ad account in that client's box. A third answers customer messages in the messages
+box. All three run at once, on a machine that stays on. You keep working in your own browser, and when the
+supplier portal asks for a code, you open the link on your phone and type it.
+
 ## What you get
 
 - **A real computer per agent.** Each box has its own screen, browser profile, downloads folder and Linux user.

@@ -6,6 +6,17 @@ A Linux user, a virtual screen and one Chromium with its own profile, inside the
 outside it behaves like a small computer: it has a screen you can look at, a keyboard and mouse, a browser that
 stays signed in, and a downloads folder.
 
+## Doesn't Claude's desktop app or Codex already do this?
+
+For one task at a time, yes, and if that covers you, you do not need TrumanBox. It is for the case they do not
+cover: several agents working at the same time, each in its own isolated computer with its own set of
+accounts, on a machine that stays on, without taking your screen or your mouse. The same boxes serve Claude
+Code, Codex or any other MCP client.
+
+A concrete case: one agent pulls invoices from a supplier portal in the work box, another checks a client's ad
+account in that client's box, a third answers messages in a third box. All at once, while you use your own
+browser. When a site asks for a code, you type it from your phone and the agent carries on.
+
 ## Is anything sent to a cloud?
 
 No. TrumanBox runs on your machine or your server, and TrumanBox itself contacts nobody: no account, no
