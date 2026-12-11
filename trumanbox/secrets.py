@@ -3,7 +3,10 @@
 Everything secret lives in one file, ``<data>/secrets.json`` (mode 0600):
 
 - ``admin``         scrypt hash of the panel password (absent until the setup wizard runs)
-- ``agent_token``   bearer token for MCP clients and scripts (``tb_...``)
+- ``agent_token``   bearer token for MCP clients and scripts (``tb_...``): reaches every box. Kept in
+                    clear, because the panel shows it to the person who connects an agent
+- ``box_tokens``    agent tokens limited to some boxes: ``{id: {"sha256", "boxes", "label", "created"}}``.
+                    Only a SHA-256 of each token is kept: it is shown once, when it is made
 - ``session_key``   key that signs the panel's session cookie
 - ``sessions``      the panel sessions that are signed in: ``{nonce: expiry}``. Signing out removes one
 - ``boxes``         one screen password per box: 8 random characters, because that is all the VNC
@@ -25,6 +28,7 @@ import os
 import secrets as _random
 import string
 import time
+from typing import NamedTuple
 
 from . import config
 
@@ -171,10 +175,85 @@ def rotate_agent_token() -> str:
         return data["agent_token"]
 
 
-def check_agent_token(token: str) -> bool:
+class Grant(NamedTuple):
+    """What an agent token opens. ``boxes`` is None for the installation's token (every box, and
+    creating boxes); otherwise the names of the boxes it reaches. ``id`` is ``"global"`` or the id
+    of a box token: sessions remember it, so a session is only ever served to the token that opened it."""
+    id: str
+    boxes: frozenset | None
+
+    def allows(self, name: str) -> bool:
+        return self.boxes is None or name in self.boxes
+
+
+GLOBAL = Grant("global", None)
+
+
+def _digest(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def grant(token: str) -> Grant | None:
+    """What this bearer token may reach, or None when it is not a valid token."""
     if not token or not isinstance(token, str):
-        return False
-    return hmac.compare_digest(token.encode(), agent_token().encode())
+        return None
+    data = _read()
+    if "agent_token" not in data:
+        ensure()
+        data = _read()
+    if hmac.compare_digest(token.encode(), str(data.get("agent_token") or "").encode()):
+        return GLOBAL
+    if not token.startswith(TOKEN_PREFIX):
+        return None
+    digest = _digest(token)
+    for tid, entry in (data.get("box_tokens") or {}).items():
+        if isinstance(entry, dict) and hmac.compare_digest(digest, str(entry.get("sha256") or "")):
+            return Grant(tid, frozenset(entry.get("boxes") or ()))
+    return None
+
+
+def check_agent_token(token: str) -> bool:
+    """True for the installation's token and for every box token (``grant`` says what each reaches)."""
+    return grant(token) is not None
+
+
+# ---------------------------------------------------------------- box tokens
+
+def box_tokens() -> list[dict]:
+    """The box tokens, oldest first: ``[{"id", "label", "boxes", "created"}]``. Never the token itself."""
+    out = [{"id": tid, "label": entry.get("label") or "", "boxes": sorted(entry.get("boxes") or ()),
+            "created": entry.get("created")}
+           for tid, entry in (_read().get("box_tokens") or {}).items() if isinstance(entry, dict)]
+    return sorted(out, key=lambda t: (t["created"] or 0, t["id"]))
+
+
+def new_box_token(boxes, label: str = "") -> dict:
+    """Make a token that reaches only ``boxes`` (names; at least one). Returns
+    ``{"id", "token", "label", "boxes", "created"}``: the token is in it this once and never again."""
+    names = sorted({b.strip() for b in boxes if isinstance(b, str) and b.strip()})
+    if not names:
+        raise ValueError("a box token needs at least one box")
+    for name in names:
+        if not config.NAME_RE.match(name):
+            raise ValueError(f"{name!r} is not a box name")
+    if not isinstance(label, str) or len(label) > 80:
+        raise ValueError("the label is a text of up to 80 characters")
+    token = TOKEN_PREFIX + _random.token_urlsafe(32)
+    with _locked() as data:
+        _fill(data)
+        tokens = data.setdefault("box_tokens", {})
+        tid = _random.token_hex(4)
+        while tid in tokens or tid == GLOBAL.id:
+            tid = _random.token_hex(4)
+        tokens[tid] = {"sha256": _digest(token), "boxes": names, "label": label.strip(),
+                       "created": int(time.time())}
+    return {"id": tid, "token": token, "label": label.strip(), "boxes": names, "created": tokens[tid]["created"]}
+
+
+def revoke_box_token(tid: str) -> bool:
+    """Delete a box token: the next request with it is refused. True when it existed."""
+    with _locked() as data:
+        return (data.get("box_tokens") or {}).pop(tid, None) is not None
 
 
 # ---------------------------------------------------------------- box passwords
@@ -202,8 +281,13 @@ def reset_box_password(name: str) -> str:
 
 
 def forget_box(name: str) -> None:
+    """The box was deleted: its password goes, and no box token reaches it any more (a box made later
+    with the same name is not handed to an old token)."""
     with _locked() as data:
         (data.get("boxes") or {}).pop(name, None)
+        for entry in (data.get("box_tokens") or {}).values():
+            if isinstance(entry, dict) and name in (entry.get("boxes") or ()):
+                entry["boxes"] = [b for b in entry["boxes"] if b != name]
 
 
 # ---------------------------------------------------------------- panel sessions

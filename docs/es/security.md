@@ -11,6 +11,7 @@ vulnerabilidad, mira [SECURITY.md](../../SECURITY.md) (en inglés).
 - Deja las cuentas sensibles (correo principal, banco, gestor de contraseñas) fuera de las boxes que leen
   contenido no confiable.
 - Mantén los puertos en localhost, y el token de agente y la contraseña de administración para ti.
+- Dale a cada agente un token solo para las boxes que necesita ([tokens de box](#un-token-por-agente)).
 
 ## Qué puede y qué no puede hacer un agente
 
@@ -22,9 +23,12 @@ Por el servidor MCP `trumanbox`, un agente **puede**:
 - crear boxes, cambiar el propósito, la autonomía o el tiempo para dormir de una box, y dormirlas o
   despertarlas.
 
+Con un [token de box](#un-token-por-agente) todo eso queda limitado a las boxes que nombra el token, y crear
+boxes se rechaza.
+
 **No puede**, a través de TrumanBox:
 
-- borrar una box ni su perfil. No hay herramienta MCP para eso; se borra en el panel o con `trumanbox rm`, que
+- borrar ni restablecer una box ni su perfil. No hay herramienta MCP para eso; se borra en el panel o con `trumanbox rm`, que
   piden la contraseña de administración o acceso a la terminal del contenedor;
 - leer la contraseña de administración, la contraseña RDP de una box ni el token de agente. Ninguna
   herramienta MCP las devuelve, y las rutas HTTP que sí las entregan solo responden al panel con sesión
@@ -92,9 +96,25 @@ que lo haga solo si tú lo pides. Se cambia en el panel: **Ajustes** en la tarje
 - **Quien tenga la contraseña RDP de una box** ve y controla la pantalla de esa box. El RDP y el visor
   muestran la misma pantalla que usa el agente.
 
-Hay un solo token de agente para todas las boxes: quien lo tenga puede manejar todas. Si se filtra, cámbialo con
-`docker exec trumanbox trumanbox token --rotate` y actualiza tus agentes. Ver
-[Boxes](boxes.md#contraseñas-y-token).
+## Un token por agente
+
+El token de agente que muestran el panel y el instalador llega a todas las boxes: quien lo tenga puede manejarlas
+todas. Es lo simple para un agente en tu propio equipo. Cuando varios agentes, o uno en el que confías menos, se
+conectan al mismo TrumanBox, dale a cada uno un **token de box** que llegue solo a las boxes que su trabajo
+necesita:
+
+```bash
+docker exec trumanbox trumanbox token add shop --label "agente de la tienda"
+```
+
+Un agente con ese token ve solo esas boxes. Todas las demás responden como si no existieran, por MCP y por la
+API HTTP, y no puede crear boxes. Si a ese agente lo desvía una página maliciosa, o su token se filtra, el daño
+se queda en las cuentas de esas boxes. Se revoca con `trumanbox token revoke <id>`: su siguiente llamada se
+rechaza. De un token de box solo se guarda un hash, así que se muestra una vez, al crearlo. Ver
+[Boxes](boxes.md#un-token-solo-para-algunas-boxes).
+
+Si se filtra el token principal, cámbialo con `docker exec trumanbox trumanbox token --rotate` y actualiza tus
+agentes; los tokens de box siguen funcionando. Ver [Boxes](boxes.md#contraseñas-y-token).
 
 ## Dónde viven los perfiles
 
@@ -105,7 +125,9 @@ hace falta contraseña ni segundo factor. Por eso:
 - el perfil está protegido por permisos de archivo, no cifrado: usa un disco cifrado en notebooks y VPS;
 - root en la máquina, y cualquiera que pueda usar el socket de Docker, puede leerlo;
 - los respaldos del volumen son tan sensibles como las cuentas que contiene;
-- borrar una box conserva su perfil, salvo que también borres el perfil: [Boxes](boxes.md#borrar-una-box).
+- borrar una box conserva su perfil, salvo que también borres el perfil: [Boxes](boxes.md#borrar-una-box);
+- para dejar limpia una box que un agente pudo usar mal, y seguir usándola, restablécela:
+  [Boxes](boxes.md#restablecer-una-box).
 
 ## Red
 

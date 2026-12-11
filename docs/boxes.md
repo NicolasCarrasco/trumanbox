@@ -92,6 +92,18 @@ To change it:
 - For the whole installation: `-e TRUMANBOX_IDLE_SLEEP_MINUTES=60` (or `0` to turn sleeping off).
 - By hand: `docker exec trumanbox trumanbox sleep ads`.
 
+## Reset a box
+
+Wipes a box and brings it back empty: logins, cookies, history, downloads and files the tools wrote are
+deleted; the name, purpose, autonomy, sleep setting, RDP port and RDP password stay, so nothing that points at
+the box has to change. Agents working in it are disconnected, and the box comes back asleep until its first use.
+
+- Panel: **Delete** on the box's card, then **Reset box** under "Or start over", and click it once more to
+  confirm.
+- Command line: `docker exec trumanbox trumanbox reset ads`.
+
+It cannot be undone. Agents cannot do it: no MCP tool resets or deletes a box.
+
 ## Delete a box
 
 Panel: **Delete**. By default the box disappears from the bay but **its browser profile stays on disk**, so
@@ -128,7 +140,26 @@ docker cp trumanbox:/data/boxes/work/downloads/report.pdf .
 |---|---|---|
 | Admin password (panel and viewer) | You chose it in the wizard | `docker exec -it trumanbox trumanbox passwd` (signs everyone out) |
 | Agent token (all boxes) | Panel → **Connect your agent**, or `docker exec trumanbox trumanbox token` | `docker exec trumanbox trumanbox token --rotate`, then update every agent |
+| Box token (some boxes) | Shown once, when it is made: `docker exec trumanbox trumanbox token add <box>` | `trumanbox token revoke <id>`, and make a new one |
 | Box password (RDP) | Panel → the box's **Connect** | Generated per box, 8 characters |
+
+### A token for some boxes only
+
+The agent token reaches every box. To give an agent only the boxes its job needs, make it a **box token**:
+
+```bash
+docker exec trumanbox trumanbox token add shop                    # one box
+docker exec trumanbox trumanbox token add shop ads --label "ads agent"
+docker exec trumanbox trumanbox token list                         # id, boxes, label; never the token
+docker exec trumanbox trumanbox token revoke 3f9a1c2e              # refused from the next call on
+```
+
+`token add` prints the token once, with the line that connects Claude Code (`--json` adds the other clients).
+Connect the agent exactly as with the main token, to the same `trumanbox` server: only the token changes.
+With a box token an agent sees only those boxes (the others do not exist for it), cannot create boxes, and can
+still use, describe, tune, wake and put to sleep its own. Deleting a box takes it out of every token, so a box
+made later with the same name is not handed to an old token. Rotating the main token leaves box tokens alone.
+The panel does not list box tokens yet; the API does (`GET /api/tokens`).
 
 ## Back up and restore
 

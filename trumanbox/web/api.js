@@ -227,6 +227,10 @@ export const api = {
   deleteBox(name, purge) {
     return request("DELETE", `/api/boxes/${enc(name)}${purge ? "?purge=1" : ""}`);
   },
+  /** Wipe the box (logins, cookies, downloads) and bring it back empty: same name, settings, password, ports. */
+  resetBox(name) {
+    return request("POST", `/api/boxes/${enc(name)}/reset`, {});
+  },
   /** action: "start" | "stop" | "revive" */
   lifecycle(name, action) {
     return request("POST", `/api/boxes/${enc(name)}/${action}`, {});

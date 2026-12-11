@@ -865,7 +865,8 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
       keep.hidden = purge.checked;
     });
     const submit = h("button", { class: "btn danger-solid", type: "submit" }, icon("trash", 16), t("delete.submit"));
-    openDialog({
+    const reset = h("button", { class: "btn danger", type: "button" }, icon("revive", 16), t("reset.submit"));
+    const dlg = openDialog({
       title: t("delete.title", { name }),
       body: ({ close }) =>
         h(
@@ -899,7 +900,38 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
             h("button", { class: "btn ghost", type: "button", autofocus: true, onclick: close }, t("common.cancel")),
             submit,
           ),
+          h("hr"),
+          h("p", { class: "label" }, t("reset.title")),
+          h("p", { class: "muted small" }, t("reset.body")),
+          h("div", { class: "actions" }, reset),
         ),
+    });
+    reset.addEventListener("click", async () => {
+      // Two steps: the first click asks, the second wipes.
+      if (!reset.dataset.armed) {
+        reset.dataset.armed = "1";
+        reset.replaceChildren(icon("alert", 16), t("reset.confirm", { name }));
+        return;
+      }
+      reset.disabled = true;
+      submit.disabled = true;
+      pending[name] = "reset";
+      try {
+        await api.resetBox(name);
+        toast(t("reset.done", { name }));
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          dlg.close();
+          return onUnauthed();
+        }
+        toast(t("reset.failed", { name }), "error");
+      } finally {
+        delete pending[name];
+      }
+      dlg.close();
+      secretsCache.delete(name);
+      await refresh();
+      cards.get(name)?.shot();
     });
   }
 

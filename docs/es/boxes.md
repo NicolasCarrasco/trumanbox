@@ -94,6 +94,19 @@ Para cambiarlo:
 - Para toda la instalación: `-e TRUMANBOX_IDLE_SLEEP_MINUTES=60` (o `0` para apagar el dormir).
 - A mano: `docker exec trumanbox trumanbox sleep ads`.
 
+## Restablecer una box
+
+Borra el contenido de una box y la deja como nueva: se eliminan las sesiones, cookies, historial, descargas y
+archivos que generaron las herramientas; se conservan el nombre, el propósito, la autonomía, el ajuste para
+dormir, el puerto RDP y la contraseña RDP, así que nada de lo que apunta a la box tiene que cambiar. Los agentes
+que trabajan en ella se desconectan, y la box vuelve dormida hasta su primer uso.
+
+- Panel: **Eliminar** en la tarjeta de la box, luego **Restablecer box** en "O empezar de cero", y un clic más
+  para confirmar.
+- Línea de comandos: `docker exec trumanbox trumanbox reset ads`.
+
+No se puede deshacer. Los agentes no pueden hacerlo: ninguna herramienta MCP restablece ni borra una box.
+
 ## Borrar una box
 
 Panel: **Eliminar**. Por defecto la box desaparece de la bahía pero **su perfil de navegador queda en el
@@ -130,7 +143,27 @@ docker cp trumanbox:/data/boxes/work/downloads/informe.pdf .
 |---|---|---|
 | Contraseña de administrador (panel y visor) | La elegiste en el asistente | `docker exec -it trumanbox trumanbox passwd` (cierra la sesión de todos) |
 | Token de agente (todas las boxes) | Panel → **Conecta tu agente**, o `docker exec trumanbox trumanbox token` | `docker exec trumanbox trumanbox token --rotate`, y luego actualizar cada agente |
+| Token de box (algunas boxes) | Se muestra una vez, al crearlo: `docker exec trumanbox trumanbox token add <box>` | `trumanbox token revoke <id>`, y crear otro |
 | Contraseña de la box (RDP) | Panel → **Conectar** en la box | Se genera por box, de 8 caracteres |
+
+### Un token solo para algunas boxes
+
+El token de agente llega a todas las boxes. Para darle a un agente solo las boxes que su trabajo necesita, crea
+un **token de box**:
+
+```bash
+docker exec trumanbox trumanbox token add shop                    # una box
+docker exec trumanbox trumanbox token add shop ads --label "agente de anuncios"
+docker exec trumanbox trumanbox token list                         # id, boxes, etiqueta; nunca el token
+docker exec trumanbox trumanbox token revoke 3f9a1c2e              # se rechaza desde la llamada siguiente
+```
+
+`token add` imprime el token una sola vez, con la línea que conecta Claude Code (`--json` agrega los demás
+clientes). El agente se conecta igual que con el token principal, al mismo servidor `trumanbox`: solo cambia el
+token. Con un token de box el agente ve solo esas boxes (las demás no existen para él), no puede crear boxes y
+sí puede usar, describir, ajustar, despertar y dormir las suyas. Borrar una box la saca de todos los tokens, así
+que una box creada después con el mismo nombre no queda al alcance de un token viejo. Cambiar el token principal
+no toca los tokens de box. El panel todavía no lista los tokens de box; la API sí (`GET /api/tokens`).
 
 ## Respaldar y restaurar
 

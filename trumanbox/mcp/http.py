@@ -12,7 +12,9 @@ Two protocol eras are served on the same URL (see docs/MCP.md):
   it the request is refused the way a session-era server would, so clients that speak both eras
   (they probe with ``server/discover``) fall back to ``initialize`` and get a real session.
 
-Auth is the agent token as ``Authorization: Bearer``. ``Origin`` is validated when present.
+Auth is an agent token as ``Authorization: Bearer``: the installation's token reaches every box, a
+box token (``trumanbox token add``) only its boxes, and the other boxes do not exist for it. A session
+is served only to the token that opened it. ``Origin`` is validated when present.
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ from urllib.parse import urlsplit
 from aiohttp import web
 
 from .. import config, onboarding
+from ..secrets import GLOBAL, Grant
 from . import tools
 from .session import Gateway, HubSession, Session
 from .windows import BoxError
@@ -89,14 +92,32 @@ def origin_allowed(origin: str, cfg: config.Config) -> bool:
     return parts.hostname.lower() in {"localhost", config.FRIENDLY_HOST, "127.0.0.1", "::1", cfg.public_host.lower()}
 
 
-async def _authorized(gateway: Gateway, request: web.Request) -> bool:
+async def _authorized(gateway: Gateway, request: web.Request) -> Grant | None:
+    """What the bearer token reaches (``secrets.grant``), or None when there is no valid token."""
     scheme, _, token = request.headers.get("Authorization", "").partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
-        return False
-    result = gateway.secrets.check_agent_token(token.strip())
+        return None
+    check = getattr(gateway.secrets, "grant", None)
+    if check is None:  # a stand-in that only knows the one token
+        result = gateway.secrets.check_agent_token(token.strip())
+        if inspect.isawaitable(result):
+            result = await result
+        return GLOBAL if result else None
+    result = check(token.strip())
     if inspect.isawaitable(result):
         result = await result
-    return bool(result)
+    return result
+
+
+def _identity(grant: Grant, identity: tuple) -> tuple:
+    """(clientInfo name, remote address), plus the token id for a box token: a client coming back
+    only ends the sessions it left behind with the same token."""
+    return identity if grant.boxes is None else (*identity, grant.id)
+
+
+def _handle_key(grant: Grant, handle: str) -> str:
+    """Stateless sessions are found by the name the client gives them; two tokens never share one."""
+    return handle if grant.boxes is None else f"{grant.id}/{handle}"
 
 
 def _client_label(info: Any) -> str:
@@ -122,21 +143,26 @@ class _OneBox:
 
     list_changed = False
 
-    def __init__(self, gateway: Gateway, box: config.Box):
-        self.gateway, self.box = gateway, box
+    def __init__(self, gateway: Gateway, box: config.Box, grant: Grant = GLOBAL):
+        self.gateway, self.box, self.grant = gateway, box, grant
         self.title = f"trumanbox box {box.name}"
 
     def instructions(self) -> str:
         return tools.instructions(self.box)
 
-    def open(self, client: str, identity: tuple[str, str]) -> Session:
-        return self.gateway.open(self.box, client, identity=identity)
+    def open(self, client: str, identity: tuple) -> Session:
+        s = self.gateway.open(self.box, client, identity=_identity(self.grant, identity))
+        s.grant_id = self.grant.id
+        return s
 
     def find(self, secret: str | None) -> Session | None:
-        return self.gateway.find(secret, self.box.name)
+        s = self.gateway.find(secret, self.box.name)
+        return s if s is not None and getattr(s, "grant_id", GLOBAL.id) == self.grant.id else None
 
     def for_handle(self, handle: str, client: str) -> Session:
-        return self.gateway.for_handle(self.box, handle, client)
+        s = self.gateway.for_handle(self.box, _handle_key(self.grant, handle), client)
+        s.grant_id = self.grant.id
+        return s
 
     async def close(self, session: Session) -> None:
         await self.gateway.close(session)
@@ -160,20 +186,25 @@ class _Hub:
     list_changed = True
     title = "TrumanBox"
 
-    def __init__(self, gateway: Gateway):
-        self.gateway = gateway
+    def __init__(self, gateway: Gateway, grant: Grant = GLOBAL):
+        self.gateway, self.grant = gateway, grant
 
     def instructions(self) -> str:
-        return tools.hub_instructions(config.load())
+        return tools.hub_instructions(tools.scoped(config.load(), self.grant.boxes), scope=self.grant.boxes)
 
-    def open(self, client: str, identity: tuple[str, str]) -> HubSession:
-        return self.gateway.open_hub(client, identity=identity)
+    def _bind(self, hub: HubSession) -> HubSession:
+        hub.grant_id, hub.scope = self.grant.id, self.grant.boxes
+        return hub
+
+    def open(self, client: str, identity: tuple) -> HubSession:
+        return self._bind(self.gateway.open_hub(client, identity=_identity(self.grant, identity)))
 
     def find(self, secret: str | None) -> HubSession | None:
-        return self.gateway.find_hub(secret)
+        h = self.gateway.find_hub(secret)
+        return h if h is not None and getattr(h, "grant_id", GLOBAL.id) == self.grant.id else None
 
     def for_handle(self, handle: str, client: str) -> HubSession:
-        return self.gateway.hub_for_handle(handle, client)
+        return self._bind(self.gateway.hub_for_handle(_handle_key(self.grant, handle), client))
 
     async def close(self, session: HubSession) -> None:
         await self.gateway.close_hub(session)
@@ -181,10 +212,14 @@ class _Hub:
     async def tools(self, session: HubSession) -> list[dict]:
         """Without a box there is nothing for the per-box tools to act on: only the management tools
         are listed, and the client is told when that changes (``notes``)."""
-        session.tools_full = bool(config.load().boxes)
+        session.tools_full = bool(tools.scoped(config.load(), self.grant.boxes).boxes)
         if not session.tools_full:
-            return tools.hub_tools([], full=False)
-        return tools.hub_tools((await self.gateway.catalog.get())["tools"])
+            listed = tools.hub_tools([], full=False)
+        else:
+            listed = tools.hub_tools((await self.gateway.catalog.get())["tools"])
+        if self.grant.boxes is not None:  # a box token cannot create boxes
+            listed = [t for t in listed if t["name"] != "box_create"]
+        return listed
 
     async def known(self, name: Any) -> bool:
         return isinstance(name, str) and (name in tools.MANAGE_NAMES or name in tools.OWN_NAMES
@@ -196,7 +231,7 @@ class _Hub:
     def notes(self, session: HubSession) -> list[dict]:
         """``notifications/tools/list_changed`` when the first box appeared (or the last one went) since
         this client listed the tools. It travels on the response stream of the call that noticed."""
-        full = bool(config.load().boxes)
+        full = bool(tools.scoped(config.load(), self.grant.boxes).boxes)
         if session.tools_full is None or session.tools_full == full:
             return []
         session.tools_full = full
@@ -221,16 +256,17 @@ async def _serve(request: web.Request, box_name: str | None) -> web.StreamRespon
     origin = request.headers.get("Origin")
     if origin is not None and not origin_allowed(origin, cfg):
         return _rpc_error(None, INVALID_REQUEST, "Origin not allowed", status=403)
-    if not await _authorized(gateway, request):
+    grant = await _authorized(gateway, request)
+    if grant is None:
         return _rpc_error(None, INVALID_REQUEST, "Missing or invalid agent token", status=401,
                           headers={"WWW-Authenticate": 'Bearer realm="trumanbox"'})
     if box_name is None:
-        end: _Hub | _OneBox = _Hub(gateway)
+        end: _Hub | _OneBox = _Hub(gateway, grant)
     else:
         box = cfg.boxes.get(box_name)
-        if box is None:
+        if box is None or not grant.allows(box_name):  # a box out of the token's reach does not exist for it
             return _rpc_error(None, INVALID_REQUEST, f"Unknown box '{box_name}'", status=404)
-        end = _OneBox(gateway, box)
+        end = _OneBox(gateway, box, grant)
 
     if request.method == "DELETE":
         session = end.find(request.headers.get("Mcp-Session-Id"))

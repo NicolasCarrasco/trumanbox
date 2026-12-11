@@ -55,7 +55,8 @@ says so in a `note` when the stored name differs.
 
 ```
 config.toml            boxes and settings (below)
-secrets.json           0600: admin password hash, agent token, per-box passwords, signed-in panel sessions
+secrets.json           0600: admin password hash, agent token, box tokens (SHA-256 only), per-box passwords,
+                           signed-in panel sessions
 onboarding.json        which first steps were done (the checklist in the bay)
 cache/                     the Playwright MCP tool list, one file per @playwright/mcp version
 tls/                       xrdp's key and certificate, generated on first start
@@ -264,6 +265,8 @@ await runtime.memory_mb(box)       # PSS of the box's processes in MB (cached 10
 await runtime.stop(box)            # stop it and remember it: the supervisor leaves it alone
 await runtime.shutdown(box)        # stop its processes without marking it stopped (daemon exit)
 await runtime.remove(box, purge=False)   # stop, delete the Linux user; the data stays unless purge
+await runtime.reset(box)           # stop it and empty /data/boxes/<name>/ (profile, downloads, output, state);
+                                   # user, password and configuration stay: start_asleep brings it back new
 runtime.wanted(box)                # sync. False after an explicit stop
 await runtime.status(box)          # {"display": bool, "browser": bool, "rdp": bool}
 runtime.sandbox_enabled()          # sync. True/False once tested, None before
@@ -276,8 +279,14 @@ await runtime.vnc_connect(box)     # (reader, writer) on the box's Xvnc, already
 runtime.BoxError                   # RuntimeError whose message is safe to show; the API answers 503
 
 # trumanbox.secrets
-secrets.check_agent_token(token) -> bool
+secrets.check_agent_token(token) -> bool        # the agent token or any box token
+secrets.grant(token) -> Grant | None            # Grant(id, boxes): id "global" and boxes None for the agent
+                                                # token (every box); a box token's id and frozenset of names
 secrets.agent_token() -> str                    # "tb_..."
+secrets.new_box_token(boxes, label="") -> {"id", "token", "label", "boxes", "created"}   # token shown once
+secrets.box_tokens() -> [{"id", "label", "boxes", "created"}]    # never the token or its hash
+secrets.revoke_box_token(id) -> bool
+secrets.forget_box(name)                        # a deleted box: its password goes, and it leaves every token
 secrets.box_password(name) -> str               # 8 characters, created on first use
 secrets.MIN_ADMIN_PASSWORD                      # 8
 secrets.new_session() / check_session(value) / end_session(value)   # the panel cookie, kept server-side
@@ -292,6 +301,7 @@ mcp.focus(box_name)                # {"who", "kind", "reason", "until", "session
 await mcp.take_focus(box_name, who, minutes)    # a person entered (who: "viewer" or "rdp");
                                                 # minutes <= 0 gives the screen back
 await mcp.box_slept(box_name)      # the box went to sleep: stop its sessions' Playwright processes
+await mcp.box_reset(box_name)      # the box is about to be wiped: end its sessions, forget its focus and lock
 await mcp.retire_idle(min_idle_s)  # memory is short: stop the Playwright processes of quiet sessions
 mcp.BoxError                       # tool failure with a stable .code (docs/MCP.md, "Errors")
 ```
@@ -313,6 +323,10 @@ mcp.BoxError                       # tool failure with a stable .code (docs/MCP.
 | `POST /api/boxes` | cookie | Create `{name, purpose?, autonomy?, idle_sleep_minutes?}` → `201 {ok, name, index, ...<secrets>}` |
 | `DELETE /api/boxes/<box>` | cookie | Remove the box (keeps its data unless `?purge=1`) |
 | `PATCH /api/boxes/<box>` | cookie | Change `{purpose?, autonomy?: "ask"\|"full", idle_sleep_minutes?: int\|null}`; only the keys sent change, `null` goes back to the default, `0` never sleeps → `{ok, box: <the box as in the state document>}`. `400` on anything else |
+| `POST /api/boxes/<box>/reset` | cookie | Wipe the box and bring it back as new (`runtime.reset`, then asleep until first use): same name, settings, index (ports) and password. Its MCP sessions end first → `{ok, actions: [str], box: <the box as in the state document>}` |
+| `GET /api/tokens` | cookie | `{tokens: [{id, label, boxes, created}]}`: the box tokens, never the tokens themselves |
+| `POST /api/tokens` | cookie | `{boxes: [name, ...], label?}` → `201 {ok, id, token, label, boxes, created, mcp_url, server, commands}`. The token is in this answer only. `400` for no boxes or a box that does not exist |
+| `DELETE /api/tokens/<id>` | cookie | Revoke a box token; its next request is refused. `404` when there is no such token |
 | `POST /api/boxes/<box>/{start,stop,revive,sleep}` | cookie or bearer | Lifecycle → `{ok, actions: [str], status: {display, browser, rdp, asleep}}`. `start` and `revive` wake a sleeping box; `sleep` answers `409` while the box is in use unless `?force=1` |
 | `GET /api/boxes/<box>/screenshot.png?w=480` | cookie or bearer | Screen thumbnail (PNG). `409` when the box has no screen up. Does not wake a sleeping box (its screen is up and empty) |
 | `GET /api/boxes/<box>/secrets` | cookie | The secrets document, below |
@@ -320,9 +334,36 @@ mcp.BoxError                       # tool failure with a stable .code (docs/MCP.
 | `POST /mcp` (and `GET`/`DELETE` where the protocol version needs them) | bearer | MCP Streamable HTTP: the one server for every box ([MCP.md](MCP.md)) |
 | `POST /mcp/<box>` | bearer | The same protocol limited to one box (advanced, [MCP.md](MCP.md)) |
 
-Bearer is the agent token (`Authorization: Bearer tb_...`). Every state-changing route and the websocket
-validate the `Origin` header when present. Errors are `{"error": "<message>"}` with a 4xx/5xx status.
+Bearer is an agent token (`Authorization: Bearer tb_...`), see "Agent tokens". Every state-changing route and
+the websocket validate the `Origin` header when present. Errors are `{"error": "<message>"}` with a 4xx/5xx status.
 Published ports bind to `127.0.0.1` unless `TRUMANBOX_BIND` says otherwise.
+
+### Agent tokens
+
+Two kinds, both `tb_` followed by 43 URL-safe characters, both accepted wherever the table says bearer:
+
+- **The agent token** (`agent_token` in `secrets.json`, in clear because the panel shows it): every box, and
+  `box_create`. It is what the panel, the installers, `setup` and `connect-info` hand out. `token --rotate`
+  replaces it.
+- **Box tokens** (`box_tokens`: `{id: {sha256, boxes, label, created}}`), made with `trumanbox token add` or
+  `POST /api/tokens`. Only the SHA-256 of each is stored, so the token is shown once. A box token reaches only
+  its `boxes`:
+  - over MCP: `instructions`, `tools/list`, `boxes_list` and every `box` argument see only those boxes; any
+    other name is `unknown_box`, exactly like a box that does not exist; `box_create` is not listed and
+    answers `not_allowed`; `/mcp/<box>` is `404` for a box out of reach. `box_update`, `box_sleep`,
+    `box_wake` and every per-box tool work on its own boxes.
+  - over HTTP: `GET /api/state` lists only its boxes; the bearer box routes answer `404` for any other box.
+    Cookie-only routes (`/api/agent`, `/api/tokens`, creating, deleting and resetting boxes, secrets) stay
+    closed to every token.
+  - Every MCP session remembers the token that opened it (`Grant.id`) and is served to that token only; a
+    stateless session's `Trumanbox-Session` name is kept per token. A revoked token is refused on its next
+    request (`401`), and its sessions are reaped as idle.
+  - Deleting a box removes its name from every box token (`secrets.forget_box`): a box made later with the
+    same name is not reached by an old token. A token left with no boxes still authenticates and sees nothing.
+    Resetting a box does not touch tokens.
+
+The agent token keeps working exactly as before; an installation that never makes a box token behaves as
+0.2.0 did. Making, listing and revoking box tokens has no panel screen yet (CLI and API only).
 
 ### The friendly address
 
@@ -445,8 +486,10 @@ forms are kept on purpose: other clients read the JSON one. Tools read `mcp__tru
 |---|---|
 | `status [--json]` | One line per box: `display=ok browser=ok rdp=ok sessions=N`. A sleeping box, and a new one before its first use, reads `browser=asleep` and `(asleep: wakes on use)`; `DOWN` is only for what should be running. `--json` prints the state document |
 | `add <name> [purpose]`, `rm <name> [--purge]` | Create or remove a box |
+| `reset <name>` | Wipe the box and bring it back as new, same name, settings, ports and password (`POST /api/boxes/<box>/reset`) |
 | `up [box...]`, `down [box...]`, `revive <box...>`, `sleep <box...>` | Lifecycle, as the API routes of the same names (`up` is `start`, `down` is `stop`) |
 | `token [--rotate]` | Print (or replace) the agent token |
+| `token add <box...> [--label L] [--json]`, `token list [--json]`, `token revoke <id>` | Box tokens: make one (printed once, with the connect commands), list them (never the token), revoke one |
 | `passwd [--stdin]` | Set the admin password; signs everyone out of the panel |
 | `setup` | First-run setup without the browser wizard, below |
 | `connect-info [--json]` | How to reach every box, below |
@@ -521,8 +564,9 @@ required `box` argument:
 | `box_revive` | Restart whatever is down |
 | `screen_capture`, `screen_click`, `screen_type`, `screen_key`, `screen_scroll` | Real mouse and keyboard on the box screen (works when CDP does not) |
 
-There is no tool that deletes a box and none that reads a password or the token: deleting destroys saved
-logins, so it stays with the person (panel, `trumanbox rm`). With no boxes only the five management tools are
+There is no tool that deletes or resets a box and none that reads a password or the token: both destroy saved
+logins, so they stay with the person (panel, `trumanbox rm`, `trumanbox reset`). With a box token every tool
+is limited to its boxes (see "Agent tokens"). With no boxes only the five management tools are
 listed, and the list grows when the first box is created (`notifications/tools/list_changed`).
 
 Rules carried over from the private original, which the tests must keep proving:
@@ -547,6 +591,8 @@ Rules carried over from the private original, which the tests must keep proving:
 - Cookies are credentials. A profile directory is as sensitive as the passwords of every account logged in there.
 - Chromium runs with `--password-store=basic`: cookies are not encrypted at rest beyond file permissions.
 - All sessions of a box act as the same person. Use separate boxes for separate identities.
+- The agent token reaches every box; a box token only its boxes, enforced on every MCP and API request
+  (see "Agent tokens").
 - The RDP password is the box's VNC password: 8 random characters, the VNC protocol limit.
 - Autonomy (`ask` / `full`) is an instruction to the agent, not an enforced gate (see "Autonomy").
 - No stealth patches, no captcha solvers. The browser is an unmodified Chromium that a person can take over at
@@ -608,8 +654,6 @@ pushing to `main` publishes `site/` to GitHub Pages (`.github/workflows/pages.ym
 Recorded, not built:
 
 - **Discarding single tabs** over CDP when memory is short, before putting a whole box to sleep.
-- **A token per box.** Today one agent token opens every box of the installation; an agent that should
-  only reach `work` can also reach `personal`. Both outside reviews of the repository flagged it.
 - **A login check per box**: knowing that a box's session on a site has expired before an agent finds out
   in the middle of a task.
 

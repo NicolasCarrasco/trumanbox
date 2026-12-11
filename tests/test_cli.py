@@ -151,3 +151,28 @@ async def test_default_purposes_follow_the_language(url, fake, capsys):  # noqa:
     assert "trumanbox-qa" not in out and "no new server" in out
     code, out = await run(url, capsys, "connect-info")
     assert "MCP (every box)  http://bay.test:16900/mcp" in out
+
+
+@pytest.mark.asyncio
+async def test_box_tokens_and_reset_from_the_command_line(url, fake, capsys):  # noqa: F811
+    await run(url, capsys, "setup", "--generate", "--boxes", "work,personal", "--wait", "0", "--json")
+    code, out = await run(url, capsys, "token", "add", "work", "--label", "shop agent", "--json")
+    assert code == 0, out
+    made = json.loads(out)
+    assert made["boxes"] == ["work"] and secrets.grant(made["token"]).boxes == {"work"}
+    assert f"Bearer {made['token']}" in made["commands"]["claude"]
+    code, out = await run(url, capsys, "token", "add", "nope")
+    assert code == 1 and "no box named 'nope'" in out
+    code, out = await run(url, capsys, "token", "list")
+    assert code == 0 and made["id"] in out and "shop agent" in out and made["token"] not in out
+    code, out = await run(url, capsys, "token")
+    assert code == 0 and out.strip() == secrets.agent_token(), "plain `token` still prints the installation's"
+    code, out = await run(url, capsys, "token", "revoke", made["id"])
+    assert code == 0 and secrets.grant(made["token"]) is None
+    code, out = await run(url, capsys, "token", "revoke", made["id"])
+    assert code == 1 and "no box token" in out
+
+    fake.calls.clear()
+    code, out = await run(url, capsys, "reset", "work")
+    assert code == 0 and "box work reset" in out, out
+    assert fake.calls[:2] == [("reset", "work"), ("start_asleep", "work")]

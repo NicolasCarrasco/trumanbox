@@ -25,7 +25,13 @@ takes `box` out of the arguments and hands the rest to that box, so inside a box
   the answer to the `box_create` that makes the first box carries `notifications/tools/list_changed` on
   its own response stream (session era; there is no `GET` stream). A client that ignores it still gets the
   full list on its next `tools/list`.
-- No tool deletes a box, reads a password or reads the token.
+- No tool deletes or resets a box, reads a password or reads the token.
+- **Box tokens.** A client connected with a box token (`trumanbox token add <box>`) is served the same
+  server limited to that token's boxes: `instructions`, `tools/list`, `boxes_list` and every `box` argument
+  see only them, any other name gets `unknown_box` (listing only its boxes), `box_create` is not listed and
+  answers `not_allowed`, and `/mcp/<box>` answers `404` for a box out of reach. A session is served only to
+  the token that opened it: another token presenting its `Mcp-Session-Id` (or `Trumanbox-Session`) gets
+  `404`. A revoked token gets `401` on its next request.
 - `instructions` name every box with its purpose and autonomy, and tell the agent to pick by purpose with
   `boxes_list`, to prefer a service's own API when there is one, to follow the autonomy of the box it acts
   in, and that the person signs in through the box's viewer link.
@@ -158,6 +164,7 @@ stable `code`:
 | `revive_failed`, `box_down`, `screen_failed` | The runtime could not bring the box or its screen up |
 | `cancelled` | The client cancelled the call |
 | `unknown_box`, `invalid_name`, `box_exists`, `too_many_boxes`, `box_in_use` | From the single server: see "One server, every box" |
+| `not_allowed` | `box_create` with a box token: a box token cannot create boxes |
 | `invalid_arguments`, `playwright_error`, `playwright_missing`, `too_many_sessions`, `internal_error` | As named |
 
 After a failure only read-only or idempotent tools are retried, once: `browser_navigate`,

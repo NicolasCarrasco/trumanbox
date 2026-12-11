@@ -956,6 +956,24 @@ async def _halt(box: Box) -> None:
         Path(stale).unlink(missing_ok=True)
 
 
+async def reset(box: Box) -> None:
+    """Wipe the box's data: stop it and delete its profile, downloads, output and state (logs and the
+    box user's home included). The Linux user, the password and the configuration stay, so
+    ``start_asleep`` brings it back as a new box with the same name, settings, ports and password."""
+    async with _lock(box):
+        await _halt(box)
+        if box.dir.exists():
+            for child in box.dir.iterdir():
+                if child.is_dir() and not child.is_symlink():
+                    shutil.rmtree(child, ignore_errors=True)
+                else:
+                    child.unlink(missing_ok=True)
+        for kind in ("display", "browser", "rdp"):
+            _pidfile(box, kind).unlink(missing_ok=True)
+    _activity.pop(box.name, None)
+    _memory.pop(box.name, None)
+
+
 async def remove(box: Box, purge: bool = False) -> None:
     """Stop the box and delete its Linux user. The data stays (owned by root) unless ``purge``."""
     await shutdown(box)

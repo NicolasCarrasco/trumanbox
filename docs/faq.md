@@ -94,16 +94,16 @@ It keeps agents from using the wrong account, and deleting a box removes exactly
 
 ## How do I wipe a box and start fresh?
 
-Delete it together with its profile, then create it again with the same name. In the panel: **Delete**, tick
-**Also delete the browser profile**, then create the box again. From the command line:
+Reset it. One step, a couple of seconds:
 
 ```bash
-docker exec trumanbox trumanbox rm ads --purge    # deletes profile, downloads and output; cannot be undone
-docker exec trumanbox trumanbox add ads "Ad accounts"
+docker exec trumanbox trumanbox reset ads    # wipes logins, cookies, history and downloads; cannot be undone
 ```
 
-The new box has a clean profile, no logins and a new RDP password. Agents cannot do this: there is no MCP tool to
-delete a box. See [Boxes](boxes.md#delete-a-box).
+In the panel: **Delete** on the box's card, then **Reset box** under "Or start over", and confirm. The box comes
+back empty, with the same name, purpose, autonomy, RDP port and RDP password, asleep until its first use.
+Agents working in it are disconnected. Agents cannot do this themselves: there is no MCP tool to reset or delete
+a box. See [Boxes](boxes.md#reset-a-box).
 
 ## Do logins survive restarting the container?
 
@@ -124,6 +124,16 @@ An agent in a box can do whatever the accounts signed in there can do. Each box 
 first* tells the agent to check with you before it sends, pays, publishes or deletes, and *full* tells it to
 carry on. It is an instruction the agent reads, not a lock. The firm control is which accounts you put in which
 box. More in [Using TrumanBox safely](security.md).
+
+## If one agent is compromised, does it reach all my accounts?
+
+With the main agent token, yes: that token reaches every box. So give each agent a **box token** that reaches
+only the boxes its job needs (`docker exec trumanbox trumanbox token add shop`). An agent holding it does not
+see the other boxes at all, over MCP or over the API, and cannot create new ones. If a malicious page steers it,
+or the token leaks, the damage stays inside those boxes' accounts; revoke the token with
+`trumanbox token revoke <id>` and [reset](#how-do-i-wipe-a-box-and-start-fresh) the box if you want a clean
+start. The accounts you put in each box are still the firm limit. See
+[One token per agent](security.md#one-token-per-agent).
 
 ## Will sites detect it as automation?
 

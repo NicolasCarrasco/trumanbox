@@ -3,7 +3,8 @@
 Who may call what (docs/ARCHITECTURE.md, "HTTP surface"):
 
 - cookie   the panel session, set by ``/api/login`` or ``/api/setup`` (``HttpOnly``, ``SameSite=Strict``)
-- bearer   the agent token, ``Authorization: Bearer tb_...``
+- bearer   an agent token, ``Authorization: Bearer tb_...``. A box token (``secrets.new_box_token``) only
+           sees its boxes: the state document lists those, and any other box answers ``404``
 - Every state-changing route and the websocket reject a request whose ``Origin`` is not the daemon itself.
 
 How the web viewer reaches the screen: the browser opens ``WS /api/boxes/<s>/vnc`` with the panel cookie.
@@ -65,9 +66,23 @@ def has_cookie(request: web.Request) -> bool:
     return secrets.check_session(request.cookies.get(COOKIE, ""))
 
 
-def has_bearer(request: web.Request) -> bool:
+def bearer_grant(request: web.Request) -> secrets.Grant | None:
+    """What the request's bearer token reaches (``secrets.grant``), or None without a valid one."""
     scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-    return scheme.lower() == "bearer" and secrets.check_agent_token(token.strip())
+    return secrets.grant(token.strip()) if scheme.lower() == "bearer" else None
+
+
+def has_bearer(request: web.Request) -> bool:
+    return bearer_grant(request) is not None
+
+
+def _scope(request: web.Request) -> frozenset | None:
+    """The boxes this request may see: None (all of them) with the panel cookie or the installation's
+    token; a box token's boxes otherwise."""
+    if has_cookie(request):
+        return None
+    grant = bearer_grant(request)
+    return grant.boxes if grant is not None else None
 
 
 def origin_ok(request: web.Request, cfg: Config | None = None) -> bool:
@@ -98,9 +113,10 @@ def _setup_host_ok(request: web.Request, cfg: Config) -> bool:
         return False
 
 
-def _box(request: web.Request, cfg: Config) -> Box:
+def _box(request: web.Request, cfg: Config, scope: frozenset | None = None) -> Box:
+    """The box the route names. A box out of a box token's reach (``scope``) does not exist for it."""
     box = cfg.boxes.get(request.match_info["box"])
-    if box is None:
+    if box is None or (scope is not None and box.name not in scope):
         raise web.HTTPNotFound(text=json.dumps({"error": "no such box"}), content_type="application/json")
     return box
 
@@ -509,7 +525,8 @@ async def state(request: web.Request) -> web.Response:
     if not authed:
         return _error(401, "sign in first", **base, authenticated=False)
     cfg = config.load()
-    ordered = sorted(cfg.boxes.values(), key=lambda s: s.index)
+    scope = _scope(request)
+    ordered = sorted((b for b in cfg.boxes.values() if scope is None or b.name in scope), key=lambda s: s.index)
     boxes = await asyncio.gather(*(_box_state(cfg, box) for box in ordered))
     used = [b["memory_mb"] for b in boxes if b["memory_mb"] is not None]
     return _json({**base, "authenticated": True, "sandbox": runtime.sandbox_enabled(),
@@ -626,10 +643,76 @@ async def delete_box(request: web.Request) -> web.Response:
     return _json({"ok": True, "purged": purge})
 
 
+async def reset_box(box: Box) -> list[str]:
+    """Wipe a box and bring it back as new: same name, settings, password and ports; empty profile,
+    downloads and output. Its MCP sessions end first (their windows close)."""
+    mcp = _mcp()
+    if mcp is not None and hasattr(mcp, "box_reset"):
+        try:
+            await mcp.box_reset(box.name)
+        except Exception:  # noqa: BLE001 - the wipe must still happen
+            log.exception("mcp.box_reset(%s) failed", box.name)
+    for key in [k for k in _shots if k[0] == box.name]:
+        _shots.pop(key, None)
+    await runtime.reset(box)
+    return await runtime.start_asleep(box)
+
+
+async def reset_route(request: web.Request) -> web.Response:
+    """``POST /api/boxes/<box>/reset``: the panel's "Reset box" (cookie only: it destroys logins)."""
+    _need(request, mutate=True)
+    cfg = config.load()
+    box = _box(request, cfg)
+    actions = await reset_box(box)
+    log.info("%s: reset (profile, downloads and output wiped)", box.name)
+    return _json({"ok": True, "actions": ["profile, downloads and output: wiped", *actions],
+                  "box": await _box_state(cfg, box)})
+
+
+# ---------------------------------------------------------------- box tokens
+
+def _token_doc(cfg: Config, made: dict) -> dict:
+    """A newly made box token, with the commands that connect an agent with it."""
+    return {**made, "mcp_url": hub_url(cfg), "server": HUB_SERVER,
+            "commands": connect_commands(HUB_SERVER, hub_url(cfg), made["token"])}
+
+
+async def list_tokens(request: web.Request) -> web.Response:
+    _need(request)
+    return _json({"tokens": secrets.box_tokens()})
+
+
+async def create_token(request: web.Request) -> web.Response:
+    """``{boxes: [name, ...], label?}`` -> ``201`` with the token, shown this once."""
+    _need(request, mutate=True)
+    body = await _body(request)
+    boxes, label = body.get("boxes"), body.get("label", "")
+    if not isinstance(boxes, list) or not boxes or not all(isinstance(b, str) for b in boxes):
+        return _error(400, "boxes is a list of box names (at least one)")
+    known = config.load().boxes
+    missing = sorted({b for b in boxes if b not in known})
+    if missing:
+        return _error(400, f"no such box: {', '.join(missing)}")
+    try:
+        made = secrets.new_box_token(boxes, label if isinstance(label, str) else "")
+    except ValueError as exc:
+        return _error(400, str(exc))
+    log.info("box token %s made for %s", made["id"], ", ".join(made["boxes"]))
+    return _json({"ok": True, **_token_doc(config.load(), made)}, 201)
+
+
+async def revoke_token(request: web.Request) -> web.Response:
+    _need(request, mutate=True)
+    if not secrets.revoke_box_token(request.match_info["id"]):
+        return _error(404, "no such token")
+    log.info("box token %s revoked", request.match_info["id"])
+    return _json({"ok": True})
+
+
 async def lifecycle(request: web.Request) -> web.Response:
     _need(request, bearer=True, mutate=True)
     cfg = config.load()
-    box = _box(request, cfg)
+    box = _box(request, cfg, _scope(request))
     action = request.match_info["action"]
     actions: list[str] = []
     if action == "start":
@@ -651,7 +734,7 @@ async def lifecycle(request: web.Request) -> web.Response:
 
 async def screenshot(request: web.Request) -> web.Response:
     _need(request, bearer=True)
-    box = _box(request, config.load())
+    box = _box(request, config.load(), _scope(request))
     try:
         width = int(request.query.get("w", "0") or 0)
     except ValueError:
@@ -859,6 +942,10 @@ def setup(app: web.Application) -> None:
         web.delete(f"/api/boxes/{box}", delete_box),
         web.patch(f"/api/boxes/{box}", update_box),
         web.post(f"/api/boxes/{box}/{{action:start|stop|revive|sleep}}", lifecycle),
+        web.post(f"/api/boxes/{box}/reset", reset_route),
+        web.get("/api/tokens", list_tokens),
+        web.post("/api/tokens", create_token),
+        web.delete("/api/tokens/{id:[0-9a-f]{8}}", revoke_token),
         web.get(f"/api/boxes/{box}/screenshot.png", screenshot),
         web.get(f"/api/boxes/{box}/secrets", box_secrets_route),
         web.get(f"/api/boxes/{box}/vnc", vnc_websocket),

@@ -26,12 +26,13 @@ PER_BOX = {"box_info", "box_release", "box_view", "box_focus", "box_exclusive", 
 class Hub:
     """A session-era MCP client of ``/mcp`` on the test server."""
 
-    def __init__(self, http: TestClient, name: str = "hub-test", path: str = "/mcp"):
+    def __init__(self, http: TestClient, name: str = "hub-test", path: str = "/mcp", token: str | None = None):
         self.http, self.name, self.path, self.sid, self.n = http, name, path, None, 0
+        self.token = token  # None: the installation's token
         self.notes: list[dict] = []  # notifications that came on a response stream
 
     def headers(self) -> dict:
-        h = {"Authorization": f"Bearer {secrets.agent_token()}", "Accept": "application/json, text/event-stream"}
+        h = {"Authorization": f"Bearer {self.token or secrets.agent_token()}", "Accept": "application/json, text/event-stream"}
         if self.sid:
             h["Mcp-Session-Id"] = self.sid
         return h
@@ -407,3 +408,60 @@ def test_what_the_model_reads_stays_neutral():
     everything = " ".join([tools.hub_instructions(cfg), *(t["description"] for t in tools.MANAGE_TOOLS)]).lower()
     for phrase in ("never try", "never attempt", "do not attempt", "must not", "only a human", "forbidden", "stealth"):
         assert phrase not in everything, phrase
+
+
+@pytest.mark.asyncio
+async def test_a_box_token_reaches_only_its_boxes(http, fake):  # noqa: F811
+    await setup(http, WORK, HOME)
+    token = secrets.new_box_token(["work"], label="mail agent")["token"]
+    c = Hub(http, "scoped", token=token)
+    text = (await c.initialize())["instructions"]
+    assert "work (Work accounts" in text and "personal" not in text and "box token" in text
+    names = await c.names()
+    assert "box_create" not in names and {"boxes_list", "box_update", "browser_navigate"} <= names
+    assert [b["box"] for b in (await c.tool("boxes_list"))["data"]["boxes"]] == ["work"]
+    for tool, args in (("box_info", {"box": "personal"}), ("box_wake", {"box": "personal"}),
+                       ("box_update", {"box": "personal", "autonomy": "full"}),
+                       ("browser_navigate", {"box": "personal", "url": "https://example.com"})):
+        refused = await c.tool(tool, args)
+        assert refused["code"] == "unknown_box" and refused["data"]["boxes"] == ["work"], (tool, refused)
+    assert ("ensure_up", "personal") not in fake.calls and config.load().boxes["personal"].autonomy == "full"
+    assert (await c.tool("box_create", {"name": "extra"}))["code"] == "not_allowed"
+    assert "extra" not in config.load().boxes
+    assert not (await c.tool("box_update", {"box": "work", "purpose": "Mail"}))["isError"]
+    assert not (await c.tool("box_info", {"box": "work"}))["isError"]
+
+    # The one-box endpoint: a box out of reach does not exist for this token.
+    assert (await Hub(http, "x", path="/mcp/personal", token=token).post("initialize", {}))[0] == 404
+    one = Hub(http, "one", path="/mcp/work", token=token)
+    await one.initialize()
+
+    # A session is served only to the token that opened it.
+    everything = Hub(http, "global")
+    await everything.initialize()
+    assert [b["box"] for b in (await everything.tool("boxes_list"))["data"]["boxes"]] == ["work", "personal"]
+    stolen = Hub(http, "thief")
+    stolen.sid = c.sid
+    assert (await stolen.post("tools/list"))[0] == 404, "the installation's token cannot ride a box token's session"
+    stolen = Hub(http, "thief", token=token)
+    stolen.sid = everything.sid
+    assert (await stolen.post("tools/list"))[0] == 404, "nor the other way round"
+
+    tid = secrets.grant(token).id
+    assert secrets.revoke_box_token(tid)
+    assert (await c.post("tools/list"))[0] == 401, "revoked: the next call is refused"
+    assert (await one.post("tools/list"))[0] == 401
+    assert (await everything.tool("boxes_list"))["isError"] is False, "the installation's token is untouched"
+    assert await everything.delete() == 200
+
+
+@pytest.mark.asyncio
+async def test_a_box_token_whose_boxes_are_gone_sees_nothing(http):
+    await setup(http, WORK)
+    token = secrets.new_box_token(["qa"])["token"]
+    c = Hub(http, "scoped", token=token)
+    text = (await c.initialize())["instructions"]
+    assert "None of the boxes" in text and "work (" not in text
+    assert await c.names() == MANAGE - {"box_create"}
+    assert (await c.tool("boxes_list"))["data"]["boxes"] == []
+    assert (await c.tool("browser_navigate", {"box": "work", "url": "https://example.com"}))["code"] == "unknown_box"

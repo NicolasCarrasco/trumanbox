@@ -171,5 +171,8 @@ The web viewer and RDP are how a **person** gets that same real mouse and keyboa
   (`/mcp/<box>`, one box's tools only).
 - **Changing the token:** `docker exec trumanbox trumanbox token --rotate` prints a new one and the old one stops
   working. Update every client.
+- **A token for some boxes only:** `docker exec trumanbox trumanbox token add shop` prints a token that reaches
+  only `shop`, with the line to connect it. Use it in place of the main token, same server, same URL. The agent
+  sees only those boxes and cannot create boxes. See [Boxes](boxes.md#a-token-for-some-boxes-only).
 - **TrumanBox on another machine:** use that host's name in the URL and read [Remote access](remote-access.md)
   first.

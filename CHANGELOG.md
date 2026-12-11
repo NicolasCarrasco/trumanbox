@@ -14,6 +14,19 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   publishes on a private address too (WireGuard, a LAN; public addresses and `0.0.0.0` are refused) and offers
   the `net.ipv4.ip_nonlocal_bind` setting that keeps it starting after a reboot. `--public-host` names it,
   `--local` undoes both, re-runs and updates keep them, and `--uninstall` removes the Tailscale forwards.
+- **Box tokens: one agent, only the boxes it needs.** `trumanbox token add <box...>` (or `POST /api/tokens`)
+  makes an agent token that reaches only those boxes. An agent holding it sees no other box, over MCP or the
+  HTTP API, and cannot create boxes. Only a SHA-256 of each is stored, so it is shown once; `trumanbox token
+  list` and `trumanbox token revoke <id>` manage them. The existing agent token keeps reaching every box,
+  unchanged. No panel screen for box tokens yet.
+- **Reset a box in one step.** `trumanbox reset <box>`, `POST /api/boxes/<box>/reset`, or **Reset box** in the
+  panel's delete dialog wipes logins, cookies, history and downloads and brings the box back empty with the
+  same name, settings, ports and RDP password.
+
+### Changed
+
+- Deleting a box takes it out of every box token, so a box made later with the same name is not reached by an
+  old token.
 
 ## [0.2.0] - 2026-12-10
 

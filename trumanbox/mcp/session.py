@@ -298,7 +298,9 @@ class Session:
                  identity: tuple[str, str] | None = None):
         self.gateway = gateway
         self.box = box
-        self.identity = identity  # (clientInfo name, remote address): who opened it, when it is known
+        # (clientInfo name, remote address[, box token id]): who opened it, when it is known
+        self.identity = identity
+        self.grant_id = "global"  # the agent token that opened it: only that token is served this session
         self.secret = _secrets.token_urlsafe(32)  # the Mcp-Session-Id; never shown to anybody else
         self.id = hashlib.sha256(self.secret.encode()).hexdigest()[:8]  # public id: panel, logs, state
         self.client = client
@@ -573,6 +575,8 @@ class HubSession:
         self.client = client
         self.handle = handle
         self.identity = identity
+        self.grant_id = "global"  # the agent token that opened it (secrets.Grant.id)
+        self.scope: frozenset | None = None  # the boxes that token reaches; None: every box
         self.secret = _secrets.token_urlsafe(32)  # the Mcp-Session-Id
         self.id = hashlib.sha256(self.secret.encode()).hexdigest()[:8]
         self.protocol = ""
@@ -866,6 +870,20 @@ class Gateway:
             out.append({"id": s.id, "client": s.client, "windows": len(s.windows()), "busy": bool(s.busy),
                         "last_used": s.last_used, "has_focus": bool(focus and focus.get("session") == s.id)})
         return sorted(out, key=lambda d: d["last_used"], reverse=True)
+
+    async def box_reset(self, box_name: str) -> int:
+        """The box is about to be wiped: end every session in it (their windows close) and forget its
+        focus and lock. Hub sessions stay; their next call there opens a fresh session. Returns how many."""
+        ended = 0
+        for s in list(self.sessions.values()):
+            if s.box.name == box_name:
+                await self.close(s)
+                ended += 1
+        for hub in self.hubs.values():
+            hub.inner.pop(box_name, None)
+        self.states.pop(box_name, None)
+        self._orphans_checked.pop(box_name, None)
+        return ended
 
     async def box_slept(self, box_name: str) -> int:
         """The box's browser was stopped to save memory: stop the Playwright processes that pointed at

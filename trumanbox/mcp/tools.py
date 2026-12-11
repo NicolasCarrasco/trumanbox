@@ -17,6 +17,7 @@ import json
 import logging
 import struct
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from .. import __version__, config
@@ -476,9 +477,31 @@ middle of someone's task: boxes restart, logins are kept.
 {boxes}"""
 
 
-def hub_instructions(cfg: config.Config) -> str:
-    """The instructions of the single server: how to choose a box, and which boxes exist right now."""
+def scoped(cfg: config.Config, scope: frozenset | None) -> config.Config:
+    """``cfg`` as a box token sees it: only the boxes it reaches (``scope`` None: all of them)."""
+    if scope is None:
+        return cfg
+    return replace(cfg, boxes={n: b for n, b in cfg.boxes.items() if n in scope})
+
+
+def _cfg(hub: "HubSession") -> config.Config:
+    return scoped(config.load(), getattr(hub, "scope", None))
+
+
+_SCOPED_NOTE = ("This connection uses a box token: it reaches only the boxes listed here, and it cannot "
+                "create boxes. To use another box, the person gives you a token for it (TrumanBox panel "
+                "or `trumanbox token add`).")
+
+
+def hub_instructions(cfg: config.Config, scope: frozenset | None = None) -> str:
+    """The instructions of the single server: how to choose a box, and which boxes exist right now.
+    With a box token (``scope``), ``cfg`` is already limited to its boxes (``scoped``)."""
     boxes = sorted(cfg.boxes.values(), key=lambda b: b.index)
+    if scope is not None:
+        listing = ("Boxes this connection reaches (boxes_list has the current state): " + "; ".join(
+            f"{b.name} ({b.purpose or 'no purpose set'}, autonomy {b.autonomy})" for b in boxes) + ". "
+            if boxes else "None of the boxes this connection's token was made for exists right now. ")
+        return _HUB_INSTRUCTIONS.format(boxes=listing + _SCOPED_NOTE)
     if not boxes:
         listing = ("There are no boxes yet: call box_create (name, purpose) to make the first one. Until then "
                    "only the management tools are listed; the browser_* and screen_* tools appear when a box "
@@ -606,7 +629,7 @@ async def hub_call(hub: "HubSession", name: str, args: dict | None) -> dict:
     try:
         if name in MANAGE_NAMES:
             return await _MANAGE[name](hub, args)
-        cfg = config.load()
+        cfg = _cfg(hub)
         if name == "box_release":
             target = _the_box(cfg, args, name).name if args.get("box") is not None else None
             closed = await hub.release(target)
@@ -657,18 +680,24 @@ async def _listed(hub: "HubSession", cfg: config.Config, box: config.Box) -> dic
 
 
 async def _boxes_list(hub: "HubSession", args: dict) -> dict:
-    cfg = config.load()
+    cfg = _cfg(hub)
     boxes = [await _listed(hub, cfg, box) for box in sorted(cfg.boxes.values(), key=lambda b: b.index)]
     data: dict = {"version": __version__, "boxes": boxes,
                   "notes": "Pass a box's name as \"box\" to the browser_*, screen_* and box_* tools. A sleeping "
                            "box wakes on its first browser_* call. The person signs in to sites, and watches, "
                            "at viewer_url."}
-    if not boxes:
+    if getattr(hub, "scope", None) is not None:
+        data["notes"] += " " + _SCOPED_NOTE
+    elif not boxes:
         data["notes"] = "There are no boxes yet. Create one with box_create (name, purpose)."
     return ok(data)
 
 
 async def _box_create(hub: "HubSession", args: dict) -> dict:
+    if getattr(hub, "scope", None) is not None:
+        raise BoxError("not_allowed", "This connection uses a box token, which cannot create boxes. Ask the "
+                                      "person to create the box in the TrumanBox panel and to give you a "
+                                      "token that reaches it.")
     manager = hub.gateway.manager
     asked, purpose = args.get("name"), args.get("purpose", "")
     name = config.slug(asked) if isinstance(asked, str) else ""
@@ -711,7 +740,7 @@ async def _box_create(hub: "HubSession", args: dict) -> dict:
 
 
 async def _box_update(hub: "HubSession", args: dict) -> dict:
-    box = _the_box(config.load(), args, "box_update")
+    box = _the_box(_cfg(hub), args, "box_update")
     unknown = sorted(set(args) - {"purpose", "autonomy", "idle_sleep_minutes"})
     if unknown or not args:
         raise BoxError("invalid_arguments", "Send any of purpose, autonomy, idle_sleep_minutes"
@@ -727,7 +756,7 @@ async def _box_update(hub: "HubSession", args: dict) -> dict:
 
 
 async def _box_sleep(hub: "HubSession", args: dict) -> dict:
-    cfg = config.load()
+    cfg = _cfg(hub)
     box = _the_box(cfg, args, "box_sleep")
     try:
         slept, reason = await hub.gateway.manager.sleep_box(box)
@@ -742,7 +771,7 @@ async def _box_sleep(hub: "HubSession", args: dict) -> dict:
 
 
 async def _box_wake(hub: "HubSession", args: dict) -> dict:
-    box = _the_box(config.load(), args, "box_wake")
+    box = _the_box(_cfg(hub), args, "box_wake")
     try:
         await hub.gateway.manager.wake_box(box)
     except Exception as e:  # noqa: BLE001 - whatever the runtime raises is the answer

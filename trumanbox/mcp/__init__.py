@@ -17,7 +17,8 @@ from . import http as _http
 from .session import Gateway
 from .windows import BoxError
 
-__all__ = ["setup", "sessions", "take_focus", "focus", "box_slept", "retire_idle", "Gateway", "BoxError"]
+__all__ = ["setup", "sessions", "take_focus", "focus", "box_slept", "box_reset", "retire_idle", "Gateway",
+           "BoxError"]
 
 _gateway: Gateway | None = None
 
@@ -52,6 +53,11 @@ async def take_focus(box_name: str, who: str, minutes: float) -> dict | None:
 async def box_slept(box_name: str) -> int:
     """The runtime put the box to sleep: stop the Playwright processes of its sessions. Returns how many."""
     return await _gateway.box_slept(box_name) if _gateway else 0
+
+
+async def box_reset(box_name: str) -> int:
+    """The box is about to be wiped: end its sessions and forget its focus and lock. Returns how many."""
+    return await _gateway.box_reset(box_name) if _gateway else 0
 
 
 async def retire_idle(min_idle_s: float = 120) -> int:

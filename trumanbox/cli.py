@@ -129,6 +129,12 @@ def cmd_rm(args) -> None:
                                           f"; its data stays in {config.data_dir() / 'boxes' / args.name}"))
 
 
+def cmd_reset(args) -> None:
+    done = _call("POST", f"/api/boxes/{args.name}/reset")
+    print(f"box {args.name} reset: empty browser, same name, settings, password and ports "
+          f"({_flags(done['box']['status'])})")
+
+
 def _lifecycle(action: str, names: list[str]) -> None:
     for name in _boxes(names):
         done = _call("POST", f"/api/boxes/{name}/{action}")
@@ -138,7 +144,51 @@ def _lifecycle(action: str, names: list[str]) -> None:
 
 
 def cmd_token(args) -> None:
+    action = getattr(args, "token_command", None)
+    if action == "add":
+        return _token_add(args)
+    if action == "list":
+        return _token_list(args)
+    if action == "revoke":
+        if not secrets.revoke_box_token(args.id):
+            sys.exit(f"trumanbox: no box token {args.id!r} (see: trumanbox token list)")
+        print(f"box token {args.id} revoked: agents using it are refused from their next call")
+        return
     print(secrets.rotate_agent_token() if args.rotate else secrets.agent_token())
+
+
+def _token_add(args) -> None:
+    names = [n.strip() for item in args.boxes for n in item.split(",") if n.strip()]
+    _boxes(names)  # exits when one does not exist
+    try:
+        made = secrets.new_box_token(names, args.label)
+    except ValueError as exc:
+        sys.exit(f"trumanbox: {exc}")
+    cfg = config.load()
+    doc = {**made, "mcp_url": api.hub_url(cfg), "server": api.HUB_SERVER,
+           "commands": api.connect_commands(api.HUB_SERVER, api.hub_url(cfg), made["token"])}
+    if args.json:
+        print(json.dumps(doc, indent=2))
+        return
+    print(f"box token {made['id']} for {', '.join(made['boxes'])} (shown only this once; revoke it with "
+          f"trumanbox token revoke {made['id']})")
+    print(f"  token          {made['token']}")
+    print(f"  MCP            {doc['mcp_url']}")
+    print(f"  Claude Code    {doc['commands']['claude']}")
+
+
+def _token_list(args) -> None:
+    tokens = secrets.box_tokens()
+    if args.json:
+        print(json.dumps({"tokens": tokens}, indent=2))
+        return
+    print("installation token: every box (trumanbox token prints it)")
+    if not tokens:
+        print("no box tokens (trumanbox token add <box>)")
+    for tok in tokens:
+        made = time.strftime("%Y-%m-%d", time.localtime(tok["created"])) if tok.get("created") else "?"
+        boxes = ", ".join(tok["boxes"]) or "(none: its boxes were deleted)"
+        print(f"  {tok['id']}  {boxes:<30} made {made}  {tok['label']}")
 
 
 def cmd_passwd(args) -> None:
@@ -241,6 +291,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--purge", action="store_true", help="also delete the profile, downloads and output")
     p.set_defaults(run=cmd_rm)
 
+    p = sub.add_parser("reset", help="wipe a box (logins, cookies, downloads) and start it again as new, "
+                                     "with the same name, settings, password and ports")
+    p.add_argument("name")
+    p.set_defaults(run=cmd_reset)
+
     for action, verb, text in (("up", "start", "start boxes (all when none is named)"),
                                ("down", "stop", "stop boxes (all when none is named)"),
                                ("revive", "revive", "restart whatever is down in a box"),
@@ -269,9 +324,19 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--json", action="store_true", help="print one JSON document")
     p.set_defaults(run=cmd_connect_info)
 
-    p = sub.add_parser("token", help="print the agent token")
-    p.add_argument("--rotate", action="store_true", help="replace it; connected agents must be updated")
+    p = sub.add_parser("token", help="print the agent token; add, list and revoke box tokens")
+    p.add_argument("--rotate", action="store_true",
+                   help="replace the installation's token; connected agents must be updated")
     p.set_defaults(run=cmd_token)
+    tokens = p.add_subparsers(dest="token_command", metavar="{add,list,revoke}")
+    t = tokens.add_parser("add", help="make a token that reaches only these boxes (shown once)")
+    t.add_argument("boxes", nargs="+", metavar="box")
+    t.add_argument("--label", default="", help="a note for you: which agent holds it")
+    t.add_argument("--json", action="store_true", help="print one JSON document")
+    t = tokens.add_parser("list", help="the box tokens: id, boxes, label (never the token)")
+    t.add_argument("--json", action="store_true", help="print one JSON document")
+    t = tokens.add_parser("revoke", help="delete a box token")
+    t.add_argument("id")
 
     p = sub.add_parser("passwd", help="set the admin password of the panel")
     p.add_argument("--stdin", action="store_true", help="read the password from standard input")

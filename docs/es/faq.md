@@ -98,16 +98,16 @@ cliente. Evita que un agente use la cuenta equivocada, y borrar una box elimina 
 
 ## ¿Cómo dejo una box limpia, como nueva?
 
-Bórrala junto con su perfil y vuelve a crearla con el mismo nombre. En el panel: **Eliminar**, marca **Eliminar
-también el perfil del navegador** y crea la box de nuevo. Desde la línea de comandos:
+Restablécela. Un paso, un par de segundos:
 
 ```bash
-docker exec trumanbox trumanbox rm ads --purge    # borra perfil, descargas y salidas; no se puede deshacer
-docker exec trumanbox trumanbox add ads "Cuentas de anuncios"
+docker exec trumanbox trumanbox reset ads    # borra sesiones, cookies, historial y descargas; no se puede deshacer
 ```
 
-La box nueva tiene un perfil limpio, sin sesiones y con otra contraseña RDP. Los agentes no pueden hacerlo: no
-hay herramienta MCP para borrar una box. Ver [Boxes](boxes.md#borrar-una-box).
+En el panel: **Eliminar** en la tarjeta de la box, luego **Restablecer box** en "O empezar de cero", y confirma.
+La box vuelve vacía, con el mismo nombre, propósito, autonomía, puerto RDP y contraseña RDP, dormida hasta su
+primer uso. Los agentes que trabajaban en ella se desconectan. Los agentes no pueden hacerlo por su cuenta: no hay
+herramienta MCP para restablecer ni borrar una box. Ver [Boxes](boxes.md#restablecer-una-box).
 
 ## ¿Las sesiones sobreviven a reiniciar el contenedor?
 
@@ -129,6 +129,16 @@ Un agente en una box puede hacer todo lo que pueden hacer las cuentas con sesió
 de autonomía: *pregunta primero* le indica al agente que te consulte antes de enviar, pagar, publicar o borrar,
 y *total* le indica que siga adelante. Es una instrucción que el agente lee, no un candado. El control firme es
 qué cuentas pones en qué box. Más en [Usar TrumanBox con seguridad](security.md).
+
+## Si un agente queda comprometido, ¿llega a todas mis cuentas?
+
+Con el token de agente principal, sí: ese token llega a todas las boxes. Por eso conviene darle a cada agente un
+**token de box** que llegue solo a las boxes que su trabajo necesita
+(`docker exec trumanbox trumanbox token add shop`). Un agente con ese token no ve las demás boxes, ni por MCP ni
+por la API, y no puede crear boxes nuevas. Si una página maliciosa lo desvía, o el token se filtra, el daño se
+queda en las cuentas de esas boxes; revoca el token con `trumanbox token revoke <id>` y
+[restablece](#cómo-dejo-una-box-limpia-como-nueva) la box si quieres partir de cero. Las cuentas que pones en
+cada box siguen siendo el límite firme. Ver [Un token por agente](security.md#un-token-por-agente).
 
 ## ¿Los sitios lo detectan como automatización?
 

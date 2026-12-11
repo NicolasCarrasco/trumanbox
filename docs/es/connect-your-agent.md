@@ -178,5 +178,9 @@ pantalla.
   hoy son casi todos, no necesitan nada. Detalle en [MCP.md](../MCP.md) (en inglés).
 - **Cambiar el token:** `docker exec trumanbox trumanbox token --rotate` imprime uno nuevo y el anterior deja de
   funcionar. Actualiza todos los clientes.
+- **Un token solo para algunas boxes:** `docker exec trumanbox trumanbox token add shop` imprime un token que
+  llega solo a `shop`, con la línea para conectarlo. Úsalo en lugar del token principal, con el mismo servidor y
+  la misma dirección. El agente ve solo esas boxes y no puede crear boxes. Ver
+  [Boxes](boxes.md#un-token-solo-para-algunas-boxes).
 - **TrumanBox en otra máquina:** usa el nombre de ese equipo en la dirección y lee antes
   [Acceso remoto](remote-access.md).

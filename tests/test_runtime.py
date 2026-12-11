@@ -640,3 +640,51 @@ def test_old_data_is_migrated_once_with_a_backup_and_newer_data_is_left_alone(da
     with pytest.raises(config.NewerData, match="newer TrumanBox"):
         config.migrate()
     assert config.path().read_text() == newer, "data from a newer version is never touched"
+
+
+def test_box_tokens_are_kept_hashed_and_reach_only_their_boxes(data):
+    secrets.ensure()
+    assert secrets.grant(secrets.agent_token()) == secrets.GLOBAL, "the installation's token: every box"
+    made = secrets.new_box_token(["work", " personal ", "work"], label="shop agent")
+    token = made["token"]
+    assert token.startswith("tb_") and made["boxes"] == ["personal", "work"] and made["label"] == "shop agent"
+    stored = (data / "data" / "secrets.json").read_text()
+    assert token not in stored, "only a hash of a box token is kept"
+    grant = secrets.grant(token)
+    assert grant.id == made["id"] and grant.boxes == {"work", "personal"}
+    assert grant.allows("work") and not grant.allows("qa") and secrets.check_agent_token(token)
+    assert secrets.grant(token + "x") is None and secrets.grant("") is None and secrets.grant("tb_nope") is None
+    assert secrets.box_tokens() == [{"id": made["id"], "label": "shop agent", "boxes": ["personal", "work"],
+                                     "created": made["created"]}]
+    for bad in ([], ["Bad Name"], [""]):
+        with pytest.raises(ValueError):
+            secrets.new_box_token(bad)
+
+    secrets.forget_box("personal")  # the box was deleted
+    assert secrets.grant(token).boxes == {"work"}, "a box made later with that name is not handed to it"
+    secrets.rotate_agent_token()
+    assert secrets.grant(token).boxes == {"work"}, "rotating the installation's token leaves box tokens alone"
+    assert secrets.revoke_box_token(made["id"]) and not secrets.revoke_box_token(made["id"])
+    assert secrets.grant(token) is None and secrets.box_tokens() == []
+
+
+@pytest.mark.asyncio
+async def test_reset_wipes_the_box_data_and_keeps_its_password(data, monkeypatch):
+    halted = []
+
+    async def halt(box):
+        halted.append(box.name)
+
+    monkeypatch.setattr(runtime, "_halt", halt)
+    password = secrets.box_password("work")
+    for d in (BOX.profile_dir / "Default", BOX.downloads_dir, BOX.output_dir, BOX.state_dir / "home" / ".cache"):
+        d.mkdir(parents=True)
+        (d / "file").write_text("x")
+    (BOX.state_dir / "stopped").touch()
+    other = Box(name="qa", index=2)
+    other.profile_dir.mkdir(parents=True)
+    await runtime.reset(BOX)
+    assert halted == ["work"] and BOX.dir.is_dir() and list(BOX.dir.iterdir()) == []
+    assert runtime.wanted(BOX), "a reset box is wanted again"
+    assert other.profile_dir.is_dir(), "only that box"
+    assert secrets.box_password("work") == password, "same password, so RDP clients keep working"
