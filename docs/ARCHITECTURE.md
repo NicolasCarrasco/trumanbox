@@ -716,7 +716,7 @@ required `box` argument:
 | `box_create` | `{name, purpose?, autonomy?, pace?}` a new box, asleep until its first use, usable in the same session |
 | `box_update` | `{box, purpose?, autonomy?, pace?, idle_sleep_minutes?}` |
 | `box_sleep`, `box_wake` | `{box}` stop or start the box's browser; logins and open pages are kept |
-| `browser_*` | Everything `@playwright/mcp` exposes, filtered so a session only sees its own tabs |
+| `browser_*` | Everything `@playwright/mcp` exposes but `browser_run_code_unsafe`, filtered so a session only sees its own tabs and never the browser's credential pages |
 | `box_info` | Box name, purpose, `box_notes`, `sites`, `seen_sites`, `logins`, `logins_checked`, `secrets` (`[{name, sites}]`), autonomy, pace, paths, viewer URL, RDP address, state, who else is using it. Never wakes the box |
 | `box_note` | `{note?, site?, replace?}` add a dated line to the box's notes (or rewrite them) and/or a site. Refuses secrets (`note_refused`), `notes_full` past 2000 characters. Wakes nothing, opens no session |
 | `box_secrets` | Names and sites of the box's secrets, never values. Wakes nothing, opens no session |
@@ -740,6 +740,14 @@ Rules carried over from the private original, which the tests must keep proving:
 - A session never sees or touches another session's tabs. New tabs open as new windows.
 - Popups and `_blank` windows belong to the session that opened them (`openerId`).
 - `Browser.close` never reaches Chromium. Closing a session closes only its windows, never the last one.
+- Agents never reach the browser's credential pages (`mcp/guard.py`): the CDP filter refuses `Page.navigate` and
+  `Target.createTarget` to internal pages outside a short allowlist (new tab, history, downloads, version) and to
+  `passwords.google.com`, and closes an own tab whose main frame gets there anyway (`Page.frameNavigated`,
+  `Target.targetInfoChanged`), refusing reads, scripts and input on it until it is gone. `screen_*` calls refuse
+  while any tab shows saved credentials (`credentials_page_open`), and one that brings such a page up gets it
+  closed and the clipboard emptied (`page_not_allowed`). `browser_file_upload` refuses the profile and state
+  directories; `browser_run_code_unsafe` is not listed (`session.HIDDEN_TOOLS`, `TRUMANBOX_ALLOW_RUN_CODE=1`).
+  The person, through the viewer or RDP, opens all of them: no browser policy is used.
 - The screen has one focus holder at a time, and it expires. `box_focus` and `box_view` hold it for
   `focus_minutes` (10). A `screen_*` call holds it only while it runs, plus 5 s for the same session's next
   call; another session's `screen_*`, `box_focus` or `box_view` waits for such a short hold (up to 20 s)
@@ -755,7 +763,9 @@ Rules carried over from the private original, which the tests must keep proving:
 ## Security model
 
 - Cookies are credentials. A profile directory is as sensitive as the passwords of every account logged in there.
-- Chromium runs with `--password-store=basic`: cookies are not encrypted at rest beyond file permissions.
+- Chromium runs with `--password-store=basic`: cookies and the passwords the browser saves are encrypted with a
+  fixed public key, so file permissions are their only protection at rest. Agents cannot open the pages that
+  show saved passwords nor upload profile files (see "MCP tools").
 - All sessions of a box act as the same person. Use separate boxes for separate identities.
 - The agent token reaches every box; a box token only its boxes, enforced on every MCP and API request
   (see "Agent tokens").

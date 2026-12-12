@@ -120,7 +120,7 @@ The person stores values per box ([secrets.md](secrets.md), `trumanbox/vault.py`
   base64 payloads (`data`, `blob`: images). If the vault cannot be checked the result is withheld
   (`scrub_failed`).
 - **Password fields.** After a `browser_*` call whose result shows a textbox with a value, or that may carry a
-  field's value (`browser_evaluate`, `browser_run_code_unsafe`, console, network), the gateway reads the
+  field's value (`browser_evaluate`, console, network), the gateway reads the
   values of the password fields of the session's current tab over CDP (document, open shadow roots,
   same-origin frames) and replaces them with `[password]`.
 - `box_note` refuses a note that contains a stored value (`note_refused`).

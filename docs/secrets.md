@@ -229,6 +229,86 @@ docker exec trumanbox trumanbox secret link <box> <name> --site https://app.exam
 Use a vault account that holds only what the agents need (a service account, a separate collection), not your
 whole vault: whoever runs `docker exec` in the container can run the same command.
 
+## Passwords saved in the box's browser
+
+The box runs an ordinary Chromium (or Google Chrome), so its own password manager works as on your computer:
+you sign in once through the viewer and click **Save** when the browser offers it. You can also import a CSV
+(Password Manager, Settings, Import passwords: the file has to be inside the box, so download it there, and
+tick "Delete the file" when it is done), or sign the box's Chrome in to a Google account with password sync.
+
+**What the agent can do with them.** It signs in without ever being given the password. Tested with Debian's
+Chromium and Google Chrome:
+
+- When one saved login matches the page, the browser fills the username and password as the page loads. The
+  agent clicks the sign-in button (`browser_click`) and is in.
+- When it does not (several accounts for the site, a field the page draws late), the suggestion list is part
+  of the browser, not of the page: `browser_press_key` does not open it. The agent clicks the field and opens
+  it with the real keyboard: `screen_click` on the field, `screen_key {keys: "Down"}`, then
+  `screen_key {keys: "Return"}`.
+- The browser fills a saved password only on the site it was saved for, as a box secret with `--site` does.
+
+**What the agent sees.** Snapshots show a filled password field as `[password]`; screenshots show dots. A
+script can still read the field's value (`browser_evaluate`: Playwright runs scripts as a user gesture, so the
+browser releases the value): TrumanBox replaces the plain value with `[password]`, but an agent that sets out to
+transform it first (reverse it, spell it out) gets it. This is the same limit as box secrets: it stops
+accidents, not a determined agent.
+
+**What TrumanBox closes to agents.** On Linux the browser shows every saved password in clear, with no system
+password, to whoever opens `chrome://password-manager`, and a script run in that page or in `chrome://settings`
+can read them all through the browser's private APIs. So, for agents only (the person in the viewer opens all of
+these as usual):
+
+- `browser_navigate`, new tabs and popups to the browser's own pages are refused (`page_not_allowed`), except
+  the new tab page, history, downloads and version. That covers `chrome://password-manager`, `chrome://settings`
+  (autofill, payment methods, addresses), extension pages and `passwords.google.com`. A tab of the agent that
+  gets there another way (going back in history, a redirect, keys typed on the screen) is closed at once, and
+  nothing on it is read or clicked meanwhile.
+- While any tab of the box shows saved credentials (a person using the password manager, for example), the
+  `screen_*` tools wait (`credentials_page_open`), so a screenshot never shows them. A `screen_*` call that
+  brings one up (the address bar, the browser's menu) gets that tab closed and the clipboard emptied ("Copy
+  password" is one key away).
+- `browser_file_upload` refuses files in the box's profile (`path_not_allowed`): `Login Data` and `Cookies`
+  hold the saved passwords and sessions.
+- `browser_run_code_unsafe` is not offered: its code runs in the Playwright process, outside the page, and can
+  read any file the TrumanBox service can (other boxes, the vault's key). Set `TRUMANBOX_ALLOW_RUN_CODE=1` to
+  offer it again, only for agents you trust with the whole installation.
+
+`TRUMANBOX_AGENT_ALLOW_PAGES` (comma-separated, for example `chrome-extension://<id>`) opens more internal
+pages to agents. Credential pages cannot be opened this way. A browser policy (`URLBlocklist`) would have been
+simpler, but it blocks those pages for the person too.
+
+**What it does not cover.** Know these before you save passwords that matter in a box:
+
+- **On disk they are as good as plain text.** A box's browser keeps saved passwords (synced ones included)
+  in its profile, encrypted with Chromium's fixed "basic" key, because a container has no system keyring.
+  Whoever can read the profile (a shell in the container, the data volume, a backup of it) can read them. Box
+  secrets, by contrast, are encrypted with a key the box cannot read.
+- **A synced Google account brings all of its passwords.** Signing the box's Chrome in to your Google account
+  with sync puts every password of that account in the box, and the agent can sign in to any of those sites.
+  Prefer a box without sync, saving only what its job needs, or turn off password sync for that box (Chrome
+  settings, You and Google, Sync).
+- **Browser bubbles are not pages.** The "Save password?" bubble has a button that shows the password just
+  typed, and the key icon in the address bar lists the logins saved for the site. TrumanBox cannot tell those
+  apart on the screen; an agent using `screen_*` right after you typed a new password could click them.
+- **The clipboard is shared.** If you copy a password in the viewer, the agent can paste it into a page.
+  TrumanBox empties the clipboard only when it closed a credential page itself.
+- `passwords.google.com` asks for the Google password before it shows anything; the box may have that password
+  saved, so it is closed to agents anyway. Other Google account pages (`myaccount.google.com`) are not.
+
+**Browser passwords or box secrets?**
+
+| | Saved in the box's browser | Box secret |
+|---|---|---|
+| How you add one | Click Save in the viewer, import a CSV, or sync | `trumanbox secret set` or the panel, or a link to your own vault |
+| What the agent does | Opens the login page; the browser fills it | `box_fill_secret {name, target}` |
+| Fills | Username and password, on the site it was saved for | Any field (password, ID number, customer number), on the sites you list |
+| At rest | Profile, fixed public key | `/data/vault/`, key out of the box's reach; linked secrets never on disk |
+| Results scrubbed | Password fields (`[password]`) | The value and its variants, anywhere |
+
+Use the browser's own passwords for the everyday logins of a box whose accounts you already trust it with:
+they need no setup and also serve you in the viewer. Use box secrets for values that matter more, for values
+that are not passwords, and when you want them encrypted out of the box's reach or kept in your own vault.
+
 ## Bitwarden in the viewer
 
 A box is a real Chromium, so you can also install the Bitwarden extension in it through the viewer, as on

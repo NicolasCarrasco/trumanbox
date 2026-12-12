@@ -31,6 +31,8 @@ It **cannot**, through TrumanBox:
   routes that do answer only to the signed-in panel, not to the agent token;
 - store, change or read the value of a [box secret](secrets.md). It fills one by name, and every tool result
   is scrubbed of stored values before the agent sees it (screenshots excepted: they are pixels);
+- open the browser's password manager or settings, or read the box's profile files. It signs in with
+  [the passwords saved in the browser](secrets.md#passwords-saved-in-the-boxs-browser) without seeing them;
 - reach another box's profile from inside a box. Each box runs as its own Linux user and its profile is
   private to that user.
 

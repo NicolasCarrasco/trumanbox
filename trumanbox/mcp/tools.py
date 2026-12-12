@@ -27,7 +27,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from .. import __version__, alerts, config, logins, memory, vault
-from . import pace, scrub, windows
+from . import guard, pace, scrub, windows
 from .windows import SCREEN_FOCUS_SECONDS, SCREEN_GRACE_SECONDS, BoxError
 
 if TYPE_CHECKING:
@@ -53,6 +53,7 @@ browser_*, or try again shortly.
 tools you have (browser_*, and screen_* for a real mouse and keyboard). If you are stuck, or you need \
 something only the person can do (a code sent to their phone, a decision), call box_view, give them the \
 link, say what you need and wait. A password or ID number goes through box_request_secret, never the chat.
+- Passwords saved in the browser fill in on their login page: just sign in. Its password manager is closed to you.
 - If a browser_* tool fails or hangs: box_revive, then look with browser_snapshot before repeating an \
 action. If the page cannot be driven through the DOM (native dialog, canvas, browser UI), use \
 screen_capture and screen_click / screen_type / screen_key / screen_scroll.
@@ -365,10 +366,34 @@ async def _wake(session: "Session", name: str) -> None:
     session.gateway.spawn(logins.check(session.box))  # a woken browser: are its sign-ins still there?
 
 
+def _check_browser_call(session: "Session", name: str, args: dict) -> None:
+    """Refuse what would hand the agent the browser's saved credentials (see guard.py)."""
+    from .session import HIDDEN_TOOLS
+    if name in HIDDEN_TOOLS:
+        raise BoxError("not_allowed", f"{name} is not available in TrumanBox: it runs code outside the page. "
+                                      f"Use browser_evaluate, which runs in the page.", tool=name)
+    if name == "browser_navigate" and isinstance(args.get("url"), str) and not guard.agent_may_open(args["url"]):
+        raise BoxError("page_not_allowed", guard.refusal(args["url"]), tool=name)
+    if name == "browser_file_upload":
+        private = [session.box.profile_dir.resolve(), session.box.state_dir.resolve()]
+        for raw in args.get("paths") or []:
+            try:
+                p = Path(str(raw)).expanduser()
+                p = (p if p.is_absolute() else session.box.dir / p).resolve()
+            except (OSError, RuntimeError, ValueError):
+                continue
+            if any(p == d or d in p.parents for d in private):
+                raise BoxError("path_not_allowed", f"{raw} is in the box's browser profile or TrumanBox's own "
+                                                   f"files, which hold its saved passwords and cookies. Upload "
+                                                   f"files from {session.box.downloads_dir} or "
+                                                   f"{session.box.output_dir}.", tool=name)
+
+
 async def _run(session: "Session", name: str, args: dict) -> dict:
     try:
         if name in OWN_NAMES:
             return await _HANDLERS[name](session, args)
+        _check_browser_call(session, name, args)
         started = time.time()
         try:
             if name in pace.PACED_TOOLS:
@@ -592,11 +617,68 @@ async def _screen(s: "Session"):
     few seconds, enough for this session's follow-up call; an explicit hold of its own is left alone.
     """
     s.state.check_exclusive(s.id)
+    before = await _page_urls(s)
+    open_now = sorted({u for u in before.values() if guard.is_credential_page(u)})
+    if open_now:
+        raise BoxError("credentials_page_open",
+                       f"A page with saved credentials is open in box '{s.box.name}' ({open_now[0][:80]}): the "
+                       f"screen_* tools wait until it is closed, so the screen never shows it to an agent. If the "
+                       f"person is using it, wait; otherwise ask them to close it (box_view). browser_* tools still "
+                       f"work in your own tabs.")
     await s.take_focus(SCREEN_FOCUS_SECONDS, "screen tools", implicit=True)
     try:
         yield s.gateway.runtime
     finally:
         s.state.end_implicit(s.id, SCREEN_GRACE_SECONDS)
+    s.screen_before = (before, s.filter.blocked_count)
+
+
+async def _page_urls(s: "Session") -> dict[str, str]:
+    """target id -> URL of every tab of the box (all sessions and the person). Empty when the browser does
+    not answer: the screen tools then work as before (they need the screen, not the browser)."""
+    try:
+        async with windows.Cdp(s.box.cdp_port, timeout=3) as cdp:
+            return {t["targetId"]: t.get("url") or "" for t in await cdp.pages()}
+    except BoxError:
+        return {}
+
+
+# After a click or keys, a navigation the agent started on the screen commits within a moment.
+SCREEN_SETTLE_S = (0.15, 0.6)
+
+
+async def _after_screen(s: "Session") -> None:
+    """A screen_* call that brought up a page agents may not open (typed in the address bar, picked from the
+    browser's menu) gets that tab closed and the clipboard emptied ("Copy password" is one key away)."""
+    taken = getattr(s, "screen_before", None)
+    s.screen_before = None
+    if taken is None:
+        return
+    before, blocked = taken
+    reached: dict[str, str] = {}
+    for pause in SCREEN_SETTLE_S:
+        await asyncio.sleep(pause)
+        now = await _page_urls(s)
+        reached.update({t: u for t, u in now.items() if before.get(t) != u and not guard.agent_may_open(u)
+                        and not guard.is_browser_ui(u)})
+    # The session's own tabs are closed by its CDP filter, maybe before they show up here.
+    if not reached and s.filter.blocked_count == blocked:
+        return
+    log.warning("%s: session %s reached %s with the screen tools; closing", s.box.name, s.id,
+                ", ".join(u[:80] for u in reached.values()) or "a page agents may not open")
+    if reached:
+        try:
+            await windows.close_targets(s.box.cdp_port, reached)
+        except BoxError as e:
+            log.warning("%s: could not close %s: %s", s.box.name, list(reached), e)
+    clear = getattr(s.gateway.runtime, "clear_clipboard", None)
+    if clear is not None:
+        try:
+            await clear(s.box)
+        except Exception as e:  # noqa: BLE001 - the refusal below is the answer either way
+            log.warning("%s: could not clear the clipboard: %s", s.box.name, e)
+    raise BoxError("page_not_allowed", guard.refusal(next(iter(reached.values()), "that page")) +
+                   " The tab was closed and the clipboard emptied.")
 
 
 async def _screen_capture(s: "Session", args: dict) -> dict:
@@ -621,6 +703,7 @@ async def _screen_click(s: "Session", args: dict) -> dict:
             await runtime.screen_click(s.box, int(x), int(y), button=button, double=bool(args.get("double", False)))
     finally:
         s.gateway.pacer(s.box).done()
+    await _after_screen(s)
     return ok({"clicked": [int(x), int(y)], "button": button, "double": bool(args.get("double", False))})
 
 
@@ -633,6 +716,7 @@ async def _screen_type(s: "Session", args: dict) -> dict:
             await runtime.screen_type(s.box, text, delay_ms=delay)
     finally:
         s.gateway.pacer(s.box).done()
+    await _after_screen(s)
     return ok({"typed_characters": len(text)})
 
 
@@ -640,6 +724,7 @@ async def _screen_key(s: "Session", args: dict) -> dict:
     keys = _need(args, "keys", str)
     async with _screen(s) as runtime:
         await runtime.screen_key(s.box, keys)
+    await _after_screen(s)
     return ok({"pressed": keys})
 
 
@@ -1064,22 +1149,22 @@ This server is TrumanBox: browser boxes for agents. A box is a real Chromium wit
 profile (logins survive) on its own screen. Every box is a different identity, with a purpose.
 
 - Choose the box: boxes_list shows every box with its purpose, autonomy and state, and wakes nothing. \
-Pick by purpose and pass its name as the "box" argument of every browser_*, screen_* and box_* tool. \
+Pick by purpose; pass its name as the "box" argument of every browser_*, screen_* and box_* tool. \
 If no box fits, create one with box_create (ask the person when it is unclear whose accounts go there); \
-it works at once, in this same session.
-- If the service has its own API, CLI or MCP server available to you, use that first: it is faster and \
-more reliable. Use a box for what those can't reach: sites and internal tools with no API, steps that \
+it works at once.
+- If the service has its own API, CLI or MCP server available to you, use that first: it is faster. \
+Use a box for what those can't reach: sites and internal tools with no API, steps that \
 only exist in the web UI, checking what a person actually sees, downloads behind a login, and anything \
 that needs the signed-in session.
 - Work with the browser_* tools. In each box you get your own windows: you only see and touch tabs you \
-opened (popups included). You act as the account logged in to that box. Other sessions may be using it.
+opened (popups included). You act as the account logged in to that box. Others may be using it.
 - A box has ONE screen, shared by all sessions and by the person watching. browser_* tools do not need \
 it; a screen_* call takes it just for that call; box_view and box_focus hold it for minutes. Error code \
 focus_held means somebody is holding it: keep working with browser_*, or try again shortly.
-- The person signs in to sites through the box's viewer_url (boxes_list, box_info). Logins, verification \
-steps and captchas are part of the work: work them with the tools you have (browser_*, and screen_* for \
-a real mouse and keyboard). If you are stuck, or need a code or decision only the person has, call \
-box_view, give them the link, say what you need and wait.
+- The person signs in through the box's viewer_url (boxes_list, box_info). Logins, verification steps \
+and captchas are part of the work: use browser_*, and screen_* for a real mouse and keyboard. If stuck or you \
+need a code or decision only the person has, call box_view, give them the link, say what you \
+need and wait. Browser-saved passwords fill on their login page; the password manager is closed to you.
 - If a browser_* tool fails or hangs: box_revive, then look with browser_snapshot before repeating an \
 action.
 - A box nobody uses is asleep (so is a new one until its first use): logins and open pages are kept and \
@@ -1088,11 +1173,11 @@ your first browser_* or screen_* call wakes it. Listing and box_info never do.
 rule of the box you act in. "ask": before you send, pay, publish or delete anything on the person's \
 accounts, say exactly what you are about to do and wait for their yes. "full": carry the task through \
 and report what you did.
-- When you finish, call box_release: it closes your windows and keeps the logins.
+- When you finish, call box_release (closes your windows, keeps logins).
 - You can create, describe, tune, wake and put boxes to sleep. Deleting a box, and its passwords, stay \
 with the person (the TrumanBox panel): deleting a box destroys its saved logins.
 - To update TrumanBox, the person asks you to run the installer again (see the docs); never do it in the \
-middle of someone's task: boxes restart, logins are kept.
+middle of someone's task (boxes restart; logins are kept).
 - Errors are JSON with a stable "code".
 {boxes}"""
 

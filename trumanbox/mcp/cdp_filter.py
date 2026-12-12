@@ -14,6 +14,9 @@ except:
   ``Target.activateTarget`` are answered "ok" without being sent, and if the session opens a window
   the focus holder's window is raised again.
 - ``Browser.close`` never passes: the browser belongs to everybody.
+- **credential pages** (``guard.agent_may_open``): navigations and new tabs to the browser's password manager,
+  its settings and its other internal pages are refused; an own tab that gets there anyway (history, a
+  redirect, keys typed on the screen) is closed, and until it is, nothing on it is read or clicked.
 
 While the session has a ``createTarget`` in flight, news about unknown tabs is held back until the
 reply arrives (Chromium announces the attach BEFORE answering with the target id).
@@ -28,17 +31,29 @@ import itertools
 import json
 import logging
 import secrets as _secrets
-from typing import Callable
+from typing import Awaitable, Callable
 
 import aiohttp
 from aiohttp import web
 
+from . import guard, windows
 from .windows import BoxState, debugger_url
 
 log = logging.getLogger("trumanbox.mcp.cdp")
 
 INTERNAL_ID = 10 ** 9  # ids of the filter's own requests (Playwright's are small)
 TARGET_EVENTS = ("Target.targetCreated", "Target.targetInfoChanged", "Target.attachedToTarget")
+# What Playwright may not do in a tab that shows a page agents may not open: read it, script it, or give it input.
+_READ_DOMAINS = ("DOM.", "DOMSnapshot.", "Accessibility.", "Input.", "CSS.", "Debugger.", "IndexedDB.",
+                 "DOMStorage.", "Storage.", "CacheStorage.")
+_READ_METHODS = {"Runtime.evaluate", "Runtime.callFunctionOn", "Runtime.compileScript", "Runtime.runScript",
+                 "Runtime.getProperties", "Runtime.queryObjects", "Runtime.globalLexicalScopeNames",
+                 "Page.captureScreenshot", "Page.captureSnapshot", "Page.printToPDF", "Page.getResourceContent",
+                 "Page.searchInResource", "Network.getResponseBody", "Network.getCookies", "IO.read"}
+
+
+def _reads(method: str | None) -> bool:
+    return bool(method) and (method in _READ_METHODS or method.startswith(_READ_DOMAINS))
 
 
 class CdpFilter:
@@ -50,6 +65,8 @@ class CdpFilter:
         self.cdp_port = cdp_port
         self.last_target: str | None = None  # last own tab Playwright did something in
         self.connections: set[_Connection] = set()
+        self.blocked_count = 0  # how many times one of the session's tabs reached a page agents may not open
+        self.on_blocked: Callable[[], Awaitable[None]] | None = None  # after such a tab is closed
 
     # ownership --------------------------------------------------------
 
@@ -123,6 +140,8 @@ class _Connection:
         self.creating = 0
         self.held: list[dict] = []
         self.ids = itertools.count(INTERNAL_ID)
+        self.blocked: set[str] = set()          # own tabs that show a page agents may not open
+        self.closing: set[asyncio.Task] = set()
 
     async def run(self) -> None:
         pump = asyncio.create_task(self._from_browser_loop())
@@ -165,6 +184,15 @@ class _Connection:
         if method == "Browser.close":
             await self._to_client({"id": id_, "result": {}})
             return
+        url = params.get("url") if method in ("Page.navigate", "Target.createTarget") else None
+        if isinstance(url, str) and not guard.agent_may_open(url):
+            log.warning("%s: session %s tried to open %s; refused", self.f.state.name, self.f.session_id, url[:120])
+            await self._refuse(id_, sid, guard.refusal(url))
+            return
+        if sid and self.session_target.get(sid) in self.blocked and _reads(method):
+            await self._refuse(id_, sid, "TrumanBox: this tab shows a page agents may not open (saved "
+                                         "credentials); it is being closed.")
+            return
         if method in ("Page.bringToFront", "Target.activateTarget") and self.f.focus_of_other():
             await self._to_client({"id": id_, "sessionId": sid, "result": {}} if sid
                                   else {"id": id_, "result": {}})
@@ -177,6 +205,38 @@ class _Connection:
         elif method == "Target.getTargets" and not sid:
             self.pending[id_] = "list"
         await self._to_browser(msg)
+
+    async def _refuse(self, id_, sid: str | None, message: str) -> None:
+        reply: dict = {"id": id_, "error": {"code": -32000, "message": message}}
+        if sid:
+            reply["sessionId"] = sid
+        await self._to_client(reply)
+
+    def _watch_url(self, info: dict) -> None:
+        """An own tab that now shows a page agents may not open is closed (see guard.py)."""
+        target, url = info.get("targetId"), info.get("url") or ""
+        if not target:
+            return
+        if guard.agent_may_open(url):
+            self.blocked.discard(target)
+            return
+        if target in self.blocked:
+            return
+        self.blocked.add(target)
+        self.f.blocked_count += 1
+        log.warning("%s: a tab of session %s reached %s; closing it", self.f.state.name, self.f.session_id,
+                    url[:120])
+        task = asyncio.create_task(self._close_blocked(target))
+        self.closing.add(task)
+        task.add_done_callback(self.closing.discard)
+
+    async def _close_blocked(self, target: str) -> None:
+        try:
+            await windows.close_targets(self.f.cdp_port, [target])
+        except Exception as e:  # noqa: BLE001 - the tab stays blocked for reading either way
+            log.warning("%s: could not close tab %s: %s", self.f.state.name, target[:8], e)
+        if self.f.on_blocked is not None:
+            await self.f.on_blocked()
 
     # Chromium -> Playwright -------------------------------------------
 
@@ -214,11 +274,23 @@ class _Connection:
                 infos = msg["result"].get("targetInfos", [])
                 msg["result"]["targetInfos"] = [t for t in infos if t.get("type") != "page"
                                                 or self._decide(t) is True]
+                for t in msg["result"]["targetInfos"]:
+                    if t.get("type") == "page":
+                        self._watch_url(t)
             await self._to_client(msg)
             return
         if sid:
-            if sid not in self.hidden_sessions:
-                await self._to_client(msg)
+            if sid in self.hidden_sessions:
+                return
+            target = self.session_target.get(sid)
+            if target and method in ("Page.frameNavigated", "Page.navigatedWithinDocument"):
+                params = msg.get("params") or {}
+                frame = params.get("frame") or {}
+                if method == "Page.frameNavigated" and not frame.get("parentId"):
+                    self._watch_url({"targetId": target, "url": frame.get("url", "")})
+                elif method == "Page.navigatedWithinDocument" and params.get("frameId") == target:
+                    self._watch_url({"targetId": target, "url": params.get("url", "")})
+            await self._to_client(msg)
             return
         # browser-level event (no sessionId)
         params = msg.get("params") or {}
@@ -231,6 +303,7 @@ class _Connection:
             if mine is None:
                 self.held.append(msg)
             elif mine:
+                self._watch_url(info)
                 if method == "Target.attachedToTarget":
                     self.session_target[params["sessionId"]] = info["targetId"]
                 await self._to_client(msg)
@@ -243,6 +316,7 @@ class _Connection:
             return
         if method in ("Target.targetDestroyed", "Target.targetCrashed"):
             target = params.get("targetId")
+            self.blocked.discard(target)
             if target in self.visible:
                 if method == "Target.targetDestroyed":
                     self.visible.discard(target)

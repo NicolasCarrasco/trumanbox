@@ -53,6 +53,10 @@ _POINTER_BOX = re.compile(r"\[box=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+)\]")
 QUIET_SESSION_S = float(os.environ.get("TRUMANBOX_QUIET_SESSION_S", "120"))
 KEEP_QUIET_SESSIONS = int(os.environ.get("TRUMANBOX_KEEP_QUIET_SESSIONS", "2"))
 PLAYWRIGHT_CAPS = os.environ.get("TRUMANBOX_PLAYWRIGHT_CAPS", "vision,pdf")
+# Playwright tools agents do not get. browser_run_code_unsafe runs its code in the Playwright MCP process, not in
+# the page: a few lines reach Node's own modules from there, and with them every file the TrumanBox service can
+# read (other boxes' profiles, the vault's key). TRUMANBOX_ALLOW_RUN_CODE=1 lists it again, for trusted agents.
+HIDDEN_TOOLS = frozenset() if os.environ.get("TRUMANBOX_ALLOW_RUN_CODE") == "1" else frozenset({"browser_run_code_unsafe"})
 CHILD_INIT = {"protocolVersion": "2025-06-18", "capabilities": {},
               "clientInfo": {"name": "trumanbox", "version": "1"}}
 
@@ -245,6 +249,7 @@ class Catalog:
                     tmp.replace(path)
                 except OSError:
                     pass
+            data = {**data, "tools": [t for t in data["tools"] if t.get("name") not in HIDDEN_TOOLS]}
             self._data = data
             return data
 
@@ -313,6 +318,7 @@ class Session:
         self.closed = False
         self.state: BoxState = gateway.state(box)
         self.filter = CdpFilter(self.state, self.id, box.cdp_port)
+        self.filter.on_blocked = self._clear_clipboard
         self._endpoint: str | None = None
         self._withdraw = lambda: None
         self._child: Child | None = None
@@ -333,6 +339,15 @@ class Session:
 
     def touch(self) -> None:
         self.last_used = time.time()
+
+    async def _clear_clipboard(self) -> None:
+        """One of this session's tabs reached a credential page: "Copy password" may have been pressed."""
+        clear = getattr(self.gateway.runtime, "clear_clipboard", None)
+        if clear is not None:
+            try:
+                await clear(self.box)
+            except Exception as e:  # noqa: BLE001 - closing the tab is what matters
+                log.warning("%s: could not clear the clipboard: %s", self.box.name, e)
 
     def windows(self) -> set[str]:
         return self.state.owned_by(self.id)
