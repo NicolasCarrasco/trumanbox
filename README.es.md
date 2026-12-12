@@ -22,11 +22,11 @@ y tú entras solo cuando un sitio pide un código. De código abierto.</p>
   <a href="docs/es/quickstart.md">Inicio rápido</a> ·
   <a href="docs/es/README.md">Documentación</a> ·
   <a href="docs/ARCHITECTURE.md">Arquitectura</a> ·
-  <a href="https://nicolascarrasco.github.io/trumanbox/">Sitio web</a>
+  <a href="https://nicocarrasco.dev/trumanbox/">Sitio web</a>
 </p>
 
-<p align="center"><a href="https://nicolascarrasco.github.io/trumanbox/demo/"><img src="site/assets/og.png" alt="TrumanBox: dale a cada agente de IA su propio computador" width="820"></a></p>
-<p align="center"><sub><a href="https://nicolascarrasco.github.io/trumanbox/demo/?lang=es">Mira el recorrido animado de 40 segundos</a> · <a href="https://nicolascarrasco.github.io/trumanbox/demo/">in English</a></sub></p>
+<p align="center"><a href="https://nicocarrasco.dev/trumanbox/demo/"><img src="site/assets/og.png" alt="TrumanBox: dale a cada agente de IA su propio computador" width="820"></a></p>
+<p align="center"><sub><a href="https://nicocarrasco.dev/trumanbox/demo/?lang=es">Mira el recorrido animado de 40 segundos</a> · <a href="https://nicocarrasco.dev/trumanbox/demo/">in English</a></sub></p>
 
 Una **box** es un computador pequeño y real en tu propia máquina: una pantalla, teclado y mouse de verdad, un
 Chromium de verdad, sesiones guardadas y una carpeta de descargas. Los agentes lo manejan por

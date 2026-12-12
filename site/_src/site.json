@@ -1,5 +1,15 @@
 {
   "site_url": "https://nicolascarrasco.github.io/trumanbox",
+  "moved_to": {
+    "en": "https://nicocarrasco.dev/en/trumanbox/",
+    "es": "https://nicocarrasco.dev/trumanbox/"
+  },
+  "moved_anchor": {
+    "home": "",
+    "how-it-works": "#what",
+    "use-cases": "#daily",
+    "install": "#install"
+  },
   "languages": [
     "en",
     "es"

@@ -22,11 +22,11 @@ and you step in only when a site asks for a code. Open source.</p>
   <a href="docs/quickstart.md">Quick start</a> ·
   <a href="docs/README.md">Docs</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
-  <a href="https://nicolascarrasco.github.io/trumanbox/">Website</a>
+  <a href="https://nicocarrasco.dev/en/trumanbox/">Website</a>
 </p>
 
-<p align="center"><a href="https://nicolascarrasco.github.io/trumanbox/demo/"><img src="site/assets/og.png" alt="TrumanBox: give every AI agent its own computer" width="820"></a></p>
-<p align="center"><sub><a href="https://nicolascarrasco.github.io/trumanbox/demo/">Watch the 40-second animated walkthrough</a> · <a href="https://nicolascarrasco.github.io/trumanbox/demo/?lang=es">en español</a></sub></p>
+<p align="center"><a href="https://nicocarrasco.dev/trumanbox/demo/"><img src="site/assets/og.png" alt="TrumanBox: give every AI agent its own computer" width="820"></a></p>
+<p align="center"><sub><a href="https://nicocarrasco.dev/trumanbox/demo/">Watch the 40-second animated walkthrough</a> · <a href="https://nicocarrasco.dev/trumanbox/demo/?lang=es">en español</a></sub></p>
 
 A **box** is a small, real computer on your own machine: a screen, a real keyboard and mouse, a real Chromium,
 saved logins and a downloads folder. Agents drive it over [MCP](https://modelcontextprotocol.io). You watch the
