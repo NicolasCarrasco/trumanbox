@@ -128,34 +128,15 @@ def _page_origin(result: Any) -> str | None:
 
 
 def estimate_tokens(result: Any) -> int | None:
-    """A rough count of what the result costs the model: text at about 4 characters a token, an image at
-    about (width x height) / 750 (or its base64 size when that is unknown)."""
+    """What reading the result costs the model: the same estimate as the panel's token counter
+    (``trumanbox.mcp.lean.estimate``)."""
     if not isinstance(result, dict):
         return None
-    total = 0.0
-    for item in result.get("content") or ():
-        if not isinstance(item, dict):
-            continue
-        if item.get("type") == "text":
-            total += len(str(item.get("text", ""))) / 4
-        elif item.get("type") == "image":
-            size = _png_size(item.get("data"))
-            total += (size[0] * size[1] / 750) if size else 1500
-    return int(total) if total else 0
-
-
-def _png_size(data: Any) -> tuple[int, int] | None:
-    import base64
-    import struct
-    if not isinstance(data, str):
-        return None
     try:
-        head = base64.b64decode(data[:64] + "=" * (-len(data[:64]) % 4))
-    except ValueError:
+        from .mcp import lean
+        return int(lean.estimate(result)["total"])
+    except Exception:  # noqa: BLE001 - an estimate is a help
         return None
-    if head[:8] != b"\x89PNG\r\n\x1a\n" or len(head) < 24:
-        return None
-    return struct.unpack(">II", head[16:24])
 
 
 def entry(*, box: str | None, session: str | None, client: Any, tool: str, args: Any, result: Any,
