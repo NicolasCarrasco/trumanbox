@@ -41,6 +41,11 @@ Windows (PowerShell):
 irm https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.ps1 -OutFile $env:TEMP\trumanbox-install.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\trumanbox-install.ps1 -Yes
 ```
 
+**On a server the user reaches from other devices** (they said so, or you are on a VPS over SSH): if
+`tailscale status` works, add `--remote tailscale` to the command, so their laptop and phone reach it over
+their tailnet. Never publish it on a public address. Without Tailscale, keep the default and point them to
+<https://github.com/NicolasCarrasco/trumanbox/blob/main/docs/cloud.md>.
+
 It checks Docker, starts the container (reachable from this machine only), creates the boxes `work` and
 `personal`, generates the admin password and registers the MCP server `trumanbox` in Claude Code and Codex CLI
 when they are installed. It is safe to run again: it updates the image and keeps the data.

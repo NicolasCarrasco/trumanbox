@@ -198,7 +198,7 @@ Run the installer again with the option for remote access, which handles it:
 
 Installations that keep the default `127.0.0.1` (the installer without options, an SSH tunnel, a reverse proxy)
 are not affected. To recover now, and if the panel still does not answer after a restart, see
-[Remote access](remote-access.md#2-a-private-network-tailscale-wireguard).
+[Remote access](remote-access.md#if-trumanbox-stopped-after-a-reboot).
 
 ## Is Chromium's sandbox on?
 

@@ -39,7 +39,7 @@ guárdala) y qué hacer después. Ejecútalo de nuevo cuando quieras para actual
 
 Opciones: `--yes` (sin pregunta), `--port N` (puerto del panel, 6900 por defecto), `--remote tailscale` o
 `--bind <dirección>` (entrar desde tus otros dispositivos por una red privada: ver
-[Acceso remoto](remote-access.md#2-una-red-privada-tailscale-wireguard)) y `--uninstall` (agrega `--purge`
+[Acceso remoto](remote-access.md#elige-un-camino)) y `--uninstall` (agrega `--purge`
 para borrar también los datos). Van después de `sh -s --`, como en `... | sh -s -- --yes --port 7000`.
 En PowerShell define antes `$env:TRUMANBOX_YES = 1` o `$env:TRUMANBOX_PORT`, o guarda el archivo y ejecuta
 `.\install.ps1 -Yes`. Lee los scripts antes de ejecutarlos: [`install.sh`](../../install.sh),
@@ -155,3 +155,4 @@ la primera imagen esté publicada en el registro, esta es la forma de correr Tru
 - [Conecta tu agente](connect-your-agent.md): la configuración para Claude Code y Codex CLI, y lo que viene.
 - [Boxes](boxes.md): agregar, detener, borrar y respaldar.
 - [Acceso remoto](remote-access.md): entrar desde otra máquina, de forma segura.
+- [Correrlo en un servidor](cloud.md): un VPS al que llegas desde tu notebook y tu teléfono por Tailscale.

@@ -146,7 +146,7 @@ El instalador revisa Docker (y pregunta una vez antes de instalarlo), levanta el
 computador, crea las boxes `work` y `personal`, conecta Claude Code y Codex CLI si están instalados, y muestra
 la dirección del panel y la contraseña de administrador que generó (una sola vez: guárdala). Ejecútalo de
 nuevo para actualizar; tus datos quedan. Opciones: `--yes`, `--port N`, `--remote tailscale`, `--bind <dirección>`, `--uninstall`. Léelo antes si quieres:
-[`install.sh`](install.sh), [`install.ps1`](install.ps1).
+[`install.sh`](install.sh), [`install.ps1`](install.ps1). En un VPS: [Correrlo en un servidor](docs/es/cloud.md).
 
 **3. Docker a mano.** La referencia:
 
@@ -344,7 +344,8 @@ segundo.
 | macOS | Docker Desktop; RDP con Windows App | Próximamente |
 | Windows 11 | Docker Desktop con WSL2 | Probado: instalación, panel, visor y agentes. RDP con `mstsc`: próximamente |
 | Linux arm64, Apple Silicon | Docker Engine o Docker Desktop | Próximamente: todas las dependencias tienen versión arm64, y la primera imagen publicada la va a incluir |
-| Desde otro dispositivo | Tailscale (`--remote tailscale`), WireGuard (`--bind`), un túnel SSH o un proxy inverso con TLS que tú controles | [docs/es/remote-access.md](docs/es/remote-access.md) |
+| Desde otro dispositivo | Tailscale (`--remote tailscale`), tu LAN o WireGuard (`--bind`), un túnel SSH, o un túnel HTTPS con control de identidad, solo para el panel | [docs/es/remote-access.md](docs/es/remote-access.md) |
+| Un VPS | Docker, Tailscale y el instalador, paso a paso | [docs/es/cloud.md](docs/es/cloud.md) |
 
 Si pruebas antes una de las filas que dicen «próximamente», cuéntanos cómo te fue: ese reporte vale mucho
 ahora.

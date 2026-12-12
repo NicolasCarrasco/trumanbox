@@ -204,7 +204,7 @@ Vuelve a ejecutar el instalador con la opción de acceso remoto, que lo resuelve
 
 Las instalaciones que se quedan en `127.0.0.1` (el instalador sin opciones, un túnel SSH, un proxy inverso) no
 se ven afectadas. Para recuperarlo ahora, y si el panel sigue sin responder tras reiniciarlo, ver
-[Acceso remoto](remote-access.md#2-una-red-privada-tailscale-wireguard).
+[Acceso remoto](remote-access.md#si-trumanbox-se-detuvo-tras-un-reinicio).
 
 ## ¿Está encendido el sandbox de Chromium?
 

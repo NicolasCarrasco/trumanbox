@@ -14,7 +14,8 @@ Páginas cortas, pensadas para hacer cosas. Parte por arriba y detente cuando tu
 | [Boxes](boxes.md) | Crear, detener, borrar y respaldar; autonomía y dormir; dónde viven los datos |
 | [Ajustes y registro de actividad](settings.md) | `settings.json`: cada ajuste, por box, desde el panel, la CLI o el archivo; qué hicieron los agentes, llamada por llamada, sin contenido |
 | [Actualizar](updating.md) | Actualizar (tu agente puede hacerlo), fijar una versión, volver atrás |
-| [Acceso remoto](remote-access.md) | Llegar a TrumanBox desde otra máquina sin exponerlo |
+| [Correrlo en un servidor](cloud.md) | Un VPS paso a paso: tamaño, Docker, Tailscale, firewall, actualizaciones, respaldos cifrados |
+| [Acceso remoto](remote-access.md) | Llegar a TrumanBox desde otra máquina sin exponerlo: qué camino para tu caso |
 | [Solución de problemas](troubleshooting.md) | Algo está caído o no conecta |
 | [Usar TrumanBox con seguridad](security.md) | Qué puede y qué no puede hacer un agente, qué cuentas van en cada box, inyección de instrucciones |
 | [Preguntas frecuentes](faq.md) | Respuestas cortas |

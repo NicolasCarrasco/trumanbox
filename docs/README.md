@@ -14,7 +14,8 @@ Short, task-first pages. Start at the top; stop when your agent is working.
 | [Boxes](boxes.md) | Create, stop, delete, back up; autonomy and sleep; where the data lives |
 | [Settings and activity log](settings.md) | `settings.json`: every setting, per box, from the panel, the CLI or the file; what agents did, call by call, without content |
 | [Updating](updating.md) | Update (your agent can do it), pin a version, go back |
-| [Remote access](remote-access.md) | Reach TrumanBox from another machine without exposing it |
+| [Run it on a server](cloud.md) | A VPS step by step: size, Docker, Tailscale, firewall, updates, encrypted backups |
+| [Remote access](remote-access.md) | Reach TrumanBox from another machine without exposing it: which way for your case |
 | [Troubleshooting](troubleshooting.md) | Something is down or refuses to connect |
 | [Using TrumanBox safely](security.md) | What an agent can and cannot do, which accounts go in which box, prompt injection |
 | [FAQ](faq.md) | Short answers |
