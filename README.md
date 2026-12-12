@@ -138,7 +138,7 @@ The installer checks Docker (and asks once before installing it), starts the con
 creates the boxes `work` and `personal`, connects Claude Code and Codex CLI if they are installed, and prints
 the panel address and the admin password it generated (once: save it). Run it again to update; your data
 stays. Options: `--yes`, `--port N`, `--remote tailscale`, `--bind <address>`, `--uninstall`. Read it first if you like: [`install.sh`](install.sh),
-[`install.ps1`](install.ps1).
+[`install.ps1`](install.ps1). On a VPS: [Run it on a server](docs/cloud.md).
 
 **3. Docker by hand.** The reference:
 
@@ -330,7 +330,8 @@ from about 434 MB awake to about 15 MB asleep, and woke in about half a second.
 | macOS | Docker Desktop; RDP with Windows App | Coming soon |
 | Windows 11 | Docker Desktop with WSL2 | Tested: install, panel, viewer and agents. RDP with `mstsc`: coming soon |
 | Linux arm64, Apple Silicon | Docker Engine or Docker Desktop | Coming soon: every dependency has an arm64 build, and the first published image will carry one |
-| From another device | Tailscale (`--remote tailscale`), WireGuard (`--bind`), an SSH tunnel, or a TLS reverse proxy you control | [docs/remote-access.md](docs/remote-access.md) |
+| From another device | Tailscale (`--remote tailscale`), your LAN or WireGuard (`--bind`), an SSH tunnel, or an HTTPS tunnel with an identity check, for the panel only | [docs/remote-access.md](docs/remote-access.md) |
+| A VPS | Docker, Tailscale and the installer, step by step | [docs/cloud.md](docs/cloud.md) |
 
 If you try one of the "coming soon" rows early, tell us how it went: that report is worth a lot right now.
 

@@ -1,14 +1,33 @@
 # Remote access
 
-TrumanBox publishes its ports on `127.0.0.1` only. That is on purpose: a box is signed in to your accounts, and
-its screen password is 8 characters.
+TrumanBox publishes its ports on `127.0.0.1` only. That is on purpose: the panel and the viewer control
+browsers that are signed in to your accounts. Whoever reaches them can read your mail, buy with your cards and
+post as you. The admin password and the 8-character screen passwords are a lock, not a wall.
 
-**Never publish the raw ports to the internet.** No `-p 6900:6900`, no `-p 0.0.0.0:...`, no port forwarding on
-the router, no cloud firewall rule that opens 6900 or 3390-3399 to the world.
+**Never publish ports 6900 or 3390-3399 to the internet.** No `-p 6900:6900`, no `-p 0.0.0.0:...`, no port
+forwarding on the router, no cloud firewall rule that opens them to the world. Bots scan every public address
+within minutes; a login page in front of a signed-in browser is exactly what they look for.
 
-Three good ways to reach it from somewhere else, simplest first.
+Reach it over a private network instead. Running it on a VPS? Start with [Run it on a server](cloud.md).
 
-## 1. SSH tunnel
+## Pick a way in
+
+| Where your agents run | Where you are | Use |
+|---|---|---|
+| The same machine as TrumanBox | At that machine | Nothing. The default install |
+| The same machine (a server) | Anywhere, now and then, one person | [SSH tunnel](#ssh-tunnel) |
+| Your laptop, TrumanBox on a computer at home or at the office | Same home or office network | [Same network (LAN)](#same-network-lan): `--bind <LAN address>` |
+| Your laptop, TrumanBox on a VPS or a home server | Anywhere, laptop and phone | [Tailscale](#tailscale-recommended): `--remote tailscale`. **The recommended default** |
+| Several people or several agent machines | Anywhere | [Tailscale with tags and access rules](#a-team-on-tailscale), or [WireGuard](#wireguard) you run |
+| You want to run the coordination server yourself | Anywhere | [Headscale, NetBird or ZeroTier](#other-mesh-vpns-zerotier-netbird-headscale) |
+| Only the panel and the viewer, from a browser with no VPN app | Anywhere | [An HTTPS tunnel with an identity check](#panel-and-viewer-through-an-https-tunnel). Agents stay on a private network |
+| A vendor's cloud (Codex cloud tasks, CI runners, hosted agents) | Not your machine | [Agents that run in the cloud](#agents-that-run-in-the-cloud) |
+
+Status: the default install, the SSH tunnel and `--remote tailscale` (panel, viewer, RDP and MCP from other
+devices on the tailnet) are tested on Linux amd64. Paths below marked **not tested yet** follow each tool's own
+documentation and have not been run end to end with TrumanBox.
+
+## SSH tunnel
 
 Nothing to configure on the server. From your own machine:
 
@@ -17,26 +36,21 @@ ssh -N -L 6900:127.0.0.1:6900 -L 3390:127.0.0.1:3390 you@your-server
 ```
 
 While that runs, everything works as if TrumanBox were local: the panel at <http://trumanbox.localhost:6900>
-(or plain `localhost:6900`), RDP at
-`localhost:3390`, and agents on your machine at `http://localhost:6900/mcp`. Add one
-`-L 3391:127.0.0.1:3391` per extra box you want over RDP.
+(or plain `localhost:6900`), RDP at `localhost:3390`, and agents on your machine at `http://localhost:6900/mcp`.
+Add one `-L 3391:127.0.0.1:3391` per extra box you want over RDP.
 
-Best for: a VPS and one person.
+On a VPS there is no separate tooling: run the normal one-line installer on the server over SSH, open the tunnel
+above and sign in with the password the installer printed. Agents on your machine connect through the tunnel
+with the command under **Connect your agent** in the panel; an agent that runs on the server itself is connected
+by the installer.
 
-**On a VPS.** There is no separate tooling: run the same one-line installer on the server over SSH
-(`curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh`), then open the
-tunnel above from your own machine (`ssh -L 6900:localhost:6900 -L 3390:localhost:3390 user@server`) and sign
-in at <http://trumanbox.localhost:6900> with the password the installer printed. The installer publishes
-TrumanBox on the server's `127.0.0.1` only, so without the tunnel nobody reaches it. Agents on your machine
-connect through the tunnel with the command under **Connect your agent** in the panel; an agent that runs on
-the server itself is connected by the installer.
+Best for: one person who reaches the server now and then. Phones are awkward with it.
 
-## 2. A private network (Tailscale, WireGuard)
+## Tailscale (recommended)
 
-Put the server and your devices on the same private network and let the installer do the rest. Both options
-below keep TrumanBox up after the server reboots.
-
-**Tailscale.** On the server, with Tailscale connected:
+Tailscale puts your devices on one private network (a tailnet) with a name for each, and works behind any
+router without opening a port. Free for personal use. On the server, with Tailscale installed and signed in
+(`curl -fsSL https://tailscale.com/install.sh | sh`, then `sudo tailscale up`):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh -s -- --remote tailscale
@@ -45,22 +59,104 @@ curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/inst
 The container stays on `127.0.0.1`, as in a normal install. The installer asks Tailscale to forward ports 6900
 and 3390-3399 of the server's tailnet address to it (`tailscale serve --bg --tcp 6900 tcp://127.0.0.1:6900`,
 and one per RDP port) and tells TrumanBox the server's MagicDNS name (for example
-`my-server.tail1234.ts.net`), so the panel's links and commands use it. Tailscale keeps the forwards in its own
-settings and brings them back after a reboot, and Docker only ever publishes on `127.0.0.1`, which exists from
-the first instant: there is nothing to start in the right order. If this user may not change Tailscale's
+`box-server.tailnet-name.ts.net`), so the panel's links and commands use it. Tailscale keeps the forwards in its
+own settings and brings them back after a reboot, and Docker only ever publishes on `127.0.0.1`, which exists
+from the first instant: there is nothing to start in the right order. If this user may not change Tailscale's
 settings, the installer uses `sudo tailscale` (or run `sudo tailscale set --operator=$USER` once). Only devices
 on your tailnet reach the forwards; it is not Funnel, nothing goes to the internet. `tailscale serve status`
 lists them.
 
-**WireGuard, a LAN, or Tailscale without `tailscale serve`.** Give the server's private address:
+Then, from your laptop or phone with Tailscale on:
+
+- the panel at `http://box-server.tailnet-name.ts.net:6900`;
+- RDP at `box-server.tailnet-name.ts.net:3390` (3391 for the second box, and so on);
+- agents at `http://box-server.tailnet-name.ts.net:6900/mcp` (see
+  [Connecting agents from another machine](#connecting-agents-from-another-machine)).
+
+The installer prints these addresses. Plain `http` is fine here: Tailscale encrypts the traffic between devices.
+
+Two details:
+
+- **From the server itself**, use `localhost:6900`. A request from the server to its own tailnet address does
+  not go through `tailscale serve`.
+- **Key expiry.** Tailscale signs devices out after 180 days by default. Turn off key expiry for the server in
+  the admin console, or give it a tag (below); tagged devices do not expire.
+
+### A team on Tailscale
+
+Everyone on the tailnet can reach the server unless your access rules say otherwise. With a team, tag the
+server and allow only the people and agent machines that need it. On the server:
+
+```bash
+sudo tailscale up --advertise-tags=tag:trumanbox
+```
+
+In the tailnet policy file (admin console, **Access controls**), something like:
+
+```json
+{
+  "groups":    { "group:box-users": ["ana@example.com", "luis@example.com"] },
+  "tagOwners": { "tag:trumanbox": ["autogroup:admin"], "tag:agents": ["autogroup:admin"] },
+  "acls": [
+    { "action": "accept", "src": ["group:box-users"], "dst": ["tag:trumanbox:6900,3390-3399"] },
+    { "action": "accept", "src": ["tag:agents"],      "dst": ["tag:trumanbox:6900"] }
+  ]
+}
+```
+
+People get the panel, the viewer and RDP; machines tagged `tag:agents` get MCP only. Merge it with the rules
+you already have: once you edit the policy, what is not allowed is denied. Inside TrumanBox, give each agent a
+token that reaches only its boxes (`docker exec trumanbox trumanbox token add <box>`, see
+[Boxes](boxes.md#a-token-for-some-boxes-only)), and remember that
+everyone with the panel password acts as every box's signed-in person. Tag-based rules: **not tested yet**.
+
+## Same network (LAN)
+
+TrumanBox on a desktop or a small server at home or at the office, you on a laptop in the same network. Give
+the installer the machine's address on that network:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh -s -- --bind 192.168.1.20
+```
+
+Then the panel is at `http://192.168.1.20:6900`. Reserve that address for the machine in the router (DHCP
+reservation), or it may change and TrumanBox will not start (see
+[If TrumanBox stopped after a reboot](#if-trumanbox-stopped-after-a-reboot)). Anyone on that network can reach
+the panel's login page, so use this on networks you trust, not on a shared office Wi-Fi or a café. Traffic on a
+LAN is not encrypted. If either is a problem, use Tailscale instead.
+
+## WireGuard
+
+You run the VPN yourself: one server, one key pair per device, no outside service. Set up WireGuard with its own
+guide (<https://www.wireguard.com/quickstart/>); a common layout gives the server `10.8.0.1` on `wg0` and each
+device a `10.8.0.x`. Then, on the server:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh -s -- --bind 10.8.0.1
 ```
 
-TrumanBox is then published on `127.0.0.1` and on that address. The installer refuses `0.0.0.0` and any
-address outside the private ranges (10.x, 172.16-31.x, 192.168.x, 100.64-127.x, fc00::/7). Add
-`--public-host my-server` when your devices use a name instead of the address.
+Devices connected to the VPN open `http://10.8.0.1:6900`. Add `--public-host box-server` if they know the server
+by a name. WireGuard's UDP port (51820 by default) is the one port the server opens to the internet; it does not
+answer anything without a valid key. With TrumanBox: **not tested yet**.
+
+## Other mesh VPNs (ZeroTier, NetBird, Headscale)
+
+Any private network that gives the server a private address works with `--bind`. **Not tested yet** with any of
+them.
+
+- **ZeroTier**: use the address the server gets in your network (for example `10.147.17.5`):
+  `--bind 10.147.17.5`. Pick a private range in the network's settings.
+- **NetBird**: addresses are in `100.64.0.0/10`: `--bind 100.92.x.y`.
+- **Headscale** (an open-source server for the Tailscale apps): try `--remote tailscale` first. If
+  `tailscale serve` is refused, use `--bind` with the server's `100.x.y.z` address.
+
+The installer refuses `0.0.0.0` and any address outside the private ranges (10.x, 172.16-31.x, 192.168.x,
+100.64-127.x, fc00::/7).
+
+## Publishing on a private address (`--bind`)
+
+What `--bind` does, for the LAN, WireGuard and the other VPNs above. TrumanBox is published on `127.0.0.1` and on
+the address you gave. Add `--public-host my-server` when your devices use a name instead of the address.
 
 On Linux, Docker can start at boot before the private network has its address. It then cannot publish the
 ports on it, leaves TrumanBox stopped and does not try again. So with `--bind` the installer offers to write
@@ -72,6 +168,8 @@ answers it. If you say no, it prints the two commands to run later:
 echo 'net.ipv4.ip_nonlocal_bind = 1' | sudo tee /etc/sysctl.d/99-trumanbox.conf
 sudo sysctl --system
 ```
+
+`--remote tailscale` does not need it: the container stays on `127.0.0.1`.
 
 Running the installer again keeps the address and the name. `--local` goes back to this machine only: it
 publishes on `127.0.0.1` alone and removes the Tailscale forwards it made. `--uninstall` removes them too.
@@ -93,21 +191,36 @@ Replace `100.64.0.10` with the server's private address and `my-server` with the
 use for it. `TRUMANBOX_PUBLIC_HOST` is what the panel puts in its links and commands, and what the
 browser-origin checks accept. On Linux, add the system setting above so it survives a reboot.
 
-**If it already happened** (TrumanBox stopped after a reboot): `docker ps -a` shows it as `Exited` and
-`journalctl -u docker` shows `cannot assign requested address`. Run `docker restart trumanbox`; if the panel
-still does not answer, run `docker network connect bridge trumanbox` and restart it again. Then run the
-installer with `--remote tailscale`, or with no option to be offered the setting, so it does not happen again.
+### If TrumanBox stopped after a reboot
 
-Then, from any device on that network: the panel at `http://my-server:6900`, RDP at `my-server:3390`, agents at
-`http://my-server:6900/mcp`. The installer prints these addresses. The private network encrypts the traffic;
-only its members can connect.
+`docker ps -a` shows it as `Exited` and `journalctl -u docker` shows `cannot assign requested address`. Run
+`docker restart trumanbox`; if the panel still does not answer, run `docker network connect bridge trumanbox`
+and restart it again. Then run the installer with `--remote tailscale`, or with `--bind` and yes to the setting,
+so it does not happen again.
 
-Best for: phones, several devices, a small team that already shares a tailnet.
+## Panel and viewer through an HTTPS tunnel
 
-## 3. A reverse proxy with TLS
+For the case where you want the panel and the viewer in a browser tab anywhere, with no VPN app on that device.
+Only port 6900 goes through; RDP does not cross an HTTP tunnel or proxy, so use the viewer, or RDP over one of
+the private networks above. **The identity check in front is not optional.** Without it you have published the
+panel to the internet, which is the one thing this page says not to do.
 
-For the panel, the viewer and MCP (port 6900) behind a proxy you control. Keep TrumanBox on localhost and let
-the proxy terminate TLS. With Caddy:
+**Cloudflare Tunnel with Access** (**not tested yet**). `cloudflared` on the server opens an outgoing
+connection to Cloudflare, so no port is opened. In the Cloudflare dashboard (Zero Trust):
+
+1. **Access** → **Applications**: add a self-hosted application for `trumanbox.example.com`, with a policy that
+   allows only your email addresses (one-time code or your identity provider). Do this first, so the hostname is
+   never reachable without it.
+2. **Networks** → **Tunnels**: create a tunnel, run the `cloudflared` install command it shows on the server, and
+   add a public hostname `trumanbox.example.com` pointing to `http://127.0.0.1:6900`.
+3. Start TrumanBox so its links use that address (see the reverse-proxy settings below):
+   `TRUMANBOX_PUBLIC_SCHEME=https`, `TRUMANBOX_PUBLIC_HOST=trumanbox.example.com`, `TRUMANBOX_PUBLIC_PORT=443`.
+
+Keep agents off the tunnel: they connect over Tailscale, an SSH tunnel or localhost. MCP behind Access would need
+Access service tokens in every client, and leaving `/mcp` outside Access would put it on the internet behind
+only the agent token.
+
+**A reverse proxy with TLS** that you control, for example Caddy:
 
 ```
 trumanbox.example.com {
@@ -115,25 +228,41 @@ trumanbox.example.com {
 }
 ```
 
-Requirements for any proxy:
+Requirements for any proxy or tunnel:
 
 - Forward **WebSockets** (the viewer uses one) and do not buffer responses (MCP answers tool calls as a stream).
 - Pass the original `Host` header and set `X-Forwarded-Proto: https` (Caddy does both by default).
 - Allow long requests: a tool call may take up to five minutes.
 - Start TrumanBox with
-  `-e TRUMANBOX_PUBLIC_SCHEME=https -e TRUMANBOX_PUBLIC_HOST=trumanbox.example.com -e TRUMANBOX_PUBLIC_PORT=443`,
-  so every link and command the panel shows starts with `https://trumanbox.example.com`.
-- Put your own access control in front (an identity-aware proxy, a VPN, an IP allow-list). The admin password
-  and the agent token are then a second layer, not the only one.
+  `-e TRUMANBOX_PUBLIC_SCHEME=https -e TRUMANBOX_PUBLIC_HOST=trumanbox.example.com -e TRUMANBOX_PUBLIC_PORT=443`
+  (the [by-hand command](#publishing-on-a-private-address---bind) without the private-address lines), so every
+  link and command the panel shows starts with `https://trumanbox.example.com`.
+- Put your own access control in front (an identity-aware proxy such as Cloudflare Access, a VPN, an IP
+  allow-list). The admin password and the agent token are then a second layer, not the only one.
 
-**RDP does not go through an HTTP proxy.** Use the web viewer remotely, or reach RDP with option 1 or 2.
+## Agents that run in the cloud
 
-Best for: people who already run a proxy with single sign-on and want the viewer in a browser tab anywhere.
+Codex cloud tasks, CI runners and hosted agent platforms run on someone else's machines. `localhost` there is
+not your server, and your tailnet is not their network. Two ways, both **not tested yet**:
+
+- **Put the runner on your tailnet.** Install Tailscale in the runner and sign it in with an ephemeral,
+  pre-approved auth key tagged `tag:agents` (Tailscale's admin console, **Settings** → **Keys**; GitHub Actions
+  has Tailscale's own action for this). With the rules in [A team on Tailscale](#a-team-on-tailscale), it reaches
+  MCP and nothing else, and disappears from the tailnet when the job ends. Containers without `/dev/net/tun` need
+  Tailscale's userspace networking, and the MCP client must then go through its proxy. Give it a
+  [box token](boxes.md) for one box, stored as the platform's secret, not in the repository.
+- **A public HTTPS endpoint**, as in the tunnel section, with the identity check able to let a machine through
+  (service tokens). Harder to get right; prefer the tailnet.
+
+Whether a hosted platform lets its agent use your own MCP server at all is up to that platform. ChatGPT and
+other clients that connect from a vendor's cloud need a public HTTPS endpoint: TrumanBox does not ship one, so
+they are not supported out of the box. A managed tunnel is on the roadmap.
 
 ## On a phone
 
 The web viewer works on a phone or tablet: open the panel through any of the options above, sign in, and open
 a box. The page fills the screen in portrait and landscape, and a bar at the bottom holds the touch controls.
+With Tailscale, install its app on the phone and open the panel's MagicDNS address.
 
 | Gesture | What it does |
 | --- | --- |
@@ -160,9 +289,14 @@ shorter page made for this: see [Answering an agent from your phone](handoff.md)
 Use the remote name in the URL and keep the header:
 
 ```
-http://my-server:6900/mcp
+http://box-server.tailnet-name.ts.net:6900/mcp
 Authorization: Bearer tb_...
 ```
+
+The panel's **Connect your agent** shows the full commands for Claude Code and Codex with this address already
+in them. Get the token on the server with `docker exec trumanbox trumanbox token`, or make one per agent that
+reaches only some boxes with `docker exec trumanbox trumanbox token add <box>`. More in
+[Connect your agent](connect-your-agent.md).
 
 With the Claude Code plugin, set the `url` option to that address and run the helper described in the
 [plugin's README](../plugin/README.md) so the token is typed, not pasted into a chat.
@@ -173,9 +307,8 @@ If a browser-based client is refused with `403`, its page's origin is not one Tr
 ## Checklist
 
 - [ ] `docker ps` shows `127.0.0.1:` or a private address in front of every TrumanBox port, never `0.0.0.0:`.
+- [ ] From a device outside your private network (a phone on mobile data), `http://<public address>:6900` does
+      not load.
 - [ ] The server's disk is encrypted, or you accept that a copy of the disk is a copy of your sessions.
 - [ ] The admin password is long and not reused.
-- [ ] Nobody outside your private network can open `http://<public address>:6900`.
-
-ChatGPT and other clients that connect from a vendor's cloud need a public HTTPS endpoint. TrumanBox does not
-ship one, so they are not supported out of the box; a managed tunnel is on the roadmap.
+- [ ] Backups of the volume are encrypted ([Run it on a server](cloud.md#backups)).

@@ -38,7 +38,7 @@ do next. Run it again any time to update; your data stays.
 
 Options: `--yes` (no question), `--port N` (panel port, default 6900), `--remote tailscale` or
 `--bind <address>` (reach it from your other devices over a private network: see
-[Remote access](remote-access.md#2-a-private-network-tailscale-wireguard)) and `--uninstall` (add `--purge` to
+[Remote access](remote-access.md#pick-a-way-in)) and `--uninstall` (add `--purge` to
 also delete the data). They go after `sh -s --`, as in `... | sh -s -- --yes --port 7000`. In PowerShell set
 `$env:TRUMANBOX_YES = 1` or `$env:TRUMANBOX_PORT` first, or save the file and run `.\install.ps1 -Yes`. Read the
 scripts before you run them: [`install.sh`](../install.sh), [`install.ps1`](../install.ps1).
@@ -152,3 +152,4 @@ on the registry, this is the way to run TrumanBox.
 - [Connect your agent](connect-your-agent.md): the snippets for Claude Code and Codex CLI, and what is coming.
 - [Boxes](boxes.md): add, stop, delete, back up.
 - [Remote access](remote-access.md): reach it from another machine, safely.
+- [Run it on a server](cloud.md): a VPS reachable from your laptop and phone over Tailscale.

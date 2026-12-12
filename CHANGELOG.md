@@ -131,6 +131,13 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   HTTP API, and cannot create boxes. Only a SHA-256 of each is stored, so it is shown once; `trumanbox token
   list` and `trumanbox token revoke <id>` manage them. The existing agent token keeps reaching every box,
   unchanged. No panel screen for box tokens yet.
+- **Docs: running it on a server, and choosing a private network.** New
+  [docs/cloud.md](docs/cloud.md) (and `docs/es/cloud.md`): a fresh Ubuntu or Debian VPS step by step, with sizing
+  from measured memory, Docker, Tailscale, `--remote tailscale`, connecting an agent over the tailnet, `ufw`,
+  updates, encrypted backups of the volume and the vault passphrase. [docs/remote-access.md](docs/remote-access.md)
+  now opens with a table (where your agents run, where you are, what to use) and covers the LAN, WireGuard,
+  ZeroTier, NetBird and Headscale, a team on Tailscale with tags, an HTTPS tunnel with an identity check for the
+  panel only, and agents that run in a vendor's cloud. Untested paths are marked as such.
 - **Reset a box in one step.** `trumanbox reset <box>`, `POST /api/boxes/<box>/reset`, or **Reset box** in the
   panel's delete dialog wipes logins, cookies, history and downloads and brings the box back empty with the
   same name, settings, ports and RDP password.
