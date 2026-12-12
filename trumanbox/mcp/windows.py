@@ -489,13 +489,112 @@ def _key(ch: str) -> dict:
     return {"key": ch, "code": code, "windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk}
 
 
-async def type_into_focused(port: int, target_id: str, nonce: str, text: str, delay_ms: int = 0) -> dict:
+# Which documents the keyboard focus goes through, from the tab's top document down to the focused element:
+# their origins, read in an isolated world. The page's own scripts can replace JSON, Object.assign or anything
+# else in its main world, so what a main-world script reports (the fill probe) could name any origin; here
+# they can change nothing. A cross-origin frame cannot be entered from its parent: the frame element is left
+# in this world's global for the caller, which goes on inside that frame.
+_FOCUS_WORLD = "trumanbox-focus"
+_FOCUS_CHAIN_JS = """(() => {
+  const origins = []; let doc = document;
+  for (let depth = 0; depth < 16; depth++) {
+    origins.push(doc.defaultView ? String(doc.defaultView.origin) : 'null');
+    let a = doc.activeElement;
+    while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+    if (a && (a.tagName === 'IFRAME' || a.tagName === 'FRAME')) {
+      let inner = null;
+      try { inner = a.contentDocument; } catch (e) {}
+      if (inner) { doc = inner; continue; }
+      globalThis.__trumanboxFrame = a;
+      return JSON.stringify({origins, frame: true});
+    }
+    return JSON.stringify({origins, frame: false});
+  }
+  return JSON.stringify({origins, frame: false});
+})()"""
+_FOCUS_HOPS = 8
+
+
+class _FocusChain:
+    """Reads where the keyboard focus of a tab is, frame by frame, without trusting the page (see above).
+    Worlds and the sessions of out-of-process frames are kept for the life of one fill."""
+
+    def __init__(self, cdp: "Cdp", session_id: str):
+        self.cdp, self.top = cdp, session_id
+        self.worlds: dict[tuple[str, str], int] = {}
+        self.sessions: dict[str, str] = {}  # frame id of an out-of-process frame -> its session
+
+    async def _world(self, sid: str, frame_id: str) -> int:
+        key = (sid, frame_id)
+        if key not in self.worlds:
+            r = await self.cdp.call("Page.createIsolatedWorld", {"frameId": frame_id, "worldName": _FOCUS_WORLD},
+                                    session_id=sid)
+            self.worlds[key] = r["executionContextId"]
+        return self.worlds[key]
+
+    async def _eval(self, sid: str, ctx: int, expression: str, by_value: bool = True) -> dict:
+        r = await self.cdp.call("Runtime.evaluate", {"expression": expression, "contextId": ctx,
+                                                     "returnByValue": by_value}, session_id=sid)
+        if r.get("exceptionDetails"):
+            raise BoxError("fill_failed", "Could not tell where the keyboard focus is. Nothing more was typed.")
+        return r.get("result") or {}
+
+    async def origins(self) -> list[str]:
+        """The origins from the top document to the one that holds the focus. Raises BoxError when that
+        cannot be told (fail closed)."""
+        sid = self.top
+        frame_id = (await self.cdp.call("Page.getFrameTree", session_id=sid))["frameTree"]["frame"]["id"]
+        chain: list[str] = []
+        for _ in range(_FOCUS_HOPS):
+            ctx = await self._world(sid, frame_id)
+            info = json.loads((await self._eval(sid, ctx, _FOCUS_CHAIN_JS)).get("value") or "{}")
+            chain += [str(o) for o in info.get("origins") or []]
+            if not info.get("frame"):
+                return chain
+            handle = await self._eval(sid, ctx, "globalThis.__trumanboxFrame", by_value=False)
+            if not handle.get("objectId"):
+                break
+            node = (await self.cdp.call("DOM.describeNode", {"objectId": handle["objectId"]}, session_id=sid))["node"]
+            with contextlib.suppress(BoxError):
+                await self.cdp.call("Runtime.releaseObject", {"objectId": handle["objectId"]}, session_id=sid)
+            child = node.get("frameId")
+            if not child:
+                break
+            try:  # a frame of another origin rendered by the same process
+                await self._world(sid, child)
+                frame_id = child
+                continue
+            except BoxError:
+                pass
+            if child not in self.sessions:  # rendered by its own process: its own target, same id as the frame
+                self.sessions[child] = (await self.cdp.call("Target.attachToTarget",
+                                                            {"targetId": child, "flatten": True}))["sessionId"]
+            sid, frame_id = self.sessions[child], child
+        raise BoxError("fill_failed", "Could not tell which page the keyboard focus is in. Nothing more was typed.")
+
+    async def close(self) -> None:
+        for sid in self.sessions.values():
+            with contextlib.suppress(BoxError):
+                await self.cdp.call("Target.detachFromTarget", {"sessionId": sid})
+
+
+async def type_into_focused(port: int, target_id: str, nonce: str, text: str, allow: Callable[[str], bool],
+                            delay_ms: int = 0, expected_origin: str | None = None) -> dict:
     """Type ``text`` key by key into the element of tab ``target_id`` that was focused and marked with
     ``nonce``. Returns ``{"state": "ok" | "frame", "value": what the field holds afterwards (None when the
-    field is inside a frame)}``. Raises BoxError ``fill_lost_focus`` when the field is no longer focused:
-    nothing is typed then. The text and the value are for the caller only: never log or return them."""
+    field is inside a frame), "origin": the origin of the document that holds the focus}``.
+
+    ``allow(origin)`` decides where the text may go. Before the first key and again before every key, the
+    origins of every document between the tab and the focused element are read in an isolated world (the
+    page cannot fake them) and each must be allowed: a page of another site can neither pass itself off as an
+    allowed one nor frame an allowed page and move the focus to a field of its own. Raises BoxError
+    ``site_not_allowed`` (nothing typed), ``fill_lost_focus`` when the focus is gone or moved (typing stops
+    there). ``expected_origin`` is the origin of the field that was focused: when the focus is now in a document
+    of another origin, nothing is typed. The text and the value are for the caller only: never log or return
+    them."""
     async with Cdp(port, timeout=10) as cdp:
         sid = (await cdp.call("Target.attachToTarget", {"targetId": target_id, "flatten": True}))["sessionId"]
+        focus = _FocusChain(cdp, sid)
         try:
             with contextlib.suppress(BoxError):  # the page believes it has focus even if its window is behind
                 await cdp.call("Emulation.setFocusEmulationEnabled", {"enabled": True}, session_id=sid)
@@ -506,7 +605,19 @@ async def type_into_focused(port: int, target_id: str, nonce: str, text: str, de
                 raise BoxError("fill_lost_focus", "The field lost the keyboard focus before typing began (the "
                                                   "page moved it). Nothing was typed. Look with browser_snapshot "
                                                   "and try again.")
-            for ch in text:
+            chain = await focus.origins()
+            refused = next((o for o in chain if not allow(o)), None)
+            if refused is not None:
+                raise BoxError("site_not_allowed", "", origin=refused, chain=chain)
+            if expected_origin is not None and chain[-1] != expected_origin:
+                raise BoxError("fill_lost_focus", "The keyboard focus moved out of the field, to a page of another "
+                                                  "origin, before typing began. Nothing was typed. Look with "
+                                                  "browser_snapshot and try again.")
+            for i, ch in enumerate(text):
+                if i and await focus.origins() != chain:
+                    raise BoxError("fill_lost_focus", "The keyboard focus moved to another page or frame while "
+                                                      "typing, so typing stopped part way. Look with "
+                                                      "browser_snapshot before trying again.")
                 key = _key(ch)
                 await cdp.call("Input.dispatchKeyEvent", {"type": "keyDown", "text": ch, "unmodifiedText": ch, **key},
                                session_id=sid)
@@ -514,11 +625,12 @@ async def type_into_focused(port: int, target_id: str, nonce: str, text: str, de
                 if delay_ms:
                     await asyncio.sleep(delay_ms / 1000)
             if state.get("state") == "frame":
-                return {"state": "frame", "value": None}
+                return {"state": "frame", "value": None, "origin": chain[-1]}
             done = ((await cdp.call("Runtime.evaluate", {"expression": _ACTIVE_JS % (json.dumps(nonce), "true"),
                                                          "returnByValue": True}, session_id=sid))
                     .get("result") or {}).get("value") or {}
-            return {"state": done.get("state", "lost"), "value": done.get("value")}
+            return {"state": done.get("state", "lost"), "value": done.get("value"), "origin": chain[-1]}
         finally:
+            await focus.close()
             with contextlib.suppress(BoxError):
                 await cdp.call("Target.detachFromTarget", {"sessionId": sid})

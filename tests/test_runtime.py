@@ -476,7 +476,22 @@ def test_policy_hides_the_no_sandbox_bar_and_nothing_else(monkeypatch, tmp_path)
     assert json.loads((managed / runtime._POLICY_FILE).read_text()) == {"CommandLineFlagSecurityWarningsEnabled": False}
     assert not (tmp_path / "etc/opt").exists(), "nothing is written for a browser that is not installed"
     runtime._write_policy(False)
-    assert not (managed / runtime._POLICY_FILE).exists(), "with the sandbox on the browser carries no policy"
+    assert not (managed / runtime._POLICY_FILE).exists(), "with the sandbox on the bar policy is gone"
+    assert (managed / runtime._GUARD_POLICY_FILE).exists(), "the guard policy is written either way"
+
+
+def test_guard_policy_blocks_raw_cdp_and_profile_files(monkeypatch, tmp_path):
+    monkeypatch.setenv("TRUMANBOX_DATA", str(tmp_path))
+    cfg = config.Config()
+    cfg.boxes["work"] = Box(name="work", index=1)
+    cfg.boxes["late"] = Box(name="late", index=12)
+    policy = runtime.guard_policy(cfg)
+    blocked, allowed = policy["URLBlocklist"], policy["URLAllowlist"]
+    assert "file://*" in blocked
+    for host in ("127.0.0.1", "localhost", "0.0.0.0", "[::1]"):
+        assert f"{host}:9201" in blocked and f"{host}:9210" in blocked and f"{host}:9212" in blocked
+    assert f"file://{tmp_path}/boxes/work/downloads" in allowed and f"file://{tmp_path}/boxes/late/output" in allowed
+    assert not any("profile" in a or "state" in a for a in allowed), "the profile's own files stay blocked"
 
 
 def test_numbering_matches_the_contract():

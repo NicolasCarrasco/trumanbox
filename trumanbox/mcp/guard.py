@@ -16,8 +16,12 @@ the MCP layer, which only agents go through.
 """
 from __future__ import annotations
 
+import ipaddress
 import os
+import socket
 from urllib.parse import urlsplit
+
+from .. import config
 
 # Browser pages an agent may open (scheme://host, compared in lowercase; a path below them is fine).
 _ALLOWED_INTERNAL = (
@@ -76,13 +80,51 @@ def is_credential_page(url: str) -> bool:
     return _under(u, _CREDENTIAL_PAGES) or _host(u) in _CREDENTIAL_HOSTS
 
 
+# Every box's Chromium answers raw CDP on 127.0.0.1:<CDP_BASE + index>, with no password. A tab showing a page
+# of that address may script it (same origin), and from there drive any box's browser: its cookies, its saved
+# passwords, every page TrumanBox keeps from agents. No agent tab may open it, under any spelling of loopback.
+# The browser's managed policy blocks the same addresses for everybody (runtime._write_policy).
+CDP_PORTS = range(config.CDP_BASE + 1, config.CDP_BASE + 1000)
+
+
+def _loopback(host: str) -> bool:
+    host = host.strip("[]").rstrip(".").lower()
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        try:  # what a browser also reads as IPv4: 127.1, 2130706433, 0x7f.0.0.1, 0177.0.0.1
+            ip = ipaddress.ip_address(socket.inet_aton(host))
+        except (OSError, ValueError):
+            return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback or ip.is_unspecified
+
+
+def is_internal_service(url: str) -> bool:
+    """A box's raw CDP endpoint, however the loopback address is written."""
+    raw = (url or "").strip()
+    if raw.lower().startswith("view-source:"):
+        raw = raw[len("view-source:"):]
+    try:
+        parts = urlsplit(raw)
+        port = parts.port
+    except ValueError:
+        return False
+    if parts.scheme.lower() not in ("http", "https", "ws", "wss") or port not in CDP_PORTS:
+        return False
+    return _loopback(parts.hostname or "")
+
+
 def agent_may_open(url: str) -> bool:
     """Whether an agent's tab may show ``url``. Empty URLs (a tab being created) are allowed."""
     raw = (url or "").strip()
     if not raw:
         return True
     u = _normal(raw)
-    if is_credential_page(u):
+    if is_credential_page(u) or is_internal_service(raw):
         return False
     if (urlsplit(u).scheme or u.split(":", 1)[0]) not in _INTERNAL_SCHEMES:
         return True
@@ -98,6 +140,9 @@ def is_browser_ui(url: str) -> bool:
 
 def refusal(url: str) -> str:
     """The message an agent gets when it tries to open ``url``."""
+    if is_internal_service(url):
+        return (f"TrumanBox: agents may not open {url.strip()[:200]}: it is a box browser's own control port, "
+                f"which would give a page full control of that browser. Use the browser_* tools instead.")
     return (f"TrumanBox: agents may not open {url.strip()[:200]}. The browser's password manager, its settings "
             f"and its other internal pages (and passwords.google.com) show saved credentials, so they are for the "
             f"person, through the viewer. To sign in, open the site's login page: the browser fills what it saved.")

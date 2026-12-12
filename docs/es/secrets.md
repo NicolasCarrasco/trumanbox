@@ -72,7 +72,10 @@ Si igual pegas un valor en el chat, ya llegó al proveedor del modelo: cámbialo
 - **Un secreto solo se completa en sus sitios.** Todo secreto nombra sus sitios
   (`--site https://app.example.com`; `https://*.example.com` acepta el dominio y sus subdominios), o dice
   `--any-site` en voz alta, que permite cualquier página https y `http://localhost`. `box_fill_secret` rechaza
-  (`site_not_allowed`) un campo cuya página (o frame) esté en otro lado, y no escribe nada. Prefiere `--site`:
+  (`site_not_allowed`) un campo cuya página esté en otro lado, y no escribe nada. Si el campo está dentro de un
+  frame, todas las páginas desde la pestaña hasta el campo deben estar entre los sitios (una página de login
+  enmarcada por otro sitio se rechaza). Dónde está el foco se revisa antes de cada tecla, fuera del alcance de
+  la página: una página no puede hacerse pasar por un sitio permitido ni mover el foco a otro lado. Prefiere `--site`:
   con `--any-site`, una página que manipule al agente podría lograr que tu valor se escriba en su propio
   formulario. Los listados muestran `any_site` cuando está puesto.
 - **Se escribe como una persona.** El valor se escribe tecla por tecla (cada tecla dispara los manejadores de

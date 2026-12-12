@@ -999,14 +999,19 @@ async def _box_fill_secret(s: "Session", args: dict) -> dict:
             raise BoxError("not_a_field", f"{target} ({what}) is disabled or read-only: nothing was typed.")
         raise BoxError("not_a_field", f"{target} ({what}) is not a text field: nothing was typed. Point at the "
                                       f"input itself (its ref in browser_snapshot).")
-    origin = str(found.get("origin") or "")
-    if not vault.site_allows(sites, origin, any_site):
+    def refuse(origin: str) -> BoxError:
         allowed = ", ".join(sites) if sites else "any https page" if any_site else "no site (the person set none)"
         log.warning("%s: secret %s refused on %s (session %s)", s.box.name, name, origin, s.id)
         where = origin if origin not in ("", "null") else "a page with no origin of its own (data: or sandboxed)"
-        raise BoxError("site_not_allowed", f"Secret '{name}' may only be filled on {allowed}; this field is on "
-                                           f"{where}. Nothing was typed.",
-                       secret=name, sites=sites, origin=origin)
+        return BoxError("site_not_allowed", f"Secret '{name}' may only be filled on {allowed}; this field is on "
+                                            f"{where}, or inside a page of it. Nothing was typed.",
+                        secret=name, sites=sites, origin=origin)
+
+    # What the probe reports comes from the page's own scripts, which can lie: a first answer only. The origins
+    # that decide are read again while typing (windows.type_into_focused), where the page cannot change them.
+    origin = str(found.get("origin") or "")
+    if not vault.site_allows(sites, origin, any_site):
+        raise refuse(origin)
     tab = s.filter.front_target()
     if not tab:
         raise BoxError("fill_failed", "This session has no page open: navigate first.", secret=name)
@@ -1026,9 +1031,16 @@ async def _box_fill_secret(s: "Session", args: dict) -> dict:
     try:
         delay = (await pacer.before("box_fill_secret", pace.effective(box.pace, asked), chars=len(value))
                  )["type_delay_ms"] or 0
-        typed = await windows.type_into_focused(s.box.cdp_port, tab, nonce, value, delay_ms=delay)
+        typed = await windows.type_into_focused(s.box.cdp_port, tab, nonce, value,
+                                                allow=lambda o: vault.site_allows(sites, o, any_site), delay_ms=delay,
+                                                expected_origin=origin)
+    except BoxError as e:
+        if e.code == "site_not_allowed":
+            raise refuse(str(e.data.get("origin") or "")) from None
+        raise
     finally:
         pacer.done()
+    origin = str(typed.get("origin") or origin)
     field = f"{found.get('tag')}" + (f"[type={found['type']}]" if found.get("type") else "") \
         + (f" \"{found['label']}\"" if found.get("label") else "") + f" ({target})"
     holds = None if typed.get("value") is None else _same_value(typed["value"], value)

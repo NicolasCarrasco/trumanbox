@@ -20,7 +20,8 @@ seccomp profile blocks. TrumanBox tests for them at start-up. If they work (``do
 them) Chromium runs sandboxed; if not it runs with ``--no-sandbox``, and what stands between a malicious
 page and the box's profile is then the renderer itself, the box's unprivileged Linux user and the
 container. ``TRUMANBOX_SANDBOX=1`` or ``0`` overrides the test. Without the sandbox Chromium would show a
-warning bar in every window; a managed policy written at start-up hides that bar (and only that).
+warning bar in every window; a managed policy written at start-up hides that bar (and only that). Another
+one is always written: no tab reaches a box's raw CDP port or the profile's files (``guard_policy``).
 
 Sleep: a box nobody uses stops its Chromium and keeps its screen and RDP listener, so a person can still
 connect. ``sleep`` leaves a marker (in the box's state directory, so a box that was asleep when the
@@ -73,6 +74,9 @@ _memory: dict[str, tuple[float, float | None]] = {}  # box name -> (monotonic, M
 # Managed-policy directories of the browsers TrumanBox can run (the parent exists when it is installed).
 _POLICY_DIRS = ("/etc/chromium/policies/managed", "/etc/opt/chrome/policies/managed")
 _POLICY_FILE = "trumanbox-no-sandbox.json"
+_GUARD_POLICY_FILE = "trumanbox-guard.json"
+# Hosts a browser reaches its own machine by. The raw CDP ports of every box are blocked on all of them.
+_LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "0.0.0.0", "[::1]", "[::ffff:7f00:1]", "[::]")
 
 
 class BoxError(RuntimeError):
@@ -426,21 +430,48 @@ async def ensure_host() -> None:
     _host_ready = True
 
 
-def _write_policy(no_sandbox: bool) -> None:
-    """Without the sandbox, hide Chromium's "unsupported command-line flag" bar with a managed policy.
+def guard_policy(cfg: config.Config | None = None) -> dict:
+    """The managed policy every box's browser runs with, for the person and agents alike:
 
-    Nothing else is managed, and the file is removed again when the sandbox is on, so that browser
-    carries no policy at all. Only done as root (the container): elsewhere /etc is not ours.
+    - the raw CDP port of every box, on every spelling of loopback, is blocked. A page served from it could
+      script it and drive that box's browser with no password (cookies, saved passwords, all of it);
+    - ``file://`` is blocked except each box's ``downloads`` and ``output`` folders. Through the address bar
+      (screen_* tools) an agent could otherwise open, and so download and upload, the profile's own files:
+      ``Cookies`` and ``Login Data`` are only protected by file permissions (``--password-store=basic``).
+    """
+    cfg = cfg or config.load()
+    top = max([10, *(b.index for b in cfg.boxes.values())])
+    blocked = [f"{host}:{config.CDP_BASE + i}" for i in range(1, top + 1) for host in _LOOPBACK_HOSTS]
+    allowed = [f"file://{d}" for b in sorted(cfg.boxes.values(), key=lambda b: b.index)
+               for d in (b.downloads_dir, b.output_dir)]
+    return {"URLBlocklist": ["file://*", *blocked], "URLAllowlist": allowed}
+
+
+def _write_policy(no_sandbox: bool) -> None:
+    """Write the browsers' managed policies (only as root, in the container: elsewhere /etc is not ours).
+
+    - ``trumanbox-guard.json``, always: ``guard_policy()``. Rewritten before every browser start, so a box
+      added later gets its folders.
+    - ``trumanbox-no-sandbox.json``, only without the sandbox: hides Chromium's "unsupported command-line
+      flag" bar, and nothing else. It is removed again when the sandbox is on.
     """
     if not _is_root():
         return
+    try:
+        guard = json.dumps(guard_policy()) + "\n"
+    except Exception as exc:  # noqa: BLE001 - a broken config must not stop the browser; the agent guard still holds
+        log.warning("could not build the browser policy: %s", exc)
+        guard = None
     for directory in map(Path, _POLICY_DIRS):
         if not directory.parent.parent.is_dir():  # /etc/chromium or /etc/opt/chrome: browser not installed
             continue
         target = directory / _POLICY_FILE
         try:
+            directory.mkdir(parents=True, exist_ok=True)
+            if guard is not None:
+                (directory / _GUARD_POLICY_FILE).write_text(guard)
+                (directory / _GUARD_POLICY_FILE).chmod(0o644)
             if no_sandbox:
-                directory.mkdir(parents=True, exist_ok=True)
                 target.write_text(json.dumps({"CommandLineFlagSecurityWarningsEnabled": False}) + "\n")
                 target.chmod(0o644)
             else:
@@ -751,6 +782,7 @@ async def _start_browser(box: Box, restore: bool = True) -> None:
         for name in ("SingletonLock", "SingletonSocket", "SingletonCookie"):
             (box.profile_dir / name).unlink(missing_ok=True)
         _write_prefs(box)
+        _write_policy(not _sandbox)  # this box's folders in the file:// allowlist, before the browser reads it
         if not attempt:
             _set_session_aside(box)
         argv = [browser_path()] + browser_args(box, width, height, bool(_sandbox), attempt)

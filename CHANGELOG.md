@@ -111,6 +111,21 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   could upload `Login Data` into a page and read it.
 - `browser_run_code_unsafe` is no longer offered: its code could reach Node's modules from the Playwright
   process and read any file of the service, the vault's key included. `TRUMANBOX_ALLOW_RUN_CODE=1` restores it.
+- **`box_fill_secret` checks the site where it types, not where the page says it is.** A page of any site could
+  answer the fill probe in an allowed site's name (it runs among the page's own scripts) and get the secret
+  typed into its own field; a page could also frame an allowed login page and move the focus to a field of its
+  own. Now, before the first key and before every key, the origins of every document from the tab down to the
+  focused field are read in an isolated world the page cannot touch, and all of them must be among the
+  secret's sites: a field inside a frame needs the framing page's site allowed too. The alert and the answer
+  name the origin really typed into.
+- **No page may reach a box browser's control port.** Every box's Chromium answers raw CDP on
+  `127.0.0.1:92xx` with no password; an agent that opened it in a tab could script it from there and drive
+  any box's browser (cookies, saved passwords, the pages kept from agents), a box token's limits included. Agent
+  navigations to it are refused under any spelling of loopback, and a managed browser policy blocks it in
+  every tab and frame, for the person too.
+- **`file://` is blocked in the box's browser except its `downloads` and `output` folders** (managed policy).
+  Through the address bar (`screen_*`) an agent could download the profile's `Cookies` or `Login Data` and
+  upload them to any page.
 
 ### Changed
 
