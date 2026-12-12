@@ -28,7 +28,8 @@ container stopped starts asleep); ``ensure_up`` and ``revive`` wake it.
 
 Every start of the browser asks Chromium for the windows it had (``--restore-last-session``): after
 sleep, after a restart of the container and after a repair alike. A new profile has none and opens on
-the New Tab page.
+the New Tab page. The profile is also set to "continue where you left off": that setting, not the flag, is
+what keeps session cookies (logins without an expiry date) when Chromium starts without its last windows.
 """
 from __future__ import annotations
 
@@ -512,7 +513,14 @@ def xauthority_entry(display_number: int, cookie: bytes) -> bytes:
 
 
 def _write_prefs(box: Box) -> None:
-    """Point Chromium's downloads at the box's folder. Only called while the browser is not running."""
+    """Point Chromium's downloads at the box's folder and keep its session cookies. Only called while the
+    browser is not running.
+
+    ``session.restore_on_startup = 1`` is "continue where you left off". Chromium keeps session cookies
+    (no expiry date: many logins) across a restart only when its startup setting is that one; the
+    ``--restore-last-session`` flag gives the same on the normal start, but the blank start after a failed
+    restore runs without it and would delete them for good.
+    """
     prefs_path = box.profile_dir / "Default" / "Preferences"
     try:
         prefs = json.loads(prefs_path.read_text())
@@ -521,8 +529,10 @@ def _write_prefs(box: Box) -> None:
     wanted = str(box.downloads_dir)
     download = prefs.setdefault("download", {})
     if (download.get("default_directory") == wanted and prefs_path.exists()
-            and prefs.get("profile", {}).get("exit_type") in (None, "Normal")):
+            and prefs.get("profile", {}).get("exit_type") in (None, "Normal")
+            and prefs.get("session", {}).get("restore_on_startup") == 1):
         return
+    prefs.setdefault("session", {})["restore_on_startup"] = 1
     download.update({"default_directory": wanted, "prompt_for_download": False, "directory_upgrade": True})
     prefs.setdefault("savefile", {})["default_directory"] = wanted
     prefs.setdefault("browser", {})["check_default_browser"] = False
@@ -708,11 +718,29 @@ async def _window_check(box: Box) -> None:
         log.exception("box %s: window check failed", box.name)
 
 
+def _set_session_aside(box: Box) -> None:
+    """Move the saved windows out of the way (to ``Sessions.failed``) before a blank start.
+
+    The profile's startup setting reopens the last windows even without ``--restore-last-session``, and a
+    blank start comes after those windows took the browser down. The cookies are kept; the old window list
+    is kept only for a look by hand. Recent Chromium also writes an encrypted copy of the window list
+    (``Sessions_Encrypted``): it goes aside too, whichever of the two a version reads.
+    """
+    for name in ("Sessions", "Sessions_Encrypted"):
+        sessions = box.profile_dir / "Default" / name
+        if not sessions.is_dir():
+            continue
+        aside = sessions.with_name(name + ".failed")
+        shutil.rmtree(aside, ignore_errors=True)
+        sessions.rename(aside)
+
+
 async def _start_browser(box: Box, restore: bool = True) -> None:
     """Start Chromium and wait until CDP answers.
 
     With ``restore`` it reopens the windows of its last session. If it does not come up that way (a
-    restored page that takes the browser down with it), it is started once more with a blank window.
+    restored page that takes the browser down with it), it is started once more with a blank window: the
+    saved windows are set aside first, the cookies (session ones too) are kept.
     """
     width, height = _screen_size()
 
@@ -723,6 +751,8 @@ async def _start_browser(box: Box, restore: bool = True) -> None:
         for name in ("SingletonLock", "SingletonSocket", "SingletonCookie"):
             (box.profile_dir / name).unlink(missing_ok=True)
         _write_prefs(box)
+        if not attempt:
+            _set_session_aside(box)
         argv = [browser_path()] + browser_args(box, width, height, bool(_sandbox), attempt)
         await _spawn(box, "browser", argv, _env(box), _as_user(box))
         if await _wait(answering, 60, 0.5):

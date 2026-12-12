@@ -154,6 +154,19 @@ def test_prefs_point_downloads_at_the_box(data):
     assert json.loads((BOX.profile_dir / "Default" / "Preferences").read_text())["something_else"] == {"kept": True}
 
 
+def test_prefs_keep_session_cookies_even_if_a_person_changed_the_startup_setting(data):
+    import json
+    path = BOX.profile_dir / "Default" / "Preferences"
+    path.parent.mkdir(parents=True)
+    runtime._write_prefs(BOX)
+    prefs = json.loads(path.read_text())
+    assert prefs["session"]["restore_on_startup"] == 1, "continue where you left off: session cookies survive"
+    prefs["session"]["restore_on_startup"] = 5  # "open the New Tab page", chosen in the box's settings
+    path.write_text(json.dumps(prefs))
+    runtime._write_prefs(BOX)
+    assert json.loads(path.read_text())["session"]["restore_on_startup"] == 1
+
+
 # ---------------------------------------------------------------- screen input
 
 @pytest.fixture
@@ -376,9 +389,13 @@ async def test_a_browser_that_dies_restoring_is_started_blank(data, monkeypatch)
         monkeypatch.setattr(runtime, name, fn)
     monkeypatch.setattr(runtime, "browser_path", lambda: "/bin/true")
     monkeypatch.setattr(runtime, "_write_prefs", lambda box: None)
-    BOX.profile_dir.mkdir(parents=True)
+    sessions = BOX.profile_dir / "Default" / "Sessions"
+    sessions.mkdir(parents=True)
+    (sessions / "Session_1").write_text("the windows that crashed it")
     await runtime._start_browser(BOX)
     assert spawned == ["--restore-last-session", "about:blank"]
+    assert not sessions.exists(), "the startup setting would reopen them: set aside before the blank start"
+    assert (sessions.with_name("Sessions.failed") / "Session_1").exists()
 
 
 @pytest.mark.asyncio

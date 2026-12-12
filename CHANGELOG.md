@@ -30,6 +30,13 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - Running the installer again keeps an image built on this machine (for example a variant with another
   browser) instead of replacing it with the published one; `--image` still chooses another.
 
+### Fixed
+
+- A box whose browser could not reopen its last windows (a restored page that took it down) started blank and
+  lost its session cookies, the logins without an expiry date, for good. Boxes are now set to "continue where
+  you left off", which is what makes Chromium and Google Chrome keep those cookies, and the blank start sets
+  the old window list aside instead. Sleep, wake and container restarts already kept them, and still do.
+
 ## [0.2.0] - 2026-12-10
 
 ### Changed

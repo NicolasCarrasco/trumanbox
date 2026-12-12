@@ -149,7 +149,9 @@ the session reach the disk) while its screen and its RDP listener stay up. `stat
   `box_revive`), opening the web viewer, `POST .../start` or `revive`,
   and an RDP client connecting (the next 3 s pass sees it: the person gets the empty screen first, then
   the browser). Chromium starts with `--restore-last-session`, so the windows that were open come back,
-  signed in. They are reloaded: a half-filled form or the scroll position is not kept.
+  signed in. They are reloaded: a half-filled form or the scroll position is not kept. The profile is set
+  to "continue where you left off" (`session.restore_on_startup = 1`), which keeps session cookies even on
+  the blank start that follows a failed restore (the old window list is moved to `Sessions.failed` first).
 - **What does not wake it.** `initialize`, `tools/list`, `box_info`, `box_release` and `box_exclusive` are
   answered from configuration and state files. `box_info` says `asleep: true`, so an agent can ask every
   box what it is for and wake only the one it uses.
