@@ -33,6 +33,8 @@ set -eu
 
 REPO_RAW="https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main"
 IMAGE="${TRUMANBOX_IMAGE:-ghcr.io/nicolascarrasco/trumanbox:latest}"
+IMAGE_SET=0
+[ -n "${TRUMANBOX_IMAGE:-}" ] && IMAGE_SET=1
 PORT="${TRUMANBOX_PORT:-6900}"
 NAME="trumanbox"
 VOLUME="trumanbox-data"
@@ -113,8 +115,8 @@ while [ $# -gt 0 ]; do
     --public-host) need_value "$@"; PUBLIC_HOST="$2"; HOST_SET=1; shift ;;
     --public-host=*) PUBLIC_HOST="${1#*=}"; HOST_SET=1 ;;
     --local) REMOTE=local ;;
-    --image) need_value "$@"; IMAGE="$2"; shift ;;
-    --image=*) IMAGE="${1#*=}" ;;
+    --image) need_value "$@"; IMAGE="$2"; IMAGE_SET=1; shift ;;
+    --image=*) IMAGE="${1#*=}"; IMAGE_SET=1 ;;
     --name) need_value "$@"; NAME="$2"; shift ;;
     --name=*) NAME="${1#*=}" ;;
     --volume) need_value "$@"; VOLUME="$2"; VOLUME_SET=1; shift ;;
@@ -496,6 +498,19 @@ if dk inspect "$NAME" >/dev/null 2>&1; then
   if [ "$VOLUME_SET" = 0 ]; then
     old_volume="$(dk inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$NAME" 2>/dev/null || true)"
     [ -n "$old_volume" ] && VOLUME="$old_volume"
+  fi
+  # An image built on this machine (a variant with another browser, say) is kept: pulling the published one
+  # would replace it without a word.
+  if [ "$IMAGE_SET" = 0 ]; then
+    cur_image="$(dk inspect --format '{{.Config.Image}}' "$NAME" 2>/dev/null || true)"
+    case "$cur_image" in
+      '' | ghcr.io/nicolascarrasco/trumanbox | ghcr.io/nicolascarrasco/trumanbox:*) : ;;
+      *)
+        IMAGE="$cur_image"
+        say "Keeping the image this container runs, $IMAGE (built here, not published): --image chooses another." \
+          "Se mantiene la imagen que usa este contenedor, $IMAGE (construida aquí, no publicada): --image elige otra."
+        ;;
+    esac
   fi
   # The private address and the public name it was given, so an update keeps them.
   CUR_BIND="$(dk port "$NAME" 6900/tcp 2>/dev/null | sed 's/:[0-9]*$//; s/^\[//; s/\]$//' |

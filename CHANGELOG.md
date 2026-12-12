@@ -27,6 +27,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 - Deleting a box takes it out of every box token, so a box made later with the same name is not reached by an
   old token.
+- Running the installer again keeps an image built on this machine (for example a variant with another
+  browser) instead of replacing it with the published one; `--image` still chooses another.
 
 ## [0.2.0] - 2026-12-10
 
