@@ -525,7 +525,7 @@ mcp.BoxError                       # tool failure with a stable .code (docs/MCP.
 | `GET /api/activity.jsonl` (same filters) | cookie | The matching lines, oldest first, as a download |
 | `DELETE /api/activity?box=` | cookie | Delete every line, or one box's → `{ok, removed}` |
 | `POST /api/vault/unlock`, `POST /api/vault/lock` | cookie | `{passphrase, auto_lock_minutes?}` unlock (`403` wrong passphrase, `429` after 10 wrong in 5 min) / lock now |
-| `GET /viewer/<box>` + `WS /api/boxes/<box>/vnc` | cookie | noVNC on the box's screen. Without the cookie the page redirects to `/?next=/viewer/<box>` |
+| `GET /viewer/<box>` + `WS /api/boxes/<box>/vnc` | cookie | noVNC on the box's screen. Without the cookie the page redirects to `/?next=/viewer/<box>`. Touch input is the viewer's own (`web/touch.js`), not noVNC's gesture handler: pinch zooms the view, not the box |
 | `POST /mcp` (and `GET`/`DELETE` where the protocol version needs them) | bearer | MCP Streamable HTTP: the one server for every box ([MCP.md](MCP.md)) |
 | `POST /mcp/<box>` | bearer | The same protocol limited to one box (advanced, [MCP.md](MCP.md)) |
 

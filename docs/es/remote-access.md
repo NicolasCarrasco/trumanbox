@@ -135,6 +135,26 @@ Requisitos para cualquier proxy:
 Ideal para: quien ya tiene un proxy con inicio de sesión único y quiere el visor en una pestaña desde cualquier
 parte.
 
+## Desde el teléfono
+
+El visor web funciona en un teléfono o una tableta: abre el panel por cualquiera de las opciones de arriba, inicia
+sesión y abre una box. La página llena la pantalla en vertical y en horizontal, y una barra abajo tiene los
+controles táctiles.
+
+| Gesto | Qué hace |
+| --- | --- |
+| Tocar | Clic izquierdo donde tocaste |
+| Mantener un dedo (medio segundo) | Doble clic; un anillo se llena bajo el dedo y el teléfono vibra cuando sale |
+| Arrastrar un dedo | Desplaza la página en la box. Cambia **Desplazar** a **Seleccionar** en la barra para arrastrar (seleccionar texto, mover cosas) |
+| Pellizcar | Acerca o aleja la vista alrededor de tus dedos. Solo tu vista: la pantalla de la box no cambia |
+| Arrastrar dos dedos | Mueve la vista acercada |
+| Tocar dos veces con dos dedos | Vuelve a ajustar a la ventana (el botón de ajustar de la barra de arriba hace lo mismo) |
+| **Clic derecho** en la barra | El próximo toque es un clic derecho |
+
+El botón del teclado abre el teclado del teléfono; lo que escribes va a la box, con tildes y `ñ`. La barra
+también tiene Enter, Borrar, Tab y Esc, que a algunos teclados de teléfono les faltan. Para pegar un texto largo,
+usa **Pegar** en la barra de arriba.
+
 ## Conectar agentes desde otra máquina
 
 Usa el nombre remoto en la dirección y conserva el encabezado:

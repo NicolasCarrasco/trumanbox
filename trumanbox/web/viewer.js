@@ -4,6 +4,7 @@ import { api, ApiError, NAME_RE, isWorking } from "./api.js";
 import { t, onLangChange } from "./i18n.js";
 import { h, clear, icon, mark, prefsControls, spinner, toast, openDialog, field } from "./ui.js";
 import { alertText } from "./vault.js";
+import { Gestures, pinchView, transformPoint, scrollFor, fitZoom, wheelDelta, charKeysym, textDiff, ZOOM_MAX, LONG_MS } from "./touch.js";
 
 const NOVNC_RFB = "/novnc/core/rfb.js";
 const MAX_RETRY_S = 10;
@@ -12,11 +13,15 @@ const ALERT_SHOW_MS = 12000;
 const ZOOMS = [75, 100, 125, 150, 175, 200];
 const KEY_CONTROL_L = 0xffe3;
 const KEY_V = 0x0076;
+const DOUBLE_GAP_MS = 60; // between the two clicks of a long press
+const KEYS = { Enter: 0xff0d, Backspace: 0xff08, Tab: 0xff09, Escape: 0xff1b, Delete: 0xffff, ArrowLeft: 0xff51, ArrowUp: 0xff52, ArrowRight: 0xff53, ArrowDown: 0xff54, Home: 0xff50, End: 0xff57 };
+const KEY_CODES = { Enter: "Enter", Backspace: "Backspace", Tab: "Tab", Escape: "Escape" };
 
 const bar = document.getElementById("bar");
 const screen = document.getElementById("screen");
 const scroll = document.getElementById("scroll");
 const overlay = document.getElementById("overlay");
+const stage = document.getElementById("stage");
 
 function boxFromLocation() {
   const match = /^\/viewer\/([^/]+)\/?$/.exec(window.location.pathname);
@@ -101,6 +106,7 @@ function paintState() {
   clear(youEl).append(icon("hand", 13), h("span", null, t("viewer.you")));
   youEl.title = t("viewer.you.hint");
   screen.classList.toggle("dim", v.phase !== "connected");
+  paintTouchbar();
   paintOverlay();
 }
 
@@ -162,7 +168,7 @@ function currentZoom() {
 
 function paintZoom() {
   fitBtn.setAttribute("aria-pressed", String(v.zoom === "fit"));
-  pctBtn.textContent = `${v.zoom === "fit" ? currentZoom() || 100 : v.zoom}%`;
+  pctBtn.textContent = `${v.zoom === "fit" ? currentZoom() || 100 : Math.round(v.zoom)}%`;
   const now = v.zoom === "fit" ? currentZoom() || 100 : v.zoom;
   outBtn.disabled = now <= ZOOMS[0];
   inBtn.disabled = now >= ZOOMS[ZOOMS.length - 1];
@@ -173,13 +179,13 @@ function paintZoom() {
 function applyZoom() {
   const canvas = screen.querySelector("canvas");
   const fit = v.zoom === "fit" || !canvas || !canvas.width;
-  if (v.rfb) {
-    v.rfb.clipViewport = false;
-    v.rfb.scaleViewport = true;
-  }
   scroll.classList.toggle("zoomed", !fit);
   screen.style.width = fit ? "" : `${Math.round((canvas.width * v.zoom) / 100)}px`;
   screen.style.height = fit ? "" : `${Math.round((canvas.height * v.zoom) / 100)}px`;
+  if (v.rfb) {
+    v.rfb.clipViewport = false;
+    v.rfb.scaleViewport = true; // rescales now, against the size just set
+  }
   window.requestAnimationFrame(paintZoom);
   window.setTimeout(paintZoom, 600); // noVNC rescales a moment after its element changes size
 }
@@ -259,7 +265,7 @@ async function connect() {
     v.attempts = 0;
     setPhase("connected");
     applyZoom(); // the size of the box's screen is known now
-    rfb.focus();
+    if (!kbdOpen()) rfb.focus();
   });
   rfb.addEventListener("disconnect", () => {
     if (v.rfb !== rfb) return;
@@ -413,6 +419,274 @@ async function watchAgents() {
   paintElsewhere();
 }
 
+// ----- touch: phones and tablets (the gestures are in touch.js) -----
+
+const canvasEl = () => screen.querySelector("canvas");
+const touch = {
+  drag: false, // one finger drags (select text, move things) instead of scrolling
+  right: false, // the next tap or long press is a right click
+  pinch: null,
+  frame: 0,
+  last: null, // previous point of a one-finger scroll
+};
+
+// While the person drags, noVNC lays a full-window element over the page and listens on it for the
+// release (util/events.js setCapture). Our events have to go where a real mouse's would.
+function mouseTarget() {
+  const capture = document.getElementById("noVNC_mouse_capture_elem");
+  return capture && capture.style.display !== "none" ? capture : canvasEl();
+}
+
+function mouse(type, p, button = 0, buttons = 0) {
+  const target = type === "mousedown" ? canvasEl() : mouseTarget();
+  if (!target || !v.rfb) return;
+  v.rfb.focusOnClick = !kbdOpen(); // tapping the screen must not close the on-screen keyboard
+  target.dispatchEvent(new MouseEvent(type, { clientX: p.x, clientY: p.y, button, buttons, bubbles: true, cancelable: true, view: window }));
+  v.rfb.focusOnClick = true;
+}
+
+function click(p, right = false) {
+  const [button, buttons] = right ? [2, 2] : [0, 1];
+  mouse("mousemove", p);
+  mouse("mousedown", p, button, buttons);
+  mouse("mouseup", p, button, 0);
+}
+
+function wheel(p, dx, dy) {
+  const canvas = canvasEl();
+  if (!canvas || !v.rfb) return;
+  canvas.dispatchEvent(new WheelEvent("wheel", { clientX: p.x, clientY: p.y, deltaX: dx, deltaY: dy, deltaMode: 0, bubbles: true, cancelable: true, view: window }));
+}
+
+function useRight() {
+  const right = touch.right;
+  touch.right = false;
+  paintTouchbar();
+  return right;
+}
+
+// The ring under a finger held down: it fills in LONG_MS, then the double click goes.
+const ring = h("div", { class: "viewer-ring", "aria-hidden": "true", hidden: true });
+ring.style.setProperty("--long", `${LONG_MS}ms`);
+
+function showRing(p) {
+  const r = stage.getBoundingClientRect();
+  ring.style.left = `${p.x - r.left}px`;
+  ring.style.top = `${p.y - r.top}px`;
+  ring.className = "viewer-ring";
+  ring.hidden = false;
+  void ring.offsetWidth; // restart the animation
+  ring.classList.add("arming");
+}
+
+function hideRing() {
+  if (!ring.classList.contains("fired")) ring.hidden = true;
+}
+
+function fitNow() {
+  const canvas = canvasEl();
+  return canvas ? fitZoom(canvas.width, canvas.height, scroll.clientWidth, scroll.clientHeight) : 100;
+}
+
+/** Leave the view at zoom z with the canvas's top-left corner at `want` (client pixels). */
+function commitView(z, want) {
+  if (z <= fitNow() * 1.03) {
+    v.zoom = "fit";
+    applyZoom();
+    return;
+  }
+  v.zoom = Math.round(z * 10) / 10; // not remembered: the buttons' zoom is the one this browser keeps
+  applyZoom();
+  const c = canvasEl().getBoundingClientRect();
+  const to = scrollFor(want, { x: c.left, y: c.top }, { left: scroll.scrollLeft, top: scroll.scrollTop });
+  scroll.scrollLeft = to.left;
+  scroll.scrollTop = to.top;
+}
+
+const gestures = new Gestures({
+  pressStart: (p) => showRing(p),
+  pressCancel: hideRing,
+  tap: (p) => click(p, useRight()),
+  longPress: (p) => {
+    ring.classList.add("fired");
+    window.setTimeout(() => ((ring.hidden = true), ring.classList.remove("fired")), 250);
+    if (navigator.vibrate) navigator.vibrate(25);
+    if (useRight()) return click(p, true);
+    click(p);
+    // Chromium does not count two clicks with the same timestamp as a double click: let the clock move.
+    const rfb = v.rfb;
+    window.setTimeout(() => v.rfb === rfb && click(p), DOUBLE_GAP_MS);
+  },
+  dragStart: (p) => {
+    touch.last = p;
+    if (touch.drag) {
+      mouse("mousemove", p);
+      mouse("mousedown", p, 0, 1);
+    }
+  },
+  dragMove: (p, start) => {
+    if (touch.drag) return mouse("mousemove", p, 0, 1);
+    const canvas = canvasEl();
+    const scale = canvas && canvas.width ? canvas.getBoundingClientRect().width / canvas.width : 1;
+    const d = wheelDelta(p.x - touch.last.x, p.y - touch.last.y, scale);
+    touch.last = p;
+    wheel(start, d.dx, d.dy); // at the spot the finger went down: that is the part of the page it holds
+  },
+  dragEnd: (p) => {
+    if (touch.drag) mouse("mouseup", p, 0, 0);
+  },
+  pinchStart: (m0, d0) => {
+    const canvas = canvasEl();
+    if (!canvas || !canvas.width) return;
+    const r = scroll.getBoundingClientRect();
+    const c0 = canvas.getBoundingClientRect();
+    touch.pinch = { o: { x: r.left, y: r.top }, m0, d0, z0: (c0.width / canvas.width) * 100, zMin: fitNow(), c0, view: null };
+    scroll.classList.add("pinching");
+  },
+  pinchMove: (m, d) => {
+    const pin = touch.pinch;
+    if (!pin) return;
+    pin.view = pinchView({ ...pin, m, d, zMax: ZOOM_MAX });
+    if (touch.frame) return;
+    touch.frame = window.requestAnimationFrame(() => {
+      touch.frame = 0;
+      const view = touch.pinch?.view;
+      if (view) scroll.style.transform = `translate(${view.tx}px, ${view.ty}px) scale(${view.s})`;
+    });
+  },
+  pinchEnd: () => {
+    const pin = touch.pinch;
+    touch.pinch = null;
+    window.cancelAnimationFrame(touch.frame);
+    touch.frame = 0;
+    scroll.style.transform = "";
+    scroll.classList.remove("pinching");
+    if (!pin || !pin.view) return;
+    commitView(pin.view.z, transformPoint(pin.view, pin.o, { x: pin.c0.left, y: pin.c0.top }));
+    paintZoom();
+  },
+  doubleTwoTap: () => setZoom("fit"),
+});
+
+function onTouch(e) {
+  // Ours, not noVNC's (its handler would turn a pinch into Ctrl+wheel inside the box) nor the page's.
+  e.preventDefault();
+  e.stopPropagation();
+  document.body.classList.add("touch");
+  const now = e.timeStamp || performance.now();
+  for (const tp of e.changedTouches) {
+    if (e.type === "touchstart") {
+      if (v.phase === "connected") gestures.start(tp.identifier, tp.clientX, tp.clientY, now);
+    } else if (e.type === "touchmove") gestures.move(tp.identifier, tp.clientX, tp.clientY);
+    else gestures.end(tp.identifier, tp.clientX, tp.clientY, now, e.type === "touchcancel");
+  }
+}
+
+for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+  scroll.addEventListener(type, onTouch, { capture: true, passive: false });
+}
+
+// ----- touch: the on-screen keyboard and the keys it lacks -----
+
+// A field the keyboard types into. What changes in it is sent to the box as keystrokes; it always keeps
+// one character so a backspace on an "empty" field still shows up as a change.
+const KEEP = " ";
+const kbd = h("input", {
+  class: "viewer-kbd",
+  type: "text",
+  autocomplete: "off",
+  autocorrect: "off",
+  autocapitalize: "off",
+  spellcheck: "false",
+  enterkeyhint: "send",
+  "aria-hidden": "true",
+  tabindex: "-1",
+});
+let kbdBefore = KEEP;
+let composing = false;
+
+function kbdOpen() {
+  return document.activeElement === kbd;
+}
+
+function kbdReset() {
+  kbd.value = KEEP;
+  kbdBefore = KEEP;
+  kbd.setSelectionRange(KEEP.length, KEEP.length);
+}
+
+function sendKeysym(keysym, code = null) {
+  if (v.rfb && v.phase === "connected") v.rfb.sendKey(keysym, code);
+}
+
+function typeText(text) {
+  for (const ch of text) sendKeysym(charKeysym(ch));
+}
+
+kbd.addEventListener("input", () => {
+  const { back, text } = textDiff(kbdBefore, kbd.value);
+  kbdBefore = kbd.value;
+  for (let i = 0; i < back; i += 1) sendKeysym(KEYS.Backspace, "Backspace");
+  typeText(text);
+  if (!composing && (kbd.value.length > 40 || !kbd.value.startsWith(KEEP))) kbdReset();
+});
+kbd.addEventListener("compositionstart", () => (composing = true));
+kbd.addEventListener("compositionend", () => {
+  composing = false;
+  window.setTimeout(() => !composing && kbdReset(), 0);
+});
+kbd.addEventListener("keydown", (e) => {
+  // Keys that change nothing in a text field arrive only here (a hardware keyboard sends them all).
+  const keysym = KEYS[e.key];
+  if (!keysym || e.isComposing || composing) return;
+  e.preventDefault();
+  sendKeysym(keysym, KEY_CODES[e.key] || null);
+  if (e.key === "Enter") kbdReset();
+});
+kbd.addEventListener("blur", () => window.setTimeout(paintTouchbar, 0));
+kbd.addEventListener("focus", () => (kbdReset(), paintTouchbar()));
+
+const touchBtn = (onclick) => {
+  const btn = h("button", { class: "btn ghost small", type: "button", onclick });
+  // Pressing a button must not take the focus from the keyboard field: that would close the keyboard.
+  btn.addEventListener("pointerdown", (e) => e.preventDefault());
+  return btn;
+};
+const kbdBtn = touchBtn(() => (kbdOpen() ? kbd.blur() : kbd.focus()));
+const keyBtns = ["Enter", "Backspace", "Tab", "Escape"].map((k) => [k, touchBtn(() => sendKeysym(KEYS[k], KEY_CODES[k]))]);
+const dragBtn = touchBtn(() => ((touch.drag = !touch.drag), paintTouchbar()));
+const rightBtn = touchBtn(() => ((touch.right = !touch.right), paintTouchbar()));
+const touchbar = h("nav", { class: "viewer-touchbar" }, kbdBtn, ...keyBtns.map(([, b]) => b), h("span", { class: "bar-spacer" }), dragBtn, rightBtn, kbd);
+
+function paintTouchbar() {
+  touchbar.setAttribute("aria-label", t("viewer.touch.bar"));
+  const label = (btn, text, key, pressed) => {
+    btn.textContent = text;
+    btn.setAttribute("aria-label", t(key));
+    btn.title = t(key);
+    if (pressed !== undefined) btn.setAttribute("aria-pressed", String(pressed));
+  };
+  clear(kbdBtn).append(icon("keyboard", 18));
+  kbdBtn.setAttribute("aria-label", t("viewer.touch.keyboard"));
+  kbdBtn.title = t("viewer.touch.keyboard");
+  kbdBtn.setAttribute("aria-pressed", String(kbdOpen()));
+  const glyph = { Enter: "↵", Backspace: "⌫", Tab: "⇥", Escape: "Esc" };
+  for (const [k, btn] of keyBtns) label(btn, glyph[k], `viewer.touch.key.${k.toLowerCase()}`);
+  label(dragBtn, t(touch.drag ? "viewer.touch.select" : "viewer.touch.scroll"), "viewer.touch.drag.hint", touch.drag);
+  label(rightBtn, t("viewer.touch.right"), "viewer.touch.right.hint", touch.right);
+  for (const b of [kbdBtn, dragBtn, rightBtn, ...keyBtns.map(([, b]) => b)]) b.disabled = v.phase !== "connected";
+}
+
+function touchHint() {
+  try {
+    if (window.localStorage.getItem("trumanbox.viewer.touchhint")) return;
+    window.localStorage.setItem("trumanbox.viewer.touchhint", "1");
+  } catch {
+    return;
+  }
+  toast(t("viewer.touch.hint"));
+}
+
 // ----- start -----
 
 clear(bar).append(
@@ -426,7 +700,11 @@ clear(bar).append(
 paintBar();
 onLangChange(paintBar);
 connect();
-document.getElementById("stage").append(elsewhereEl, alertsEl);
+stage.append(elsewhereEl, alertsEl, ring);
+document.body.insertBefore(touchbar, document.getElementById("toasts"));
+paintTouchbar();
+onLangChange(paintTouchbar);
+scroll.addEventListener("touchstart", touchHint, { once: true, passive: true });
 onLangChange(paintElsewhere);
 watchAgents();
 window.setInterval(watchAgents, AGENTS_EVERY_MS);

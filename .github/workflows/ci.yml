@@ -49,7 +49,7 @@ jobs:
           python -m pytest
           tests/test_api.py tests/test_cli.py tests/test_runtime.py tests/test_windows.py
           tests/test_mcp_http.py tests/test_mcp_hub.py tests/test_cdp_filter.py tests/test_idle.py
-          tests/test_plugin_files.py
+          tests/test_plugin_files.py tests/test_viewer_touch.py
 
   installers:
     name: Installers parse

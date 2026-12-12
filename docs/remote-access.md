@@ -130,6 +130,25 @@ Requirements for any proxy:
 
 Best for: people who already run a proxy with single sign-on and want the viewer in a browser tab anywhere.
 
+## On a phone
+
+The web viewer works on a phone or tablet: open the panel through any of the options above, sign in, and open
+a box. The page fills the screen in portrait and landscape, and a bar at the bottom holds the touch controls.
+
+| Gesture | What it does |
+| --- | --- |
+| Tap | Left click where you tapped |
+| Hold one finger (half a second) | Double click; a ring fills under your finger and the phone vibrates when it goes |
+| Drag one finger | Scrolls the page in the box. Switch **Scroll** to **Select** in the bar to drag instead (select text, move things) |
+| Pinch | Zooms the view around your fingers. Only your view: the box's screen does not change |
+| Drag two fingers | Moves the zoomed view |
+| Tap twice with two fingers | Back to fit (the fit button in the top bar does the same) |
+| **Right click** in the bar | The next tap is a right click |
+
+The keyboard button opens your phone's keyboard; what you type goes to the box, accents and `ñ` included. The
+bar also has Enter, Backspace, Tab and Esc, which some phone keyboards lack. To paste longer text, use **Paste**
+in the top bar.
+
 ## Connecting agents from another machine
 
 Use the remote name in the URL and keep the header:
