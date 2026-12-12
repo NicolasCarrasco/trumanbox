@@ -21,7 +21,7 @@
 #   --uninstall         stop and remove the container; the data stays unless --purge is added
 #   --help              show this text
 #
-# Why two mechanisms (docs/remote-access.md, section 2): published on a private address, Docker can start
+# Why two mechanisms (docs/remote-access.md, "Publishing on a private address"): published on a private address, Docker can start
 # at boot before that address exists, fail with "cannot assign requested address" and never try again.
 # With --remote tailscale the ports stay on 127.0.0.1 and tailscaled forwards its own ports to them, so
 # there is no race; --bind keeps the private address and asks for net.ipv4.ip_nonlocal_bind instead.

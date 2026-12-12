@@ -345,7 +345,7 @@ segundo.
 | Linux amd64 (notebook, servidor, VPS) | Docker Engine | Probado. RDP probado con FreeRDP |
 | macOS | Docker Desktop; RDP con Windows App | Próximamente |
 | Windows 11 | Docker Desktop con WSL2 | Probado: instalación, panel, visor y agentes. RDP con `mstsc`: próximamente |
-| Linux arm64, Apple Silicon | Docker Engine o Docker Desktop | Próximamente: todas las dependencias tienen versión arm64, y la primera imagen publicada la va a incluir |
+| Linux arm64, Apple Silicon | Docker Engine o Docker Desktop | La imagen publicada incluye arm64; todavía sin probar en una máquina real |
 | Desde otro dispositivo | Tailscale (`--remote tailscale`), tu LAN o WireGuard (`--bind`), un túnel SSH, o un túnel HTTPS con control de identidad, solo para el panel | [docs/es/remote-access.md](docs/es/remote-access.md) |
 | Un VPS | Docker, Tailscale y el instalador, paso a paso | [docs/es/cloud.md](docs/es/cloud.md) |
 

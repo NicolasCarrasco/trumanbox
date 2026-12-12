@@ -329,7 +329,7 @@ from about 434 MB awake to about 15 MB asleep, and woke in about half a second.
 | Linux amd64 (laptop, server, VPS) | Docker Engine | Tested. RDP tested with FreeRDP |
 | macOS | Docker Desktop; RDP with Windows App | Coming soon |
 | Windows 11 | Docker Desktop with WSL2 | Tested: install, panel, viewer and agents. RDP with `mstsc`: coming soon |
-| Linux arm64, Apple Silicon | Docker Engine or Docker Desktop | Coming soon: every dependency has an arm64 build, and the first published image will carry one |
+| Linux arm64, Apple Silicon | Docker Engine or Docker Desktop | The published image includes arm64; not tested yet on a real machine |
 | From another device | Tailscale (`--remote tailscale`), your LAN or WireGuard (`--bind`), an SSH tunnel, or an HTTPS tunnel with an identity check, for the panel only | [docs/remote-access.md](docs/remote-access.md) |
 | A VPS | Docker, Tailscale and the installer, step by step | [docs/cloud.md](docs/cloud.md) |
 
