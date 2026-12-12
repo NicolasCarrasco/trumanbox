@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import WSMsgType, web
 
-from . import __version__, config, onboarding, runtime, secrets
+from . import __version__, config, logins, memory, onboarding, runtime, secrets
 from .config import Config, Box
 
 log = logging.getLogger("trumanbox.api")
@@ -321,20 +321,26 @@ def connect_info(cfg: Config) -> dict:
 
 
 async def _box_state(cfg: Config, box: Box) -> dict:
-    status, memory = await asyncio.gather(runtime.status(box), runtime.memory_mb(box))
+    status, memory_used = await asyncio.gather(runtime.status(box), runtime.memory_mb(box))
     asleep = runtime.asleep(box) and not status["browser"]
     info = runtime.sleep_info(box) if asleep else {}
     open_sessions = sessions(box.name)
+    mem = memory.load(box)  # the sign-in check is never waited for here: see state()
     return {
         "name": box.name,
         "purpose": box.purpose,
+        "notes": mem["notes"],
+        "sites": mem["sites"],
+        "seen_sites": memory.seen_sites(mem),
+        "logins": logins.report(mem),
+        "logins_checked": logins.checked_at(mem),
         "index": box.index,
         "rdp_port": cfg.public_rdp_base + box.index,
         "autonomy": box.autonomy,
         "idle_sleep_minutes": cfg.idle_sleep(box),
         "idle_sleep_default": box.idle_sleep_minutes is None,
         "show_pointer": box.show_pointer,
-        "memory_mb": memory,
+        "memory_mb": memory_used,
         "freed_mb": info.get("freed_mb") if asleep else None,
         "status": {**status, "up": status["display"] and status["browser"], "stopped": not runtime.wanted(box),
                    "asleep": asleep, "fresh": asleep and info.get("why") == "new"},
@@ -527,6 +533,8 @@ async def state(request: web.Request) -> web.Response:
     cfg = config.load()
     scope = _scope(request)
     ordered = sorted((b for b in cfg.boxes.values() if scope is None or b.name in scope), key=lambda s: s.index)
+    for box in ordered:  # an out-of-date sign-in check is taken again in the background, for the next poll
+        logins.refresh_soon(box, lambda coro: background(request.app, coro))
     boxes = await asyncio.gather(*(_box_state(cfg, box) for box in ordered))
     used = [b["memory_mb"] for b in boxes if b["memory_mb"] is not None]
     return _json({**base, "authenticated": True, "sandbox": runtime.sandbox_enabled(),
@@ -571,15 +579,29 @@ async def start_new(boxes: list[Box]) -> None:
     await _start_all(boxes)
 
 
+MEMORY_KEYS = ("notes", "sites")  # kept in the box's memory.json, not in config.toml
+
+
 async def change_box(name: str, changes: dict) -> tuple[Config, Box]:
-    """Change ``purpose``, ``autonomy`` or ``idle_sleep_minutes`` of a box. ``KeyError`` when there is
-    no such box, ``ValueError`` for a value that is not valid."""
+    """Change ``purpose``, ``autonomy``, ``idle_sleep_minutes``, ``show_pointer``, and the box memory's
+    ``notes`` and ``sites``. ``KeyError`` when there is no such box, ``ValueError`` for a value that is not
+    valid (nothing is written then)."""
+    settings = {k: v for k, v in changes.items() if k not in MEMORY_KEYS}
+    remembered = {k: v for k, v in changes.items() if k in MEMORY_KEYS}
     async with _config_lock:
         cfg = config.load()
         if name not in cfg.boxes:
             raise KeyError(name)
-        box = config.update_box(cfg, name, **changes)
-        config.save(cfg)
+        if remembered:  # validated before anything is written
+            if "notes" in remembered:
+                memory.clean_notes(remembered["notes"])
+            if "sites" in remembered:
+                memory.clean_sites(remembered["sites"])
+        box = config.update_box(cfg, name, **settings) if settings else cfg.boxes[name]
+        if settings:
+            config.save(cfg)
+        if remembered:
+            memory.update(box, **remembered)
     runtime.touch(box)  # a new idle limit counts from now
     return cfg, box
 
@@ -617,11 +639,11 @@ async def create_box(request: web.Request) -> web.Response:
 
 async def update_box(request: web.Request) -> web.Response:
     """``PATCH``: change ``purpose``, ``autonomy`` ("ask" or "full"), ``idle_sleep_minutes`` (a number;
-    0 never sleeps; null goes back to the installation's default) or ``show_pointer`` (true or false).
-    Only the keys sent change."""
+    0 never sleeps; null goes back to the installation's default), ``show_pointer`` (true or false),
+    ``notes`` (text) or ``sites`` (list of domains). Only the keys sent change."""
     _need(request, mutate=True)
     body = await _body(request)
-    allowed = {"purpose", "autonomy", "idle_sleep_minutes", "show_pointer"}
+    allowed = {"purpose", "autonomy", "idle_sleep_minutes", "show_pointer", *MEMORY_KEYS}
     unknown = sorted(set(body) - allowed)
     if unknown or not body:
         return _error(400, f"send any of {', '.join(sorted(allowed))}"
@@ -654,7 +676,10 @@ async def reset_box(box: Box) -> list[str]:
             log.exception("mcp.box_reset(%s) failed", box.name)
     for key in [k for k in _shots if k[0] == box.name]:
         _shots.pop(key, None)
+    kept = memory.load(box)  # the person's notes and sites say what the box is for: they survive the wipe
     await runtime.reset(box)
+    memory.save(box, kept)
+    memory.forget_learned(box)  # what was learned about its sign-ins went with the cookies
     return await runtime.start_asleep(box)
 
 

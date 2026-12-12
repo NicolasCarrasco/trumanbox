@@ -12,7 +12,7 @@ import pytest_asyncio
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from trumanbox import api, config, mcp, onboarding, runtime, secrets
+from trumanbox import api, config, mcp, memory, onboarding, runtime, secrets
 from trumanbox.mcp import tools
 
 from mcp_support import child_pids
@@ -465,3 +465,68 @@ async def test_a_box_token_whose_boxes_are_gone_sees_nothing(http):
     assert await c.names() == MANAGE - {"box_create"}
     assert (await c.tool("boxes_list"))["data"]["boxes"] == []
     assert (await c.tool("browser_navigate", {"box": "work", "url": "https://example.com"}))["code"] == "unknown_box"
+
+
+@pytest.mark.asyncio
+async def test_box_memory_through_the_panel_and_the_agent(http, fake):  # noqa: F811
+    """The person writes notes and sites in the panel; an agent reads them in boxes_list and box_info and
+    adds what it learned with box_note; nothing of this wakes a box or opens a session in it."""
+    await setup(http, WORK, HOME)
+    login = await http.post("/api/login", json={"password": ADMIN})
+    assert login.status == 200
+    r = await http.patch("/api/boxes/personal", json={"notes": "Personal Gmail (nico@example.com)\nBank: BancoEstado",
+                                                      "sites": ["https://mail.google.com/", "bancoestado.cl"]})
+    assert r.status == 200, await r.text()
+    box = (await r.json())["box"]
+    assert box["sites"] == ["mail.google.com", "bancoestado.cl"] and box["notes"].startswith("Personal Gmail")
+    assert [x["state"] for x in box["logins"]] == ["unknown", "unknown"], "the panel never waits for the check"
+    bad = await http.patch("/api/boxes/personal", json={"notes": "the code is 482913", "purpose": "changed"})
+    assert bad.status == 400 and "codes" in (await bad.json())["error"]
+    assert config.load().boxes["personal"].purpose == "Personal accounts", "a refused change writes nothing"
+    assert (await http.patch("/api/boxes/personal", json={"sites": ["not a site"]})).status == 400
+
+    fake.calls.clear()
+    c = Hub(http, "claude-code")
+    init = await c.initialize()
+    assert "sites: mail.google.com, bancoestado.cl" in init["instructions"] and "box_note" in init["instructions"]
+    boxes = {b["box"]: b for b in (await c.tool("boxes_list"))["data"]["boxes"]}
+    home = boxes["personal"]
+    assert home["sites"] == ["mail.google.com", "bancoestado.cl"] and home["note"] == "Personal Gmail (nico@example.com)"
+    assert [(x["site"], x["state"]) for x in home["logins"]] == [("mail.google.com", "signed_out"),
+                                                                 ("bancoestado.cl", "signed_out")]
+    assert boxes["work"]["sites"] == [] and boxes["work"]["logins"] == [] and boxes["work"]["note"] == ""
+
+    saved = await c.tool("box_note", {"box": "personal", "note": "BancoEstado asks for a code by SMS: ask the person",
+                                      "site": "www.github.com"})
+    assert not saved["isError"], saved
+    assert saved["data"]["sites"][-1] == "github.com" and saved["data"]["notes"].endswith("ask the person")
+    refused = await c.tool("box_note", {"box": "personal", "note": "the SMS code was 123456"})
+    assert refused["code"] == "note_refused" and "123456" not in memory.load(config.load().boxes["personal"])["notes"]
+    assert (await c.tool("box_note", {"box": "personal"}))["code"] == "invalid_arguments"
+    assert (await c.tool("box_note", {"box": "personal", "replace": True}))["code"] == "invalid_arguments"
+
+    info = (await c.tool("box_info", {"box": "personal"}))["data"]
+    assert info["sites"] == ["mail.google.com", "bancoestado.cl", "github.com"] and "code by SMS" in info["box_notes"]
+    assert info["seen_sites"] == [] and info["logins_checked"]
+    assert fake.calls == [] and api.sessions("personal") == [], "memory wakes nothing and opens no session"
+
+    state = await (await http.get("/api/state")).json()
+    home = next(b for b in state["boxes"] if b["name"] == "personal")
+    assert home["sites"][-1] == "github.com" and [x["state"] for x in home["logins"]][:2] == ["signed_out", "signed_out"]
+
+    reset = await http.post("/api/boxes/personal/reset")
+    assert reset.status == 200
+    after = (await reset.json())["box"]
+    assert after["sites"] == info["sites"] and after["notes"] == info["box_notes"], "a reset keeps what the person wrote"
+    assert await c.delete() == 200
+
+
+@pytest.mark.asyncio
+async def test_a_box_token_notes_only_its_boxes(http):
+    await setup(http, WORK, HOME)
+    made = secrets.new_box_token(["work"])
+    c = Hub(http, "scoped", token=made["token"])
+    await c.initialize()
+    assert (await c.tool("box_note", {"box": "personal", "note": "hello"}))["code"] == "unknown_box"
+    assert not (await c.tool("box_note", {"box": "work", "note": "hello"}))["isError"]
+    assert memory.load(config.load().boxes["personal"])["notes"] == ""

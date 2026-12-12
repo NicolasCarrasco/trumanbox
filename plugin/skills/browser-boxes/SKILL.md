@@ -17,9 +17,17 @@ If the service has its own API, CLI or MCP server available to you, use that fir
 - `box_update` changes a box's purpose, autonomy or idle limit (autonomy only when the person asked), `box_sleep` and `box_wake` stop and start its browser. There is no tool to delete a box or read a password: deleting destroys saved logins, so that stays with the person, in the TrumanBox panel.
 - A box nobody has used for a while is asleep (a new one too, until its first use): its browser is stopped, its logins and open pages are kept. Your first `browser_*` or `screen_*` call there wakes it and takes a moment longer. `box_info` gives the paths for downloads and output.
 
+## Remember which box holds what
+
+- `boxes_list` gives each box's `sites` (where it is signed in, or what it is for), `seen_sites` (sites agents used there signed in, learned by TrumanBox), the first line of its notes and `logins`. Before opening a site, pick the box whose `sites` or `seen_sites` include it; if none does, choose by purpose or ask. If you open a site that belongs to another box, the result says so.
+- Read the box's notes (`box_notes` in `box_info`) before you start there: earlier sessions and the person wrote them for you.
+- After a handoff or a discovery (the person signed in for you, the site asks for a code by SMS, a setting hides somewhere), save one short line with `box_note`; add the site with `box_note` `site` once a sign-in there works. Never write passwords, codes or tokens in a note: they are refused (`note_refused`).
+- `logins` says per site `ok`, `expiring` (within 48 h), `signed_out` or `unknown`, from cookies, without visiting anything. If a site you need is `signed_out` or `expiring`, tell the person before you start, with the `viewer_url`.
+
 ## Share it
 
 - You work in your own windows and see only your own tabs. Other sessions use the box at the same time in theirs.
+- Work in one tab: `browser_navigate` reuses your current tab. Open another only to keep a page you still need, and close tabs you are done with (`browser_tabs` `close`). Past 6 tabs the tool results remind you.
 - When the task is done, call `box_release` (with `box`, or without it for every box you used): it closes your windows and leaves the browser running and logged in for everyone else.
 - `box_exclusive` blocks every other session of that box. It is for a site that breaks when the same account is open in two windows; release it as soon as that part is done.
 

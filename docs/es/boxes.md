@@ -56,6 +56,37 @@ siguiente `box_info`. El ajuste es una instrucción que el agente lee, no un can
 no inspecciona ni bloquea clics. El control firme es en qué box inicias sesión con qué cuentas. Dale a una box
 las cuentas que le darías a un colega nuevo, y nada más.
 
+## La memoria de la box: notas, sitios y sesiones
+
+Los agentes empiezan cada sesión desde cero. Para que no tengan que adivinar qué box tiene qué cuenta, cada
+box guarda una memoria pequeña que todo agente lee:
+
+- **Sitios**: los dominios donde la box tiene la sesión iniciada, o para los que existe (`mail.google.com`,
+  `github.com`). Los agentes eligen la box por ellos: antes de abrir un sitio toman la box cuyos sitios lo
+  incluyen. Si un agente abre un sitio en la box equivocada, el resultado de la herramienta le dice a qué box
+  pertenece.
+- **Notas**: texto libre para los agentes: qué cuenta está iniciada, qué pide un sitio ("el banco manda un
+  código por SMS"), qué evitar. Los agentes agregan una línea con fecha cuando aprenden algo (`box_note`). Las
+  notas nunca guardan contraseñas, códigos ni tokens: TrumanBox rechaza el texto que parece uno.
+- **Sitios vistos**, aprendidos solos: los sitios que los agentes usaron en la box con la sesión iniciada, y
+  los sitios conocidos (Google, GitHub, Microsoft, LinkedIn...) donde iniciaste sesión desde el visor.
+- **Sesiones**: para cada sitio de la box, si la sesión sigue ahí: *iniciada*, *vence pronto* (en menos de 48
+  horas), *cerrada* o *desconocida*. TrumanBox lo lee de las cookies de la box, sin abrir ninguna página y sin
+  despertar una box dormida. Vuelve a revisar cuando la box despierta y, si no, como mucho una vez por hora.
+  Cuando un sitio te necesita, la tarjeta de la box dice **Vuelve a iniciar sesión** y los agentes te avisan
+  antes de empezar.
+
+Los sitios y las notas se editan en el panel (**Ajustes** en la tarjeta de la box) o desde la línea de
+comandos:
+
+```bash
+docker exec trumanbox trumanbox memory personal --sites "mail.google.com, github.com" --notes "Gmail personal"
+docker exec trumanbox trumanbox memory personal          # lo que la box recuerda, y sus sesiones
+```
+
+Restablecer una box conserva sus sitios y notas (dicen para qué es la box) y olvida lo aprendido. Nada de esto
+inicia sesión por ti ni mantiene viva una sesión: solo te avisa a ti, y al agente, a tiempo.
+
 ## Detener, iniciar, revivir
 
 Panel: **Detener**, **Iniciar** y **Revivir** en la tarjeta de la box.
@@ -129,6 +160,7 @@ Todo está en el volumen de Docker `trumanbox-data`, montado en `/data` dentro d
 /data/boxes/<nombre>/downloads/  lo que descarga el navegador
 /data/boxes/<nombre>/output/     capturas, PDF y archivos que escriben las herramientas de los agentes
 /data/boxes/<nombre>/state/      estado de ejecución y registros
+/data/boxes/<nombre>/memory.json los sitios y notas de la box, y lo aprendido (sitios vistos, sesiones)
 ```
 
 Para sacar un archivo de una box:

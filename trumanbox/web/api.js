@@ -120,6 +120,11 @@ function normBox(raw) {
     showPointer: raw.show_pointer !== false,
     sessions: (raw.sessions || []).map(normSession),
     focus: normFocus(raw.focus),
+    // Box memory: what the person wrote and what TrumanBox learned (absent on an older daemon).
+    notes: typeof raw.notes === "string" ? raw.notes : null,
+    sites: Array.isArray(raw.sites) ? raw.sites.map(String) : null,
+    seenSites: (raw.seen_sites || []).map((s) => String(s.site)),
+    logins: (raw.logins || []).map((l) => ({ site: String(l.site), state: String(l.state), expires: l.expires || null, why: String(l.why || "") })),
   };
 }
 
@@ -220,7 +225,7 @@ export const api = {
   async createBox(name, purpose) {
     return normSecrets(await request("POST", "/api/boxes", { name, purpose }));
   },
-  /** PATCH /api/boxes/<box>: any of {purpose, autonomy, idle_sleep_minutes, show_pointer}; null resets the idle limit. */
+  /** PATCH /api/boxes/<box>: any of {purpose, autonomy, idle_sleep_minutes, show_pointer, notes, sites}; null resets the idle limit. */
   updateBox(name, changes) {
     return request("PATCH", `/api/boxes/${enc(name)}`, changes);
   },

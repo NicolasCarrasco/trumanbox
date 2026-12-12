@@ -15,12 +15,14 @@ import contextlib
 import copy
 import json
 import logging
+import os
+import re
 import struct
 import time
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from .. import __version__, config
+from .. import __version__, config, logins, memory
 from . import windows
 from .windows import SCREEN_FOCUS_SECONDS, SCREEN_GRACE_SECONDS, BoxError
 
@@ -73,7 +75,56 @@ def autonomy_rule(box: config.Box) -> str:
 def instructions(box: config.Box) -> str:
     """The server instructions a client reads on connecting, for this box's autonomy setting."""
     autonomy = box.autonomy if box.autonomy in AUTONOMY_RULES else "ask"
-    return _INSTRUCTIONS.format(autonomy=autonomy, rule=AUTONOMY_RULES[autonomy])
+    return _INSTRUCTIONS.format(autonomy=autonomy, rule=AUTONOMY_RULES[autonomy]) + "\n" + _box_memory_rules(box)
+
+
+# ---------------------------------------------------------------------- box memory and tabs: instructions
+#
+# Kept apart from _INSTRUCTIONS and _HUB_INSTRUCTIONS on purpose: these lines are about remembering which
+# box holds which site (trumanbox/memory.py), the sign-in check (trumanbox/logins.py) and tab hygiene.
+
+_TAB_RULE = ("- Tabs: work in one tab. browser_navigate reuses your current tab; open another only to keep a "
+             "page you still need, and close tabs you are done with (browser_tabs action \"close\"). "
+             "browser_tabs lists only your own tabs; (current) is the one the tools act in.")
+
+_MEMORY_RULES_ONE = """\
+- This box remembers, across sessions: its sites (where it is signed in, or what it is for), notes that \
+earlier sessions and the person wrote, and logins (per site: ok, expiring, signed_out, unknown; read from \
+cookies, nothing is visited). box_info shows them (box_notes): read them before you start.
+- After a handoff or a discovery (the person signed in for you, the site asks for a code by SMS, a setting \
+hides somewhere), save one short line with box_note, and add the site with box_note {site} once a sign-in \
+there works. Never write passwords, codes or tokens in a note.
+- If a site you need is signed_out or expiring, tell the person before you start, with the viewer link.
+""" + _TAB_RULE
+
+_MEMORY_RULES_HUB = """\
+- Which box for which site: boxes_list gives each box's sites (where it is signed in, or what it is for), \
+seen_sites (sites agents used there signed in, learned by TrumanBox) and the first line of its notes. \
+Before opening a site, pick the box whose sites or seen_sites include it; if none does, use the box whose \
+purpose fits, or ask the person. Read the box's notes (box_notes in box_info) before you start there.
+- After a handoff or a discovery (the person signed in for you, the site asks for a code by SMS, a setting \
+hides somewhere), save one short line with box_note, and add the site with box_note {site} once a sign-in \
+there works. Never write passwords, codes or tokens in a note.
+- logins (boxes_list, box_info) says per site whether the sign-in is ok, expiring (within 48 h), \
+signed_out or unknown, read from cookies without visiting anything. If a site you need is signed_out or \
+expiring, tell the person before you start, with the box's viewer_url.
+""" + _TAB_RULE + "\n"
+
+
+def _box_memory_rules(box: config.Box) -> str:
+    mem = memory.load(box)
+    known = []
+    if mem["sites"]:
+        known.append("Sites of this box: " + ", ".join(mem["sites"]) + ".")
+    if mem["notes"]:
+        known.append("Its notes begin: " + memory.summary(mem["notes"], 160))
+    return _MEMORY_RULES_ONE + ("\n" + " ".join(known) if known else "")
+
+
+def _memory_listing(box: config.Box) -> str:
+    """", sites: a, b" for the list of boxes in the single server's instructions."""
+    sites = memory.load(box)["sites"]
+    return f", sites: {', '.join(sites)}" if sites else ""
 
 
 _NO_ARGS = {"type": "object", "properties": {}, "additionalProperties": False}
@@ -152,6 +203,22 @@ OWN_TOOLS = [
               "amount": {"type": "integer", "minimum": 1, "maximum": 50, "default": 3,
                          "description": "Wheel notches"}}}),
 ]
+OWN_TOOLS.append(_tool(
+    "box_note",
+    "Remember something about this box for the sessions that come after you (it persists): one short line "
+    "added to the box's notes (dated), and/or a site this box is signed in to. Use it after a handoff or a "
+    "discovery: which account is signed in, that a site asks for a code by SMS, where a setting hides, "
+    "what to avoid. box_info and boxes_list show the notes and sites. NEVER write passwords, one-time "
+    "codes, tokens or keys: a note that looks like one is refused (code note_refused). With replace: true "
+    "the note becomes the whole notes (to tidy them when they are full: code notes_full).",
+    {"type": "object", "additionalProperties": False, "properties": {
+        "note": {"type": "string", "maxLength": memory.NOTES_MAX,
+                 "description": f"One line, at most {memory.NOTE_ADD_MAX} characters (or the whole notes with "
+                                f"replace). What the next agent needs to know; no secrets."},
+        "site": {"type": "string", "description": "A domain this box is signed in to or meant for, e.g. "
+                                                  "mail.google.com. Added to the box's sites."},
+        "replace": {"type": "boolean", "default": False,
+                    "description": "Rewrite all the notes with note instead of adding a line."}}}))
 OWN_NAMES = {t["name"] for t in OWN_TOOLS}
 
 
@@ -218,7 +285,7 @@ async def call(session: "Session", name: str, args: dict | None) -> dict:
 # Tools that only read or change TrumanBox's own bookkeeping: they are answered without a browser, so
 # they leave a sleeping box asleep. Everything else (browser_*, screen_*, box_view, box_focus,
 # box_revive) needs the browser and wakes it.
-NO_WAKE = {"box_info", "box_release", "box_exclusive"}
+NO_WAKE = {"box_info", "box_release", "box_exclusive", "box_note"}
 
 
 async def _wake(session: "Session", name: str) -> None:
@@ -236,13 +303,14 @@ async def _wake(session: "Session", name: str) -> None:
         await runtime.ensure_up(session.box)
     except Exception as e:  # noqa: BLE001 - whatever the runtime raises is the answer
         raise BoxError("box_down", f"Could not wake box '{session.box.name}': {e}", tool=name) from e
+    session.gateway.spawn(logins.check(session.box))  # a woken browser: are its sign-ins still there?
 
 
 async def _run(session: "Session", name: str, args: dict) -> dict:
     try:
         if name in OWN_NAMES:
             return await _HANDLERS[name](session, args)
-        return await session.call_browser(name, args)
+        return _after_browser(session, name, args, await session.call_browser(name, args))
     except BoxError as e:
         return error(e)
     except asyncio.CancelledError:
@@ -263,6 +331,9 @@ async def box_state(gateway: "Gateway", box: config.Box) -> str:
     return "running" if await windows.debugger_url(box.cdp_port) is not None else "down"
 
 
+INFO_CHECK_S = 300  # box_info asks about one box: its sign-in check may be this recent
+
+
 async def describe(gateway: "Gateway", cfg: config.Config, box: config.Box, session: "Session | None") -> dict:
     """What ``box_info`` answers. ``session`` is the caller's session in that box, when it has one."""
     box = cfg.boxes.get(box.name, box)  # purpose and autonomy as they are now, not as when the session began
@@ -280,9 +351,15 @@ async def describe(gateway: "Gateway", cfg: config.Config, box: config.Box, sess
             return "this session"
         return f"{d.get('who')}" + (f" until {time.strftime('%H:%M', time.localtime(d['until']))}" if until else "")
 
+    mem = await logins.check(box, max_age_s=INFO_CHECK_S)
     return {
         "box": box.name,
         "purpose": box.purpose,
+        "box_notes": mem["notes"],  # "notes" (below) is TrumanBox's own explanation of this answer
+        "sites": mem["sites"],
+        "seen_sites": memory.seen_sites(mem),
+        "logins": logins.report(mem),
+        "logins_checked": logins.checked_at(mem),
         "autonomy": box.autonomy,
         "autonomy_rule": autonomy_rule(box),
         "session": mine,
@@ -351,6 +428,34 @@ async def _box_exclusive(s: "Session", args: dict) -> dict:
     if action == "release":
         return ok({"released": s.state.release_exclusive(s.id)})
     raise BoxError("invalid_arguments", "action must be \"acquire\" or \"release\".")
+
+
+def note_box(box: config.Box, args: dict) -> dict:
+    """``box_note`` on a box: validated, saved, answered. Needs no browser and no session."""
+    note, site, replace_all = args.get("note"), args.get("site"), args.get("replace", False)
+    if note is None and site is None:
+        raise BoxError("invalid_arguments", "Send note (one short line), site (a domain), or both.")
+    if not isinstance(replace_all, bool) or (note is not None and not isinstance(note, str)) \
+            or (site is not None and not isinstance(site, str)):
+        raise BoxError("invalid_arguments", "note and site are texts; replace is true or false.")
+    if replace_all and note is None:
+        raise BoxError("invalid_arguments", "replace needs note: the new text of the whole notes.")
+    try:
+        mem = memory.add_note(box, note, replace=replace_all, site=site)
+    except memory.NoteRefused as e:
+        raise BoxError("note_refused", f"Not saved: {e}.") from None
+    except memory.NotesFull as e:
+        raise BoxError("notes_full", f"Not saved: {e}.") from None
+    except ValueError as e:
+        raise BoxError("invalid_arguments", f"Not saved: {e}.") from None
+    log.info("%s: box memory changed by an agent (%s)", box.name,
+             ", ".join(k for k in ("note", "site") if args.get(k) is not None))
+    return ok({"box": box.name, "notes": mem["notes"], "sites": mem["sites"],
+               "message": "Saved. Every later session of this box sees it (box_info, boxes_list)."})
+
+
+async def _box_note(s: "Session", args: dict) -> dict:
+    return note_box(s.box, args)
 
 
 async def _box_revive(s: "Session", args: dict) -> dict:
@@ -430,8 +535,71 @@ _HANDLERS = {
     "box_info": _box_info, "box_release": _box_release, "box_view": _box_view,
     "box_focus": _box_focus, "box_exclusive": _box_exclusive, "box_revive": _box_revive,
     "screen_capture": _screen_capture, "screen_click": _screen_click, "screen_type": _screen_type,
-    "screen_key": _screen_key, "screen_scroll": _screen_scroll,
+    "screen_key": _screen_key, "screen_scroll": _screen_scroll, "box_note": _box_note,
 }
+
+
+# ---------------------------------------------------------------------- after a browser_* call: tabs, memory
+
+TAB_SOFT_CAP = int(os.environ.get("TRUMANBOX_TAB_SOFT_CAP", "6"))
+_PAGE_URL = re.compile(r"^- Page URL: (\S+)", re.M)
+
+
+def _texts(result: dict) -> list[dict]:
+    return [c for c in result.get("content") or [] if isinstance(c, dict) and c.get("type") == "text"]
+
+
+def _add_text(result: dict, text: str, first: bool = False) -> None:
+    content = result.setdefault("content", [])
+    content.insert(0 if first else len(content), {"type": "text", "text": text})
+
+
+def _owner_hint(session: "Session", url: str) -> str | None:
+    """When the page just opened belongs to another box (by its sites), say so: the agent may be signed in
+    as the wrong account, or not at all."""
+    host = memory.host_of(url) if isinstance(url, str) else None
+    if host is None:
+        return None
+    scope = getattr(session, "scope", None)
+    boxes = {n: b for n, b in config.load().boxes.items() if scope is None or n in scope}
+    memories = {n: memory.load(b) for n, b in boxes.items()}
+    owners = memory.owner_of(host, memories)
+    if not owners or session.box.name in owners:
+        return None
+    return (f"Note from TrumanBox: {host} belongs to box {' / '.join(owners)} (its sites), not to "
+            f"'{session.box.name}'. If you need the signed-in account, use box \"{owners[0]}\" instead.")
+
+
+def _after_browser(session: "Session", name: str, args: dict, result: dict) -> dict:
+    """What TrumanBox adds to a successful browser_* result: the host is remembered for this box
+    (seen_sites), a page that belongs to another box is pointed out, browser_tabs says whose tabs it lists,
+    and a session with too many tabs is told to close some. Never fails the call."""
+    if not isinstance(result, dict) or result.get("isError"):
+        return result
+    try:
+        for c in _texts(result):
+            for url in _PAGE_URL.findall(c.get("text", "")):
+                memory.record_visit(session.box, url)
+        if name == "browser_navigate":
+            hint = _owner_hint(session, args.get("url", ""))
+            if hint:
+                _add_text(result, hint)
+        mine = len(session.windows())
+        if name == "browser_tabs":
+            _add_text(result, f"Your tabs in box '{session.box.name}': {mine}. Other sessions' tabs are not "
+                              f"listed and cannot be touched. (current) is the tab browser_* tools act in; "
+                              f"browser_navigate reuses it.", first=True)
+        warned = getattr(session, "tabs_warned", 0)
+        if mine > TAB_SOFT_CAP and mine != warned:
+            _add_text(result, f"Note from TrumanBox: you have {mine} tabs open in box '{session.box.name}'. "
+                              f"Work in one tab: close the ones you are done with (browser_tabs action "
+                              f"\"close\") and navigate in your current tab instead of opening new ones.")
+            session.tabs_warned = mine
+        elif mine <= TAB_SOFT_CAP:
+            session.tabs_warned = 0
+    except Exception:  # noqa: BLE001 - extras only: the page result must reach the agent as it is
+        log.exception("%s: after %s", session.box.name, name)
+    return result
 
 
 # ====================================================================== the single endpoint (/mcp)
@@ -499,16 +667,18 @@ def hub_instructions(cfg: config.Config, scope: frozenset | None = None) -> str:
     boxes = sorted(cfg.boxes.values(), key=lambda b: b.index)
     if scope is not None:
         listing = ("Boxes this connection reaches (boxes_list has the current state): " + "; ".join(
-            f"{b.name} ({b.purpose or 'no purpose set'}, autonomy {b.autonomy})" for b in boxes) + ". "
+            f"{b.name} ({b.purpose or 'no purpose set'}, autonomy {b.autonomy}{_memory_listing(b)})"
+            for b in boxes) + ". "
             if boxes else "None of the boxes this connection's token was made for exists right now. ")
-        return _HUB_INSTRUCTIONS.format(boxes=listing + _SCOPED_NOTE)
+        return _HUB_INSTRUCTIONS.format(boxes=_MEMORY_RULES_HUB + listing + _SCOPED_NOTE)
     if not boxes:
         listing = ("There are no boxes yet: call box_create (name, purpose) to make the first one. Until then "
                    "only the management tools are listed; the browser_* and screen_* tools appear when a box "
                    "exists.")
     else:
-        listing = "Boxes right now (boxes_list has the current state): " + "; ".join(
-            f"{b.name} ({b.purpose or 'no purpose set'}, autonomy {b.autonomy})" for b in boxes) + "."
+        listing = _MEMORY_RULES_HUB + "Boxes right now (boxes_list has the current state): " + "; ".join(
+            f"{b.name} ({b.purpose or 'no purpose set'}, autonomy {b.autonomy}{_memory_listing(b)})"
+            for b in boxes) + "."
     return _HUB_INSTRUCTIONS.format(boxes=listing)
 
 
@@ -638,6 +808,8 @@ async def hub_call(hub: "HubSession", name: str, args: dict | None) -> dict:
         box = _the_box(cfg, args, name)
         if name == "box_info" and hub.existing(box) is None:
             return ok(await describe(hub.gateway, cfg, box, None))  # asking opens no session in the box
+        if name == "box_note":
+            return note_box(box, args)  # nor does writing a note
         return await call(hub.session(box), name, args)
     except BoxError as e:
         return error(e)
@@ -656,15 +828,20 @@ async def _listed(hub: "HubSession", cfg: config.Config, box: config.Box) -> dic
     gateway = hub.gateway
     mine = hub.existing(box)
     focus = gateway.state(box).focus()
-    memory = getattr(gateway.runtime, "memory_mb", None)
-    used = await memory(box) if memory is not None else None
+    memory_mb = getattr(gateway.runtime, "memory_mb", None)
+    used = await memory_mb(box) if memory_mb is not None else None
     if focus and mine is not None and focus.get("session") == mine.id:
         screen = "this session"
     else:
         screen = str(focus.get("who")) if focus else "free"
+    mem = await logins.check(box)
     return {
         "box": box.name,
         "purpose": box.purpose,
+        "sites": mem["sites"],
+        "seen_sites": [s["site"] for s in memory.seen_sites(mem, 5)],
+        "note": memory.summary(mem["notes"]),
+        "logins": logins.report(mem),
         "autonomy": box.autonomy,
         "autonomy_rule": autonomy_rule(box),
         "state": await box_state(gateway, box),
@@ -681,11 +858,14 @@ async def _listed(hub: "HubSession", cfg: config.Config, box: config.Box) -> dic
 
 async def _boxes_list(hub: "HubSession", args: dict) -> dict:
     cfg = _cfg(hub)
-    boxes = [await _listed(hub, cfg, box) for box in sorted(cfg.boxes.values(), key=lambda b: b.index)]
+    ordered = sorted(cfg.boxes.values(), key=lambda b: b.index)
+    await asyncio.gather(*(logins.check(box) for box in ordered))  # all boxes at once; _listed then reads them
+    boxes = [await _listed(hub, cfg, box) for box in ordered]
     data: dict = {"version": __version__, "boxes": boxes,
                   "notes": "Pass a box's name as \"box\" to the browser_*, screen_* and box_* tools. A sleeping "
                            "box wakes on its first browser_* call. The person signs in to sites, and watches, "
-                           "at viewer_url."}
+                           "at viewer_url. For a site, use the box whose sites or seen_sites include it; "
+                           "logins says whether its sign-in is ok, expiring, signed_out or unknown."}
     if getattr(hub, "scope", None) is not None:
         data["notes"] += " " + _SCOPED_NOTE
     elif not boxes:

@@ -8,7 +8,7 @@ sessions work, which protocol revisions are served and why. The interfaces and t
 ## One server, every box
 
 `/mcp` exposes five tools that manage the installation (`boxes_list`, `box_create`, `box_update`,
-`box_sleep`, `box_wake`) and every tool of a box (`browser_*`, `screen_*`, `box_info`, `box_release`,
+`box_sleep`, `box_wake`) and every tool of a box (`browser_*`, `screen_*`, `box_info`, `box_note`, `box_release`,
 `box_view`, `box_focus`, `box_exclusive`, `box_revive`) with one more required argument, `box`. The gateway
 takes `box` out of the arguments and hands the rest to that box, so inside a box nothing changed.
 
@@ -76,6 +76,13 @@ are shared, that logins, verification steps and captchas are worked with the too
 have, and the box's autonomy rule (`ask`: confirm before sending, paying, publishing or deleting; `full`:
 proceed and report). `box_info` returns `autonomy` and `autonomy_rule` as they are at that moment. This is
 guidance for the model, not enforcement.
+
+The box memory (ARCHITECTURE.md, "Box memory and sign-ins") is part of what the agent is told, in its own
+block of the instructions: pick the box whose `sites` or `seen_sites` include the site, read its notes before
+starting, save what it learned with `box_note` (never a secret), tell the person first when a site it needs
+is `signed_out` or `expiring`, and work in one tab. The single server's list of boxes carries each box's sites;
+`/mcp/<box>` adds the box's sites and the first line of its notes. Results of `browser_*` calls may carry one
+more text item from TrumanBox: the box a just-opened site belongs to, and a reminder past 6 tabs.
 
 ## Protocol revisions
 
@@ -165,6 +172,7 @@ stable `code`:
 | `cancelled` | The client cancelled the call |
 | `unknown_box`, `invalid_name`, `box_exists`, `too_many_boxes`, `box_in_use` | From the single server: see "One server, every box" |
 | `not_allowed` | `box_create` with a box token: a box token cannot create boxes |
+| `note_refused`, `notes_full` | `box_note`: the text looks like a password, code or token; the notes would pass 2000 characters (rewrite them with `replace`) |
 | `invalid_arguments`, `playwright_error`, `playwright_missing`, `too_many_sessions`, `internal_error` | As named |
 
 After a failure only read-only or idempotent tools are retried, once: `browser_navigate`,

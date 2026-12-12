@@ -66,6 +66,7 @@ boxes/<name>/output/       screenshots and files written by tools
 boxes/<name>/state/        windows.json (owner of each tab), focus.json, lock.json, stopped and asleep (markers;
                            asleep holds {"why": "new"|"idle"|"manual"|"memory", "since", "freed_mb"})
 boxes/<name>/state/home/   the box user's home directory
+boxes/<name>/memory.json   0600: the box memory (notes, sites, visits, last sign-in check); see "Box memory"
 boxes/<name>/state/logs/   display.log, browser.log, rdp.log, playwright-mcp.log
 ```
 
@@ -215,6 +216,61 @@ say exactly what you are about to do and wait for their yes ...` versus `... ful
 fresh on each call. An agent that ignores its instructions is not stopped by this setting; a box is only as
 safe as the accounts logged in to it.
 
+## Box memory and sign-ins
+
+Agents start each session blind, so each box remembers, in `boxes/<name>/memory.json` (`trumanbox/memory.py`):
+
+```json
+{"notes": "Personal Gmail\n- 2026-12-12: the bank asks for a code by SMS",
+ "sites": ["mail.google.com", "bancoestado.cl"],
+ "visits": {"mail.google.com": {"last_used": 1765500000.0}},
+ "logins": {"checked": 1765500000.0, "key": "<browser id or cookie file mtime>", "source": "browser",
+            "sites": [{"site": "mail.google.com", "signed_in": true, "expires": 1782000000.0, "why": "..."}],
+            "seen": [{"site": "mail.google.com"}, {"site": "github.com"}]}}
+```
+
+- **notes** (up to 2000 characters) and **sites** (up to 20 host names; a URL or `www.` is reduced to the host)
+  are the person's: `PATCH /api/boxes/<box>`, `trumanbox memory`, the panel's box settings. Agents add with
+  `box_note`: one line of up to 300 characters, appended with the date, or the whole notes with `replace`, and
+  one site. Text that looks like a secret is refused (`memory.secret_reason`: a 6-8 digit number, `password:`
+  followed by a value with a digit or symbol, API key and JWT shapes, long random strings, private keys).
+  Heuristics: they catch slips, they are not a guarantee.
+- **visits** are learned: every successful `browser_*` result is scanned for `- Page URL:` lines and the host
+  is remembered with the time (written at most every 10 minutes per host; the 40 most recent are kept).
+  `seen_sites` is the visited hosts that had a sign-in at the last check, most recent first, plus the known
+  sites (below) signed in without an agent ever opening them (the person, through the viewer).
+- **Which box for a site.** `memory.owner_of(host)`: the boxes whose sites cover the host (`google.com`
+  covers `mail.google.com`), or else whose seen_sites do. After a `browser_navigate` to a host owned by other
+  boxes and not by this one, the result carries one more text line naming the box. A box token only ever hears
+  about its own boxes.
+- **The sign-in check** (`trumanbox/logins.py`) is read-only and loads no page. A running box is asked over
+  CDP (`Storage.getCookies`, one call); a sleeping one is not woken: its cookie database
+  (`profile/Default/Network/Cookies`) is opened read-only (`immutable=1`; names and expiry are in clear). Per
+  site it takes the cookies the browser would send there (and its subdomains'), drops expired ones, and judges:
+  for known sites (Google, YouTube, GitHub, Microsoft, Facebook, Instagram, X, LinkedIn, Slack, Notion, Reddit,
+  ChatGPT, Claude, Atlassian, Amazon) by their sign-in cookie (`SID`, `user_session`, `li_at`...); for others
+  by names that look like a sign-in (`session`, `auth`, `token`, `logged_in`...; `PHPSESSID`, CSRF and bot-check
+  cookies do not count). The state, worked out against the clock when it is read: `ok`; `expiring` when the
+  longest-lived sign-in cookie ends within `TRUMANBOX_LOGIN_EXPIRING_HOURS` (48); `signed_out` (no cookies,
+  the known sign-in cookie missing, GitHub's `logged_in=no`, or expired); `unknown` (cookies, none looks like a
+  sign-in: the site may keep it elsewhere; or never checked). A session cookie counts as `ok` with no date.
+- **When it runs.** A check is kept with what identified the cookies then (the browser's websocket URL, new
+  on every start; or the database's modification time) and is taken again when that changed (the box woke or
+  restarted), when the sites changed, or after `TRUMANBOX_LOGIN_CHECK_MINUTES` (60); `box_info` accepts one up
+  to 5 minutes old. `boxes_list` and `box_info` wait for it (milliseconds); the state document never does: it
+  shows the last one and starts a new one in the background when out of date. A call that wakes a box starts
+  one too. Nothing is visited or refreshed: keeping sessions alive is a later feature.
+- A reset keeps notes and sites and forgets visits and the last check. Deleting a box with `--purge` removes
+  the file with the rest of `boxes/<name>/`.
+
+## Tabs of a session
+
+What a session sees is its own windows (the CDP filter, "MCP tools"). On top of that, `tools._after_browser`:
+`browser_tabs` results start with `Your tabs in box '<box>': N. Other sessions' tabs are not listed ...`;
+when a session holds more than `TRUMANBOX_TAB_SOFT_CAP` (6) windows, the next result says so once per count,
+suggesting to close tabs. `browser_navigate` acts in the current tab (Playwright's behaviour, kept); a new tab
+is a new window. `box_release` and the end of a session close its windows.
+
 ## Python package
 
 ```
@@ -224,8 +280,10 @@ trumanbox/runtime.py     start/stop/revive a box, screenshots, screen input
 trumanbox/daemon.py      aiohttp app: mounts api, mcp, then the static panel; supervises the boxes
 trumanbox/api.py         /api/*, the viewer page and its websocket proxy, static files
 trumanbox/onboarding.py  the first-steps checklist: which of its milestones happened
+trumanbox/memory.py      box memory: notes, sites, visits, seen_sites, owner_of
+trumanbox/logins.py      the read-only sign-in check from cookies
 trumanbox/cli.py         `trumanbox` command: status, add, rm, up, down, revive, sleep, setup, connect-info,
-                        token, passwd (see "Command line")
+                        token, passwd, memory (see "Command line")
 trumanbox/mcp/           MCP gateway: http.py, session.py, cdp_filter.py, windows.py, tools.py
 trumanbox/web/           static panel (no build step)
 ```
@@ -280,6 +338,18 @@ await runtime.screen_scroll(box, direction, amount=3)
 await runtime.vnc_connect(box)     # (reader, writer) on the box's Xvnc, already authenticated
 runtime.BoxError                   # RuntimeError whose message is safe to show; the API answers 503
 
+# trumanbox.memory  (sync; the daemon is the only writer)
+memory.load(box) / memory.save(box, data)       # {"notes", "sites", "visits", "logins"}
+memory.update(box, notes=..., sites=...)        # the person's edit, validated (ValueError, NoteRefused)
+memory.add_note(box, text, replace=False, site=None)   # an agent's addition (NoteRefused, NotesFull, ValueError)
+memory.record_visit(box, url)                   # an agent's page is there
+memory.seen_sites(data) / memory.owner_of(host, {name: data}) / memory.forget_learned(box)
+
+# trumanbox.logins
+await logins.check(box, force=False, max_age_s=None)   # the memory, with a fresh check when out of date
+logins.report(data) -> [{"site", "state", "expires", "why"}]   # state: ok, expiring, signed_out, unknown
+logins.refresh_soon(box, spawn)                 # start a check in the background if out of date
+
 # trumanbox.secrets
 secrets.check_agent_token(token) -> bool        # the agent token or any box token
 secrets.grant(token) -> Grant | None            # Grant(id, boxes): id "global" and boxes None for the agent
@@ -324,7 +394,7 @@ mcp.BoxError                       # tool failure with a stable .code (docs/MCP.
 | `GET /api/agent` | cookie | `{agent_token, mcp_url: ".../mcp", server: "trumanbox", commands}`: how to connect an agent, below. Works with zero boxes |
 | `POST /api/boxes` | cookie | Create `{name, purpose?, autonomy?, idle_sleep_minutes?}` → `201 {ok, name, index, ...<secrets>}` |
 | `DELETE /api/boxes/<box>` | cookie | Remove the box (keeps its data unless `?purge=1`) |
-| `PATCH /api/boxes/<box>` | cookie | Change `{purpose?, autonomy?: "ask"\|"full", idle_sleep_minutes?: int\|null}`; only the keys sent change, `null` goes back to the default, `0` never sleeps → `{ok, box: <the box as in the state document>}`. `400` on anything else |
+| `PATCH /api/boxes/<box>` | cookie | Change `{purpose?, autonomy?: "ask"\|"full", idle_sleep_minutes?: int\|null, show_pointer?, notes?: str, sites?: [str]}`; only the keys sent change, `null` goes back to the default, `0` never sleeps → `{ok, box: <the box as in the state document>}`. `400` on anything else (a refused note included; nothing is written then) |
 | `POST /api/boxes/<box>/reset` | cookie | Wipe the box and bring it back as new (`runtime.reset`, then asleep until first use): same name, settings, index (ports) and password. Its MCP sessions end first → `{ok, actions: [str], box: <the box as in the state document>}` |
 | `GET /api/tokens` | cookie | `{tokens: [{id, label, boxes, created}]}`: the box tokens, never the tokens themselves |
 | `POST /api/tokens` | cookie | `{boxes: [name, ...], label?}` → `201 {ok, id, token, label, boxes, created, mcp_url, server, commands}`. The token is in this answer only. `400` for no boxes or a box that does not exist |
@@ -402,6 +472,10 @@ and no boxes. With either credential:
  "memory": {"used_mb": 1410.2, "limit_mb": 4096.0, "percent": 34.4, "pressure_percent": 80},
  "boxes": [{
    "name": "work", "purpose": "Work accounts", "index": 1, "rdp_port": 3390,
+   "notes": "Company Google account", "sites": ["mail.google.com"],
+   "seen_sites": [{"site": "mail.google.com", "last_used": "2026-12-12"}],
+   "logins": [{"site": "mail.google.com", "state": "ok", "expires": "2027-06-30 00:13", "why": "sign-in cookie found"}],
+   "logins_checked": "2026-12-12 10:40",
    "autonomy": "ask", "idle_sleep_minutes": 30, "idle_sleep_default": true, "show_pointer": true, "memory_mb": 612.4, "freed_mb": null,
    "status": {"up": true, "stopped": false, "asleep": false, "fresh": false,
               "display": true, "browser": true, "rdp": true},
@@ -413,6 +487,8 @@ and no boxes. With either credential:
 ```
 
 - `rdp_port` is the port on the host (`public_rdp_base + index`).
+- `notes`, `sites`, `seen_sites`, `logins` and `logins_checked` are the box memory ("Box memory and sign-ins").
+  `logins` is the last check: the state document never waits for one.
 - `password_generated` is true while the admin password is the one `trumanbox setup --generate` made up: the
   panel then offers, once, to replace it (`POST /api/password`) or to keep it (`POST /api/password/keep`).
 - `onboarding` drives the first-steps checklist in the bay. Each key turns true once and stays
@@ -490,6 +566,7 @@ forms are kept on purpose: other clients read the JSON one. Tools read `mcp__tru
 | `add <name> [purpose]`, `rm <name> [--purge]` | Create or remove a box |
 | `reset <name>` | Wipe the box and bring it back as new, same name, settings, ports and password (`POST /api/boxes/<box>/reset`) |
 | `up [box...]`, `down [box...]`, `revive <box...>`, `sleep <box...>` | Lifecycle, as the API routes of the same names (`up` is `start`, `down` is `stop`) |
+| `memory <box> [--notes T \| --notes-file F] [--sites "a, b"] [--json]` | Show the box memory and its sign-ins; with options, replace notes and/or sites |
 | `token [--rotate]` | Print (or replace) the agent token |
 | `token add <box...> [--label L] [--json]`, `token list [--json]`, `token revoke <id>` | Box tokens: make one (printed once, with the connect commands), list them (never the token), revoke one |
 | `passwd [--stdin]` | Set the admin password; signs everyone out of the panel |
@@ -553,12 +630,13 @@ required `box` argument:
 
 | Tool | What |
 |---|---|
-| `boxes_list` | The running `version`, and every box: name, purpose, autonomy, state (`running`, `asleep`, `stopped`, `down`), memory, who is using it, viewer URL, RDP address. Wakes nothing |
+| `boxes_list` | The running `version`, and every box: name, purpose, `sites`, `seen_sites` (5), `note` (first line of the notes), `logins`, autonomy, state (`running`, `asleep`, `stopped`, `down`), memory, who is using it, viewer URL, RDP address. Wakes nothing |
 | `box_create` | `{name, purpose?, autonomy?}` a new box, asleep until its first use, usable in the same session |
 | `box_update` | `{box, purpose?, autonomy?, idle_sleep_minutes?}` |
 | `box_sleep`, `box_wake` | `{box}` stop or start the box's browser; logins and open pages are kept |
 | `browser_*` | Everything `@playwright/mcp` exposes, filtered so a session only sees its own tabs |
-| `box_info` | Box name, purpose, autonomy, paths, viewer URL, RDP address, state, who else is using it. Never wakes the box |
+| `box_info` | Box name, purpose, `box_notes`, `sites`, `seen_sites`, `logins`, `logins_checked`, autonomy, paths, viewer URL, RDP address, state, who else is using it. Never wakes the box |
+| `box_note` | `{note?, site?, replace?}` add a dated line to the box's notes (or rewrite them) and/or a site. Refuses secrets (`note_refused`), `notes_full` past 2000 characters. Wakes nothing, opens no session |
 | `box_release` | Close this session's windows in that box; without `box`, in every box it used |
 | `box_view` | Bring a person in: give them the viewer link and hold the screen focus |
 | `box_focus` | `{action: "acquire" \| "release"}` bring this session's window to the front |
