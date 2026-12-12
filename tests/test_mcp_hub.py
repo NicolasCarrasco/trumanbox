@@ -474,11 +474,11 @@ async def test_box_memory_through_the_panel_and_the_agent(http, fake):  # noqa: 
     await setup(http, WORK, HOME)
     login = await http.post("/api/login", json={"password": ADMIN})
     assert login.status == 200
-    r = await http.patch("/api/boxes/personal", json={"notes": "Personal Gmail (nico@example.com)\nBank: BancoEstado",
-                                                      "sites": ["https://mail.google.com/", "bancoestado.cl"]})
+    r = await http.patch("/api/boxes/personal", json={"notes": "Personal Gmail (you@example.com)\nBank: BancoEstado",
+                                                      "sites": ["https://mail.google.com/", "bank.example.com"]})
     assert r.status == 200, await r.text()
     box = (await r.json())["box"]
-    assert box["sites"] == ["mail.google.com", "bancoestado.cl"] and box["notes"].startswith("Personal Gmail")
+    assert box["sites"] == ["mail.google.com", "bank.example.com"] and box["notes"].startswith("Personal Gmail")
     assert [x["state"] for x in box["logins"]] == ["unknown", "unknown"], "the panel never waits for the check"
     bad = await http.patch("/api/boxes/personal", json={"notes": "the code is 482913", "purpose": "changed"})
     assert bad.status == 400 and "codes" in (await bad.json())["error"]
@@ -488,12 +488,12 @@ async def test_box_memory_through_the_panel_and_the_agent(http, fake):  # noqa: 
     fake.calls.clear()
     c = Hub(http, "claude-code")
     init = await c.initialize()
-    assert "sites: mail.google.com, bancoestado.cl" in init["instructions"] and "box_note" in init["instructions"]
+    assert "sites: mail.google.com, bank.example.com" in init["instructions"] and "box_note" in init["instructions"]
     boxes = {b["box"]: b for b in (await c.tool("boxes_list"))["data"]["boxes"]}
     home = boxes["personal"]
-    assert home["sites"] == ["mail.google.com", "bancoestado.cl"] and home["note"] == "Personal Gmail (nico@example.com)"
+    assert home["sites"] == ["mail.google.com", "bank.example.com"] and home["note"] == "Personal Gmail (you@example.com)"
     assert [(x["site"], x["state"]) for x in home["logins"]] == [("mail.google.com", "signed_out"),
-                                                                 ("bancoestado.cl", "signed_out")]
+                                                                 ("bank.example.com", "signed_out")]
     assert boxes["work"]["sites"] == [] and boxes["work"]["logins"] == [] and boxes["work"]["note"] == ""
 
     saved = await c.tool("box_note", {"box": "personal", "note": "BancoEstado asks for a code by SMS: ask the person",
@@ -506,7 +506,7 @@ async def test_box_memory_through_the_panel_and_the_agent(http, fake):  # noqa: 
     assert (await c.tool("box_note", {"box": "personal", "replace": True}))["code"] == "invalid_arguments"
 
     info = (await c.tool("box_info", {"box": "personal"}))["data"]
-    assert info["sites"] == ["mail.google.com", "bancoestado.cl", "github.com"] and "code by SMS" in info["box_notes"]
+    assert info["sites"] == ["mail.google.com", "bank.example.com", "github.com"] and "code by SMS" in info["box_notes"]
     assert info["seen_sites"] == [] and info["logins_checked"]
     assert fake.calls == [] and api.sessions("personal") == [], "memory wakes nothing and opens no session"
 

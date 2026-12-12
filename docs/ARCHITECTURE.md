@@ -222,7 +222,7 @@ Agents start each session blind, so each box remembers, in `boxes/<name>/memory.
 
 ```json
 {"notes": "Personal Gmail\n- 2026-12-12: the bank asks for a code by SMS",
- "sites": ["mail.google.com", "bancoestado.cl"],
+ "sites": ["mail.google.com", "bank.example.com"],
  "visits": {"mail.google.com": {"last_used": 1765500000.0}},
  "logins": {"checked": 1765500000.0, "key": "<browser id or cookie file mtime>", "source": "browser",
             "sites": [{"site": "mail.google.com", "signed_in": true, "expires": 1782000000.0, "why": "..."}],

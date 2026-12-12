@@ -61,7 +61,7 @@ def test_notes_refuse_what_looks_like_a_secret(boxes, text):
 
 
 @pytest.mark.parametrize("text", [
-    "Signed in as nico@example.com; the bank asks for a code by SMS to the person",
+    "Signed in as you@example.com; the bank asks for a code by SMS to the person",
     "password: ask the person, never guess", "Invoices are under Billing > History since 2026-12-01",
     "Use the second account (ends 4567) for the store"])
 def test_ordinary_notes_pass(boxes, text):
@@ -72,9 +72,9 @@ def test_ordinary_notes_pass(boxes, text):
 def test_agents_add_dated_lines_and_a_site_and_can_rewrite_when_full(boxes):
     box = boxes["personal"]
     memory.update(box, notes="Personal Gmail and the bank", sites=["mail.google.com"])
-    data = memory.add_note(box, "  The bank   asks for a code by SMS  ", site="https://www.bancoestado.cl/x")
+    data = memory.add_note(box, "  The bank   asks for a code by SMS  ", site="https://www.bank.example.com/x")
     assert data["notes"] == f"Personal Gmail and the bank\n- {time.strftime('%Y-%m-%d')}: The bank asks for a code by SMS"
-    assert data["sites"] == ["mail.google.com", "bancoestado.cl"]
+    assert data["sites"] == ["mail.google.com", "bank.example.com"]
     assert memory.add_note(box, site="mail.google.com")["sites"] == data["sites"], "no duplicates"
     with pytest.raises(ValueError, match="at most 300"):
         memory.add_note(box, "x" * 301)
