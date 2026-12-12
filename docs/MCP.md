@@ -70,7 +70,8 @@ that wakes it; the windows it had come back within the next 3 s.
 
 ## What the agent is told
 
-`initialize` (and `server/discover`) return `instructions` written for the box: how windows and the screen
+`initialize` (and `server/discover`) return `instructions` written for the box (and a "Pace" section: see
+"Natural pace"): how windows and the screen
 are shared, that logins, verification steps and captchas are worked with the tools at hand (`browser_*`,
 `screen_*`) and that `box_view` brings the person in when the agent is stuck or needs a secret only they
 have, and the box's autonomy rule (`ask`: confirm before sending, paying, publishing or deleting; `full`:
@@ -83,6 +84,41 @@ starting, save what it learned with `box_note` (never a secret), tell the person
 is `signed_out` or `expiring`, and work in one tab. The single server's list of boxes carries each box's sites;
 `/mcp/<box>` adds the box's sites and the first line of its notes. Results of `browser_*` calls may carry one
 more text item from TrumanBox: the box a just-opened site belongs to, and a reminder past 6 tabs.
+
+## Natural pace
+
+A box browses at a person's pace by default, so sites treat it like a person working, and when a site pushes
+back the agent stops and asks you instead of retrying. Two layers, both in `trumanbox/mcp/pace.py`:
+
+- **What the agent is told.** The server `instructions` carry a "Pace" section (kept apart from the rest of
+  the text): read a page before clicking, leave a few seconds between page loads on the same site, do not open
+  many pages of one site at once or from several sessions, and on an "unusual traffic" or access-denied page,
+  a 403 or 429, a captcha that keeps coming back or a new sign-in wall, stop, call `box_view` and wait instead
+  of retrying in a loop. `box_info` and `boxes_list` return the box's `pace` (`box_info` also `pace_rule`).
+- **What the gateway does.** Each box has `pace`: `natural` (default) or `fast`. At `natural`, before the
+  tool runs:
+
+| Tool | Pause |
+|---|---|
+| `browser_navigate`, `browser_navigate_back` | Starts at least 1.5 to 4 s (random each time) after the previous navigation on the same box started. Navigations from several sessions queue up |
+| `browser_click`, `screen_click` | At least 150 to 600 ms after the box's previous paced action ended |
+| `browser_type` | Waits as long as typing would take, 30 to 120 ms per character, then fills the field as before |
+| `screen_type` | Types key by key with 30 to 120 ms between keys (12 ms at `fast`) |
+
+  Typing takes at most 5 s per call (longer text types faster). A pause that has already passed costs
+  nothing: an agent that takes a few seconds per turn, as models do, rarely waits at all. `fast` adds no
+  pause. The numbers are constants at the top of `pace.py`.
+
+The agent may change pace on the fly: `box_update {box, pace}` for a whole box (unlike autonomy, the agent
+may switch this on its own), or `pace: "natural" | "fast"` on a single `browser_navigate`,
+`browser_navigate_back`, `browser_click`, `browser_type`, `screen_click` or `screen_type` call (it is taken
+out before the call reaches Playwright). It is told to use `natural` for sites where the box is signed in,
+sensitive accounts and sites that pushed back, and `fast` for its own local pages, documentation and bulk
+reading of public pages. People set it in the panel (box **Settings**) or with `PATCH /api/boxes/<box>`
+`{"pace": "fast"}`. `TRUMANBOX_PACE=fast` in the container's environment makes every box fast.
+
+This is courtesy, not disguise: the pauses change how often the box acts, not what the browser is or says about
+itself. Nothing guarantees that a site will not block an agent.
 
 ## Protocol revisions
 

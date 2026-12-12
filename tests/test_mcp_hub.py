@@ -160,7 +160,7 @@ async def test_the_tool_list_carries_every_box_tool_with_a_box_argument(http, fa
     assert "boxes_list" in text and "use that first" in text and "viewer_url" in text and "box_release" in text
     assert "work (Work accounts, autonomy ask)" in text and "personal (Personal accounts, autonomy full)" in text
     assert "wait for their yes" in text and "report what you did" in text, "both rules: autonomy differs per box"
-    assert "Deleting a box" in text and len(text) < 4500
+    assert "Deleting a box" in text and len(text) < 5200  # with the pace and the box memory sections
 
     _, reply = await c.post("tools/list")
     listed = {t["name"]: t for t in reply["result"]["tools"]}

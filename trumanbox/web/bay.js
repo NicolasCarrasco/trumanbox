@@ -19,6 +19,13 @@ export function autonomyOptions() {
   ];
 }
 
+export function paceOptions() {
+  return [
+    { value: "natural", label: t("pace.natural"), hint: t("pace.natural.hint") },
+    { value: "fast", label: t("pace.fast"), hint: t("pace.fast.hint") },
+  ];
+}
+
 export function mountBay(main, { state: firstState, onUnauthed }) {
   let state = firstState;
   let online = true;
@@ -769,12 +776,13 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
     return dlg;
   }
 
-  /** Purpose, autonomy and idle sleep of one box: PATCH /api/boxes/<box>. */
+  /** Purpose, autonomy, pace and idle sleep of one box: PATCH /api/boxes/<box>. */
   function openSettings(name) {
     const box = state.boxes.find((b) => b.name === name);
     if (!box) return;
     const purpose = h("input", { id: "set-purpose", class: "input", maxLength: 200, autocomplete: "off", value: box.purpose, placeholder: t("box.purpose.placeholder") });
     const autonomy = segmented({ legend: t("settings.autonomy"), name: "set-autonomy", value: box.autonomy || "ask", options: autonomyOptions() });
+    const pace = segmented({ legend: t("settings.pace"), name: "set-pace", value: box.pace || "natural", options: paceOptions() });
     // An empty field means "the installation's default"; the box's own number shows only when it has one.
     const ownIdle = box.idleSleepMinutes !== null && !box.idleSleepDefault ? String(box.idleSleepMinutes) : "";
     const fallback = state.idleSleepMinutes ?? (box.idleSleepDefault ? box.idleSleepMinutes : null);
@@ -819,6 +827,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
               const changes = {};
               if (purpose.value.trim() !== box.purpose) changes.purpose = purpose.value.trim();
               if (autonomy.value !== (box.autonomy || "ask")) changes.autonomy = autonomy.value;
+              if (pace.value !== (box.pace || "natural")) changes.pace = pace.value;
               const raw = idle.value.trim();
               if (raw !== ownIdle) {
                 const minutes = Number(raw);
@@ -855,6 +864,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
           },
           h("div", null, h("label", { class: "label", for: "set-purpose" }, t("box.purpose")), purpose, h("p", { class: "hint" }, t("settings.purpose.hint"))),
           autonomy.el,
+          pace.el,
           h(
             "div",
             null,

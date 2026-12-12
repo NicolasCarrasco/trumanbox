@@ -271,6 +271,14 @@ when a session holds more than `TRUMANBOX_TAB_SOFT_CAP` (6) windows, the next re
 suggesting to close tabs. `browser_navigate` acts in the current tab (Playwright's behaviour, kept); a new tab
 is a new window. `box_release` and the end of a session close its windows.
 
+## Pace
+
+Each box has `pace`: `"natural"` (default) or `"fast"`, set in the panel, with `PATCH /api/boxes/<box>`, or
+by an agent with `box_update` (which, unlike autonomy, it may change on its own), and per call with the `pace`
+argument of the navigate, click and type tools. At `natural` the gateway pauses before those tools as a person
+would (`trumanbox/mcp/pace.py`, numbers in [MCP.md](MCP.md#natural-pace)); `TRUMANBOX_PACE=fast` turns it off
+for every box. Saved in `config.toml` only when it is `"fast"`.
+
 ## Python package
 
 ```
@@ -630,12 +638,12 @@ required `box` argument:
 
 | Tool | What |
 |---|---|
-| `boxes_list` | The running `version`, and every box: name, purpose, `sites`, `seen_sites` (5), `note` (first line of the notes), `logins`, autonomy, state (`running`, `asleep`, `stopped`, `down`), memory, who is using it, viewer URL, RDP address. Wakes nothing |
-| `box_create` | `{name, purpose?, autonomy?}` a new box, asleep until its first use, usable in the same session |
-| `box_update` | `{box, purpose?, autonomy?, idle_sleep_minutes?}` |
+| `boxes_list` | The running `version`, and every box: name, purpose, `sites`, `seen_sites` (5), `note` (first line of the notes), `logins`, autonomy, pace, state (`running`, `asleep`, `stopped`, `down`), memory, who is using it, viewer URL, RDP address. Wakes nothing |
+| `box_create` | `{name, purpose?, autonomy?, pace?}` a new box, asleep until its first use, usable in the same session |
+| `box_update` | `{box, purpose?, autonomy?, pace?, idle_sleep_minutes?}` |
 | `box_sleep`, `box_wake` | `{box}` stop or start the box's browser; logins and open pages are kept |
 | `browser_*` | Everything `@playwright/mcp` exposes, filtered so a session only sees its own tabs |
-| `box_info` | Box name, purpose, `box_notes`, `sites`, `seen_sites`, `logins`, `logins_checked`, autonomy, paths, viewer URL, RDP address, state, who else is using it. Never wakes the box |
+| `box_info` | Box name, purpose, `box_notes`, `sites`, `seen_sites`, `logins`, `logins_checked`, autonomy, pace, paths, viewer URL, RDP address, state, who else is using it. Never wakes the box |
 | `box_note` | `{note?, site?, replace?}` add a dated line to the box's notes (or rewrite them) and/or a site. Refuses secrets (`note_refused`), `notes_full` past 2000 characters. Wakes nothing, opens no session |
 | `box_release` | Close this session's windows in that box; without `box`, in every box it used |
 | `box_view` | Bring a person in: give them the viewer link and hold the screen focus |

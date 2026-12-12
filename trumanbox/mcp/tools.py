@@ -23,7 +23,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from .. import __version__, config, logins, memory
-from . import windows
+from . import pace, windows
 from .windows import SCREEN_FOCUS_SECONDS, SCREEN_GRACE_SECONDS, BoxError
 
 if TYPE_CHECKING:
@@ -75,7 +75,8 @@ def autonomy_rule(box: config.Box) -> str:
 def instructions(box: config.Box) -> str:
     """The server instructions a client reads on connecting, for this box's autonomy setting."""
     autonomy = box.autonomy if box.autonomy in AUTONOMY_RULES else "ask"
-    return _INSTRUCTIONS.format(autonomy=autonomy, rule=AUTONOMY_RULES[autonomy]) + "\n" + _box_memory_rules(box)
+    return (_INSTRUCTIONS.format(autonomy=autonomy, rule=AUTONOMY_RULES[autonomy])
+            + "\n" + _box_memory_rules(box) + "\n\n" + pace.section([box], single=True))
 
 
 # ---------------------------------------------------------------------- box memory and tabs: instructions
@@ -83,31 +84,22 @@ def instructions(box: config.Box) -> str:
 # Kept apart from _INSTRUCTIONS and _HUB_INSTRUCTIONS on purpose: these lines are about remembering which
 # box holds which site (trumanbox/memory.py), the sign-in check (trumanbox/logins.py) and tab hygiene.
 
-_TAB_RULE = ("- Tabs: work in one tab. browser_navigate reuses your current tab; open another only to keep a "
-             "page you still need, and close tabs you are done with (browser_tabs action \"close\"). "
-             "browser_tabs lists only your own tabs; (current) is the one the tools act in.")
+_TAB_RULE = ("- Work in one tab: browser_navigate reuses it. Open another only to keep a page you still need; "
+             "close tabs you are done with (browser_tabs close).")
 
 _MEMORY_RULES_ONE = """\
-- This box remembers, across sessions: its sites (where it is signed in, or what it is for), notes that \
-earlier sessions and the person wrote, and logins (per site: ok, expiring, signed_out, unknown; read from \
-cookies, nothing is visited). box_info shows them (box_notes): read them before you start.
-- After a handoff or a discovery (the person signed in for you, the site asks for a code by SMS, a setting \
-hides somewhere), save one short line with box_note, and add the site with box_note {site} once a sign-in \
-there works. Never write passwords, codes or tokens in a note.
-- If a site you need is signed_out or expiring, tell the person before you start, with the viewer link.
+- This box remembers its sites, notes for agents (box_notes in box_info: read them first) and logins (per \
+site ok, expiring, signed_out or unknown, from cookies). After a handoff or a discovery (a code by SMS, a \
+hidden setting), save one short line with box_note, never a password, code or token. If a site you need is \
+signed_out or expiring, tell the person first, with the viewer link.
 """ + _TAB_RULE
 
 _MEMORY_RULES_HUB = """\
-- Which box for which site: boxes_list gives each box's sites (where it is signed in, or what it is for), \
-seen_sites (sites agents used there signed in, learned by TrumanBox) and the first line of its notes. \
-Before opening a site, pick the box whose sites or seen_sites include it; if none does, use the box whose \
-purpose fits, or ask the person. Read the box's notes (box_notes in box_info) before you start there.
-- After a handoff or a discovery (the person signed in for you, the site asks for a code by SMS, a setting \
-hides somewhere), save one short line with box_note, and add the site with box_note {site} once a sign-in \
-there works. Never write passwords, codes or tokens in a note.
-- logins (boxes_list, box_info) says per site whether the sign-in is ok, expiring (within 48 h), \
-signed_out or unknown, read from cookies without visiting anything. If a site you need is signed_out or \
-expiring, tell the person before you start, with the box's viewer_url.
+- Which box for a site: open it in the box whose sites or seen_sites (boxes_list) include it, else the one \
+whose purpose fits, or ask. Read box_notes (box_info) before working there; after a handoff or a discovery \
+(a code by SMS, a hidden setting), save one short line with box_note, never a password, code or token. \
+logins says per site ok, expiring, signed_out or unknown (from cookies): if a site you need is signed_out \
+or expiring, tell the person first.
 """ + _TAB_RULE + "\n"
 
 
@@ -142,8 +134,8 @@ def _tool(name: str, description: str, schema: dict, read_only: bool = False) ->
 OWN_TOOLS = [
     _tool("box_info",
           "Describe this box: name and purpose, its autonomy setting (whether to confirm with the person "
-          "before sending, paying, publishing or deleting), where downloads and tool output are saved, "
-          "the viewer link and RDP address for a person, whether the browser is up or the box is asleep, "
+          "before sending, paying, publishing or deleting), its pace (natural or fast), where downloads "
+          "and tool output are saved, the viewer link and RDP address for a person, whether the browser is up or the box is asleep, "
           "how many windows you have, and which other sessions use the box or hold its screen. It never "
           "wakes a sleeping box, so it is cheap to ask several boxes which one fits a task. Call it "
           "first if you are unsure where you are.", _NO_ARGS, read_only=True),
@@ -183,13 +175,14 @@ OWN_TOOLS = [
               "x": {"type": "integer", "minimum": 0, "description": "Pixels from the left edge of the screen"},
               "y": {"type": "integer", "minimum": 0, "description": "Pixels from the top edge of the screen"},
               "button": {"type": "string", "enum": ["left", "middle", "right"], "default": "left"},
-              "double": {"type": "boolean", "default": False, "description": "Double click"}}}),
+              "double": {"type": "boolean", "default": False, "description": "Double click"},
+              "pace": pace.PACE_ARG}}),
     _tool("screen_type",
           "Type text with the real keyboard into whatever has keyboard focus on the screen (click the "
-          "field first with screen_click). Any Unicode text. Does not press Enter: use screen_key. "
-          + _SCREEN_NOTE,
+          "field first with screen_click). Any Unicode text. Does not press Enter: use screen_key. At "
+          "natural pace keys go at a person's speed (at most a few seconds per call). " + _SCREEN_NOTE,
           {"type": "object", "additionalProperties": False, "required": ["text"], "properties": {
-              "text": {"type": "string"}}}),
+              "text": {"type": "string"}, "pace": pace.PACE_ARG}}),
     _tool("screen_key",
           "Press a key or a combination on the real keyboard, for example \"Return\", \"Escape\", \"Tab\", "
           "\"ctrl+l\", \"ctrl+shift+t\", \"alt+Left\". " + _SCREEN_NOTE,
@@ -310,6 +303,12 @@ async def _run(session: "Session", name: str, args: dict) -> dict:
     try:
         if name in OWN_NAMES:
             return await _HANDLERS[name](session, args)
+        if name in pace.PACED_TOOLS:
+            await _pace(session, name, args)
+            try:
+                return _after_browser(session, name, args, await session.call_browser(name, args))
+            finally:
+                session.gateway.pacer(session.box).done()
         return _after_browser(session, name, args, await session.call_browser(name, args))
     except BoxError as e:
         return error(e)
@@ -319,6 +318,18 @@ async def _run(session: "Session", name: str, args: dict) -> dict:
         if name.startswith("screen_"):  # the runtime could not reach the screen (display down?)
             return error(BoxError("screen_failed", f"{name} failed: {e}. Try box_revive.", tool=name))
         raise
+
+
+async def _pace(session: "Session", name: str, args: dict) -> dict:
+    """Wait as the box's pace (or the call's ``pace`` argument, taken out of ``args``) asks before a
+    paced tool runs. Returns the pacer's answer (``type_delay_ms`` for screen_type)."""
+    asked = args.pop("pace", None)
+    if asked is not None and asked not in config.PACES:
+        raise BoxError("invalid_arguments", 'pace is "natural" or "fast".', tool=name)
+    box = config.load().boxes.get(session.box.name, session.box)  # the setting as it is now
+    text = args.get("text")
+    return await session.gateway.pacer(session.box).before(
+        name, pace.effective(box.pace, asked), chars=len(text) if isinstance(text, str) else 0)
 
 
 async def box_state(gateway: "Gateway", box: config.Box) -> str:
@@ -362,6 +373,8 @@ async def describe(gateway: "Gateway", cfg: config.Config, box: config.Box, sess
         "logins_checked": logins.checked_at(mem),
         "autonomy": box.autonomy,
         "autonomy_rule": autonomy_rule(box),
+        "pace": pace.effective(box.pace),
+        "pace_rule": pace.rule(pace.effective(box.pace)),
         "session": mine,
         "state": status,
         "browser_up": status == "running",
@@ -376,7 +389,9 @@ async def describe(gateway: "Gateway", cfg: config.Config, box: config.Box, sess
         "rdp_address": f"{cfg.public_host}:{cfg.public_rdp_base + box.index}",
         "notes": "Paths are on the machine that runs TrumanBox. All sessions of this box share its "
                  "logins. The person opens viewer_url (or RDP) to see and control this screen. "
-                 "The person can change the autonomy setting in the TrumanBox panel."
+                 "The person can change the autonomy setting in the TrumanBox panel. You may switch the "
+                 "pace yourself (box_update, or pace on a single call): natural for signed-in, sensitive "
+                 "or touchy sites, fast for local pages, docs and bulk reading of public pages."
                  + (" The box is asleep to save memory: its logins are kept and your first browser_* "
                     "or screen_* call wakes it." if sleeping else ""),
     }
@@ -500,15 +515,25 @@ async def _screen_click(s: "Session", args: dict) -> dict:
     button = args.get("button", "left")
     if button not in ("left", "middle", "right"):
         raise BoxError("invalid_arguments", "button must be left, middle or right.")
-    async with _screen(s) as runtime:
-        await runtime.screen_click(s.box, int(x), int(y), button=button, double=bool(args.get("double", False)))
+    s.state.check_exclusive(s.id)
+    try:
+        await _pace(s, "screen_click", args)
+        async with _screen(s) as runtime:
+            await runtime.screen_click(s.box, int(x), int(y), button=button, double=bool(args.get("double", False)))
+    finally:
+        s.gateway.pacer(s.box).done()
     return ok({"clicked": [int(x), int(y)], "button": button, "double": bool(args.get("double", False))})
 
 
 async def _screen_type(s: "Session", args: dict) -> dict:
     text = _need(args, "text", str)
-    async with _screen(s) as runtime:
-        await runtime.screen_type(s.box, text)
+    s.state.check_exclusive(s.id)
+    try:
+        delay = (await _pace(s, "screen_type", args))["type_delay_ms"]
+        async with _screen(s) as runtime:
+            await runtime.screen_type(s.box, text, delay_ms=delay)
+    finally:
+        s.gateway.pacer(s.box).done()
     return ok({"typed_characters": len(text)})
 
 
@@ -670,7 +695,7 @@ def hub_instructions(cfg: config.Config, scope: frozenset | None = None) -> str:
             f"{b.name} ({b.purpose or 'no purpose set'}, autonomy {b.autonomy}{_memory_listing(b)})"
             for b in boxes) + ". "
             if boxes else "None of the boxes this connection's token was made for exists right now. ")
-        return _HUB_INSTRUCTIONS.format(boxes=_MEMORY_RULES_HUB + listing + _SCOPED_NOTE)
+        return _HUB_INSTRUCTIONS.format(boxes=_MEMORY_RULES_HUB + listing + _SCOPED_NOTE) + "\n\n" + pace.section(boxes)
     if not boxes:
         listing = ("There are no boxes yet: call box_create (name, purpose) to make the first one. Until then "
                    "only the management tools are listed; the browser_* and screen_* tools appear when a box "
@@ -679,7 +704,7 @@ def hub_instructions(cfg: config.Config, scope: frozenset | None = None) -> str:
         listing = _MEMORY_RULES_HUB + "Boxes right now (boxes_list has the current state): " + "; ".join(
             f"{b.name} ({b.purpose or 'no purpose set'}, autonomy {b.autonomy}{_memory_listing(b)})"
             for b in boxes) + "."
-    return _HUB_INSTRUCTIONS.format(boxes=listing)
+    return _HUB_INSTRUCTIONS.format(boxes=listing) + "\n\n" + pace.section(boxes)
 
 
 _BOX_ARG = {"type": "string", "description": "Name of the box to act in, as listed by boxes_list."}
@@ -708,14 +733,17 @@ MANAGE_TOOLS = [
               "purpose": {"type": "string", "maxLength": 200,
                           "description": "What the box is for, in one line, e.g. \"Personal accounts\". "
                                          "Leave it out when the person gave none: do not make one up."},
-              "autonomy": {**_AUTONOMY_ARG, "default": "ask"}}}),
+              "autonomy": {**_AUTONOMY_ARG, "default": "ask"},
+              "pace": {**pace.BOX_PACE_ARG, "default": "natural"}}}),
     _tool("box_update",
-          "Change a box's purpose, autonomy or idle limit. Only the properties sent change. Change "
-          "autonomy only when the person asked for it: it is their setting.",
+          "Change a box's purpose, autonomy, pace or idle limit. Only the properties sent change. Change "
+          "autonomy only when the person asked for it: it is their setting. Pace you may switch yourself "
+          "when the work calls for it.",
           {"type": "object", "additionalProperties": False, "required": ["box"], "properties": {
               "box": _BOX_ARG,
               "purpose": {"type": "string", "maxLength": 200},
               "autonomy": _AUTONOMY_ARG,
+              "pace": pace.BOX_PACE_ARG,
               "idle_sleep_minutes": {"type": ["integer", "null"], "minimum": 0,
                                      "maximum": config.MAX_IDLE_SLEEP_MINUTES,
                                      "description": "Minutes without use before the box sleeps; 0 never "
@@ -769,7 +797,7 @@ def hub_tools(playwright_tools: list[dict], full: bool = True) -> list[dict]:
             if tool["name"] == "box_release":
                 tool["description"] = _HUB_RELEASE
             own.append(tool)
-        _hub_tools = (id(playwright_tools), [*MANAGE_TOOLS, *own, *(with_box(t) for t in playwright_tools)])
+        _hub_tools = (id(playwright_tools), [*MANAGE_TOOLS, *own, *(with_box(t) for t in pace.annotate(playwright_tools))])
     return _hub_tools[1]
 
 
@@ -844,6 +872,7 @@ async def _listed(hub: "HubSession", cfg: config.Config, box: config.Box) -> dic
         "logins": logins.report(mem),
         "autonomy": box.autonomy,
         "autonomy_rule": autonomy_rule(box),
+        "pace": pace.effective(box.pace),
         "state": await box_state(gateway, box),
         "memory_mb": round(used, 1) if isinstance(used, (int, float)) else None,
         "idle_sleep_minutes": cfg.idle_sleep(box),
@@ -895,8 +924,9 @@ async def _box_create(hub: "HubSession", args: dict) -> dict:
         raise BoxError("too_many_boxes", f"This TrumanBox holds at most {limit} boxes. The person can remove "
                                          f"one in the panel.", boxes=sorted(cfg.boxes))
     item = {"name": name, "purpose": purpose}
-    if args.get("autonomy") is not None:
-        item["autonomy"] = args["autonomy"]
+    for key in ("autonomy", "pace"):
+        if args.get(key) is not None:
+            item[key] = args[key]
     try:
         cfg, box = await manager.new_box(item)
     except ValueError as e:
@@ -921,9 +951,9 @@ async def _box_create(hub: "HubSession", args: dict) -> dict:
 
 async def _box_update(hub: "HubSession", args: dict) -> dict:
     box = _the_box(_cfg(hub), args, "box_update")
-    unknown = sorted(set(args) - {"purpose", "autonomy", "idle_sleep_minutes"})
+    unknown = sorted(set(args) - {"purpose", "autonomy", "pace", "idle_sleep_minutes"})
     if unknown or not args:
-        raise BoxError("invalid_arguments", "Send any of purpose, autonomy, idle_sleep_minutes"
+        raise BoxError("invalid_arguments", "Send any of purpose, autonomy, pace, idle_sleep_minutes"
                        + (f"; unknown: {', '.join(unknown)}." if unknown else "."))
     try:
         cfg, box = await hub.gateway.manager.change_box(box.name, args)

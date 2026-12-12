@@ -21,6 +21,7 @@ VNC_BASE = 5900
 CDP_BASE = 9200
 RDP_BASE = 3389
 AUTONOMY = ("ask", "full")
+PACES = ("natural", "fast")  # how fast a box's browser is driven: trumanbox/mcp/pace.py
 MAX_IDLE_SLEEP_MINUTES = 7 * 24 * 60
 
 # The shape of everything under the data directory has a number, written as ``schema`` in config.toml.
@@ -49,6 +50,7 @@ class Box:
     autonomy: str = "ask"  # "ask": confirm with the person before sending, paying, publishing, deleting; "full"
     idle_sleep_minutes: int | None = None  # None: the installation's default; 0: this box never sleeps
     show_pointer: bool = True  # glide the screen's pointer to what the agent's page tools act on
+    pace: str = "natural"  # "natural": short pauses before page loads, clicks and typing; "fast": none
 
     @property
     def display(self) -> str:
@@ -194,7 +196,8 @@ def _parse(raw: dict, environment: bool = True) -> Config:
         cfg.boxes[name] = Box(name=name, index=int(s["index"]), purpose=str(s.get("purpose", "")),
                               autonomy=autonomy if autonomy in AUTONOMY else "ask",
                               idle_sleep_minutes=None if idle is None else max(0, int(idle)),
-                              show_pointer=s.get("show_pointer") is not False)
+                              show_pointer=s.get("show_pointer") is not False,
+                              pace=s.get("pace") if s.get("pace") in PACES else "natural")
     return cfg
 
 
@@ -225,6 +228,8 @@ def save(cfg: Config) -> None:
             lines.append(f"idle_sleep_minutes = {box.idle_sleep_minutes}")
         if not box.show_pointer:
             lines.append("show_pointer = false")
+        if box.pace != "natural":
+            lines.append(f"pace = {_q(box.pace)}")
         lines.append("")
     p = path()
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -252,7 +257,7 @@ _UNSET = object()
 
 
 def update_box(cfg: Config, name: str, *, purpose=_UNSET, autonomy=_UNSET, idle_sleep_minutes=_UNSET,
-               show_pointer=_UNSET) -> Box:
+               show_pointer=_UNSET, pace=_UNSET) -> Box:
     """Change a box's settings in ``cfg`` (validated; the caller saves). ``idle_sleep_minutes=None``
     goes back to the installation's default."""
     box = cfg.boxes[name]
@@ -276,5 +281,9 @@ def update_box(cfg: Config, name: str, *, purpose=_UNSET, autonomy=_UNSET, idle_
         if not isinstance(show_pointer, bool):
             raise ValueError("show_pointer is true or false")
         changes["show_pointer"] = show_pointer
+    if pace is not _UNSET:
+        if pace not in PACES:
+            raise ValueError('pace is "natural" or "fast"')
+        changes["pace"] = pace
     box = cfg.boxes[name] = replace(box, **changes)
     return box

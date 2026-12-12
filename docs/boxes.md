@@ -83,6 +83,15 @@ docker exec trumanbox trumanbox memory personal          # what the box remember
 Resetting a box keeps its sites and notes (they say what the box is for) and forgets what was learned.
 Nothing here signs in for you or keeps a session alive: it only tells you, and the agent, in time.
 
+## Pace
+
+A box browses at a person's pace by default (**Natural**): a few seconds between page loads on the same box, a
+moment before a click, and typing time, so sites treat it like a person working. When an agent already takes
+that long between steps, as models usually do, nothing is added. **Fast** adds no pauses. Agents are told to
+use natural on signed-in and sensitive sites and fast for local pages, documentation and bulk reading of public
+pages, and they may switch it themselves, for the box or for one action. Change it in **Settings** on the box's
+card. Details: [MCP.md](MCP.md#natural-pace).
+
 ## Stop, start, revive
 
 Panel: **Stop**, **Start** and **Revive** on the box's card.
@@ -224,6 +233,7 @@ Set these with `-e` on `docker run` (or under `environment:` in Compose):
 | `TRUMANBOX_SCREEN` | `1600x1000` | Size of every box's screen |
 | `TRUMANBOX_IDLE_SLEEP_MINUTES` | `30` | Minutes without use before a box sleeps; `0` disables sleeping |
 | `TRUMANBOX_BROWSER` | `chromium` | `chrome`, or an absolute path, to use another browser you added to the image |
+| `TRUMANBOX_PACE` | empty | `fast` turns natural pace off for every box (see [Pace](#pace)) |
 | `TZ` | UTC | Time zone inside the boxes, for example `America/New_York` |
 | `TRUMANBOX_PUBLIC_HOST` | `localhost` | Name people and agents use to reach this host; shown in links and commands |
 | `TRUMANBOX_PUBLIC_PORT` | `6900` | Host port of the panel, if you publish it elsewhere |

@@ -340,6 +340,7 @@ async def _box_state(cfg: Config, box: Box) -> dict:
         "idle_sleep_minutes": cfg.idle_sleep(box),
         "idle_sleep_default": box.idle_sleep_minutes is None,
         "show_pointer": box.show_pointer,
+        "pace": box.pace,
         "memory_mb": memory_used,
         "freed_mb": info.get("freed_mb") if asleep else None,
         "status": {**status, "up": status["display"] and status["browser"], "stopped": not runtime.wanted(box),
@@ -358,7 +359,8 @@ def _add_box(cfg: Config, item: dict) -> Box:
     try:
         if box.index > MAX_BOXES:
             raise ValueError(f"this installation is limited to {MAX_BOXES} boxes")
-        settings = {key: item[key] for key in ("autonomy", "idle_sleep_minutes", "show_pointer") if key in item}
+        settings = {key: item[key] for key in ("autonomy", "idle_sleep_minutes", "show_pointer", "pace")
+                    if key in item}
         if settings:
             box = config.update_box(cfg, box.name, **settings)
     except ValueError:
@@ -583,9 +585,9 @@ MEMORY_KEYS = ("notes", "sites")  # kept in the box's memory.json, not in config
 
 
 async def change_box(name: str, changes: dict) -> tuple[Config, Box]:
-    """Change ``purpose``, ``autonomy``, ``idle_sleep_minutes``, ``show_pointer``, and the box memory's
-    ``notes`` and ``sites``. ``KeyError`` when there is no such box, ``ValueError`` for a value that is not
-    valid (nothing is written then)."""
+    """Change ``purpose``, ``autonomy``, ``idle_sleep_minutes``, ``show_pointer``, ``pace``, and the box
+    memory's ``notes`` and ``sites``. ``KeyError`` when there is no such box, ``ValueError`` for a value that
+    is not valid (nothing is written then)."""
     settings = {k: v for k, v in changes.items() if k not in MEMORY_KEYS}
     remembered = {k: v for k, v in changes.items() if k in MEMORY_KEYS}
     async with _config_lock:
@@ -640,10 +642,10 @@ async def create_box(request: web.Request) -> web.Response:
 async def update_box(request: web.Request) -> web.Response:
     """``PATCH``: change ``purpose``, ``autonomy`` ("ask" or "full"), ``idle_sleep_minutes`` (a number;
     0 never sleeps; null goes back to the installation's default), ``show_pointer`` (true or false),
-    ``notes`` (text) or ``sites`` (list of domains). Only the keys sent change."""
+    ``pace`` ("natural" or "fast"), ``notes`` (text) or ``sites`` (list of domains). Only the keys sent change."""
     _need(request, mutate=True)
     body = await _body(request)
-    allowed = {"purpose", "autonomy", "idle_sleep_minutes", "show_pointer", *MEMORY_KEYS}
+    allowed = {"purpose", "autonomy", "idle_sleep_minutes", "show_pointer", "pace", *MEMORY_KEYS}
     unknown = sorted(set(body) - allowed)
     if unknown or not body:
         return _error(400, f"send any of {', '.join(sorted(allowed))}"

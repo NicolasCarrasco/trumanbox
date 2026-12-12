@@ -38,6 +38,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRATCH = Path(os.environ.get("TRUMANBOX_TEST_DIR") or tempfile.mkdtemp(prefix="trumanbox-mcp-test-"))
 
 os.environ["TRUMANBOX_DATA"] = str(SCRATCH / "data")
+# Natural pace would add seconds of pauses to every browser test; tests/test_pace.py turns it back on.
+os.environ.setdefault("TRUMANBOX_PACE", "fast")
 from trumanbox import config  # noqa: E402  (after TRUMANBOX_DATA is set)
 from trumanbox import mcp  # noqa: E402
 from trumanbox.mcp import windows  # noqa: E402
@@ -96,6 +98,7 @@ class FakeRuntime:
         self.browser: subprocess.Popen | None = None
         self.started: list[int] = []
         self.revive_calls = 0
+        self.type_delays: list = []  # delay_ms of each screen_type call (the box's pace)
         self.fail_revive = False
         self.env = {**os.environ, "DISPLAY": DISPLAY}
 
@@ -156,7 +159,8 @@ class FakeRuntime:
         number = {"left": "1", "middle": "2", "right": "3"}[button]
         await self._run("xdotool", "mousemove", str(x), str(y), "click", *(["--repeat", "2"] if double else []), number)
 
-    async def screen_type(self, box, text) -> None:
+    async def screen_type(self, box, text, delay_ms=None) -> None:
+        self.type_delays.append(delay_ms)
         await self._run("xdotool", "type", "--delay", "20", "--", text)
 
     async def screen_key(self, box, keys) -> None:

@@ -180,6 +180,8 @@ async def test_instructions_and_box_info_follow_the_autonomy_setting(rig):
         assert "Autonomy of this box: ask." in ask and "wait for their yes" in ask
         info = (await c.tool("box_info"))["structuredContent"]
         assert info["autonomy"] == "ask" and "wait for their yes" in info["autonomy_rule"]
+        # tests/mcp_support.py turns pacing off for the whole run: the box reports what it really does
+        assert info["pace"] == "fast" and "Pace" in ask and "pace" in info["notes"]
 
         set_autonomy("full")
         info = (await c.tool("box_info"))["structuredContent"]  # the same session sees the change at once

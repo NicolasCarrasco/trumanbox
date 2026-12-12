@@ -118,6 +118,7 @@ function normBox(raw) {
     idleSleepMinutes: num(raw.idle_sleep_minutes), // effective value: the box's own or the installation's
     idleSleepDefault: raw.idle_sleep_default === true,
     showPointer: raw.show_pointer !== false,
+    pace: raw.pace === "fast" || raw.pace === "natural" ? raw.pace : null, // null: a TrumanBox without pacing
     sessions: (raw.sessions || []).map(normSession),
     focus: normFocus(raw.focus),
     // Box memory: what the person wrote and what TrumanBox learned (absent on an older daemon).

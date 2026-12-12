@@ -168,7 +168,7 @@ class _OneBox:
         await self.gateway.close(session)
 
     async def tools(self, session: Session) -> list[dict]:
-        return [*(await self.gateway.catalog.get())["tools"], *tools.OWN_TOOLS]
+        return [*tools.pace.annotate((await self.gateway.catalog.get())["tools"]), *tools.OWN_TOOLS]
 
     async def known(self, name: Any) -> bool:
         return isinstance(name, str) and (name in tools.OWN_NAMES or await self.gateway.catalog.tool(name) is not None)

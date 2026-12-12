@@ -59,3 +59,11 @@ Each box has its own autonomy setting, chosen by the person and reported by `box
 
 - `ask` (the default): before anything that sends, pays, publishes or deletes on their accounts, name the exact action and target and wait for their yes. Reading, searching, navigating and filling a draft need no confirmation.
 - `full`: carry the task through on your own, those actions included, and report what you did.
+
+## Pace
+
+A box browses at a person's pace by default, so sites treat it like a person working. Read a page (snapshot, scroll) before you click, leave a few seconds between page loads on the same site, and do not open many pages of one site at once or from parallel sessions.
+
+- Each box has `pace`, reported by `boxes_list` and `box_info`. At `natural` (the default) TrumanBox adds short pauses before page loads, clicks and typing; they cost nothing when you already took that long. `fast` adds none.
+- Switch it yourself when the work calls for it: `box_update {box, pace}` for the box, or `pace` on a single `browser_navigate`, `browser_click`, `browser_type`, `screen_click` or `screen_type` call. Natural for signed-in, sensitive or touchy sites; fast for your own local pages, documentation and bulk reading of public pages.
+- If a site pushes back on the traffic itself (an "unusual traffic" or access-denied page, a 403 or 429, a captcha that keeps coming back, a sign-in wall that was not there before): stop, do not reload or retry in a loop, call `box_view`, tell the person what the site showed and wait.
