@@ -47,6 +47,24 @@ def test_ordinary_pages_stay_open(url):
     assert not guard.is_credential_page(url)
 
 
+@pytest.mark.parametrize("url", [
+    "http://127.0.0.1:9202/json/list", "http://127.1:9201/", "http://2130706433:9201/json", "http://0x7f.1:9201",
+    "http://0.0.0.0:9203/json/version", "http://localhost:9201/", "http://box.localhost:9201/", "ws://127.0.0.1:9201/x",
+    "http://[::1]:9201/", "http://[::ffff:127.0.0.1]:9201/", "view-source:http://127.0.0.1:9201/json",
+    "http://LOCALHOST.:9201/devtools/inspector.html",
+])
+def test_raw_cdp_ports_are_closed_to_agents(url):
+    assert guard.is_internal_service(url)
+    assert not guard.agent_may_open(url)
+    assert "control port" in guard.refusal(url)
+
+
+@pytest.mark.parametrize("url", ["http://127.0.0.1:18080/", "https://example.com:9201/", "http://10.0.0.1:9201/",
+                                 "http://127.0.0.1:9200/"])
+def test_other_ports_and_hosts_are_not_cdp(url):
+    assert not guard.is_internal_service(url)
+
+
 def test_extra_pages_can_be_allowed(monkeypatch):
     monkeypatch.setenv("TRUMANBOX_AGENT_ALLOW_PAGES", "chrome-extension://abcdef, chrome://inspect")
     assert guard.agent_may_open("chrome-extension://abcdef/popup.html")
@@ -164,6 +182,17 @@ async def test_navigate_to_credential_pages_is_refused(browser_rig):
     r = await a.tool("browser_tabs", {"action": "new", "url": "chrome://settings/passwords"})
     assert r["isError"] and "agents may not open" in r["text"]
     assert not any("settings" in p["url"] for p in (await browser_pages()).values())
+
+
+@aio
+async def test_raw_cdp_is_refused_to_agents(browser_rig):
+    a = await browser_rig.client("cdp-nav")
+    for url in (f"http://127.0.0.1:{CDP_PORT}/json/list", f"http://localhost:{CDP_PORT}/json/version"):
+        r = await a.tool("browser_navigate", {"url": url})
+        assert r["code"] == "page_not_allowed" and "control port" in r["text"], (url, r["text"])
+    r = await a.tool("browser_tabs", {"action": "new", "url": f"http://127.0.0.1:{CDP_PORT}/json/list"})
+    assert r["isError"] and "agents may not open" in r["text"]
+    assert not any(f":{CDP_PORT}/" in p["url"] for p in (await browser_pages()).values())
 
 
 @aio

@@ -69,8 +69,10 @@ If you paste a value into the chat anyway, it has already reached the model's pr
   box's output folder; the console log never leaves that private folder and is deleted when the session ends.
 - **A secret fills only on its sites.** Every secret names its sites (`--site https://app.example.com`;
   `https://*.example.com` takes the domain and its subdomains), or says `--any-site` out loud, which allows any
-  https page and `http://localhost`. `box_fill_secret` refuses (`site_not_allowed`) a field whose page (or
-  frame) is elsewhere, and types nothing. Prefer `--site`: with `--any-site`, a page that steers the agent could
+  https page and `http://localhost`. `box_fill_secret` refuses (`site_not_allowed`) a field whose page is
+  elsewhere, and types nothing. For a field inside a frame, every page from the tab down to the field must be
+  among the sites (a login page framed by another site is refused). Where the focus is gets checked before every
+  key, outside the page's reach: a page cannot pass itself off as an allowed site or move the focus elsewhere. Prefer `--site`: with `--any-site`, a page that steers the agent could
   have your value typed into its own form. Listings show `any_site` when it is set.
 - **Typed like a person.** The value is typed key by key (each key fires the page's key handlers, so input
   masks and validators work). At natural pace it takes as long as a person typing, at most a few seconds.

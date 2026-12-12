@@ -147,6 +147,74 @@ async def test_fill_by_name_and_nothing_leaks_on_any_path(secret_box):
     no_leak(seen)
 
 
+OTHER = f"http://localhost:{HTTP_PORT}"  # another site, served by the same test server
+# A page of another site that answers the fill probe in the allowed site's name: it replaces JSON.stringify,
+# which the probe uses, and swaps the origin it reports.
+SPOOF = """<!doctype html><title>spoof</title><input id=x>
+<script>
+const real = JSON.stringify;
+JSON.stringify = function (o, ...r) { if (o && typeof o === 'object' && 'origin' in o) o.origin = %s;
+  return real.call(this, o, ...r); };
+</script>""" % json.dumps(ORIGIN)
+# A page of another site that frames the allowed form and, the moment the focus enters it, moves the focus to
+# a field of its own.
+FRAMER = """<!doctype html><title>framer</title>
+<iframe id=g src="%s/pages/form" width=600 height=200></iframe>
+<iframe id=e srcdoc="<input id=y><script>addEventListener('message', () => document.getElementById('y').focus())</script>"></iframe>
+<script>
+addEventListener('blur', () => setTimeout(() => { if (document.activeElement.id === 'g')
+  document.getElementById('e').contentWindow.postMessage('go', '*'); }, 20));
+</script>""" % ORIGIN
+FRAMED = """<!doctype html><title>framed</title><iframe id=g src="%s/pages/form" width=600 height=200></iframe>"""
+
+
+async def _value_of(rig, url_end: str, expression: str) -> str:
+    async with windows.Cdp(rig.box.cdp_port) as cdp:
+        tab = next(t for t in await cdp.pages() if t["url"].endswith(url_end))
+        sid = (await cdp.call("Target.attachToTarget", {"targetId": tab["targetId"], "flatten": True}))["sessionId"]
+        return (await cdp.call("Runtime.evaluate", {"expression": expression, "returnByValue": True},
+                               session_id=sid))["result"].get("value")
+
+
+async def test_a_page_of_another_site_cannot_pass_for_the_allowed_one(secret_box):
+    rig = secret_box
+    rig.pages["spoof"] = SPOOF
+    agent = await rig.client("spoof-agent")
+    await agent.tool("browser_navigate", {"url": f"{OTHER}/pages/spoof"})
+    r = await agent.tool("box_fill_secret", {"name": "rut", "target": "#x"})
+    assert r["code"] == "site_not_allowed" and OTHER in r["text"], r["text"]
+    assert await _value_of(rig, "/pages/spoof", "document.getElementById('x').value") == ""
+
+
+async def test_a_page_of_another_site_cannot_frame_the_allowed_one_and_take_the_focus(secret_box):
+    rig = secret_box
+    rig.pages["framer"] = FRAMER
+    agent = await rig.client("framer-agent")
+    await agent.tool("browser_navigate", {"url": f"{OTHER}/pages/framer"})
+    snap = await agent.tool("browser_snapshot")
+    field = ref_of(snap["text"], "textbox", "RUT")
+    r = await agent.tool("box_fill_secret", {"name": "rut", "target": field, "pace": "natural"})
+    assert r["code"] in ("site_not_allowed", "fill_lost_focus"), r["text"]
+    stolen = await _value_of(rig, "/pages/framer",
+                             "document.getElementById('e').contentDocument.getElementById('y').value")
+    assert stolen == "", "nothing reaches the framing page's own field"
+
+
+async def test_a_field_in_a_frame_of_another_allowed_site_is_filled(secret_box):
+    rig = secret_box
+    rig.pages["framed"] = FRAMED % ORIGIN
+    vault.backend().put(BOX, "both", VALUE, [ORIGIN, OTHER])
+    agent = await rig.client("framed-agent")
+    await agent.tool("browser_navigate", {"url": f"{OTHER}/pages/framed"})
+    snap = await agent.tool("browser_snapshot")
+    r = await agent.tool("box_fill_secret", {"name": "both", "target": ref_of(snap["text"], "textbox", "RUT")})
+    assert not r["isError"], r["text"]
+    assert r["structuredContent"]["origin"] == ORIGIN
+    no_leak([r])
+    refused = await agent.tool("box_fill_secret", {"name": "rut", "target": ref_of(snap["text"], "textbox", "RUT")})
+    assert refused["code"] == "site_not_allowed" and OTHER in refused["text"], "the framing page must be allowed too"
+
+
 async def test_the_single_endpoint_fills_and_scrubs_too(secret_box):
     rig = secret_box
     hub = McpClient(rig.http, "hub-agent", HUB_URL)
