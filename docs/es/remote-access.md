@@ -150,10 +150,16 @@ controles táctiles.
 | Arrastrar dos dedos | Mueve la vista acercada |
 | Tocar dos veces con dos dedos | Vuelve a ajustar a la ventana (el botón de ajustar de la barra de arriba hace lo mismo) |
 | **Clic derecho** en la barra | El próximo toque es un clic derecho |
+| **Seleccionar**, después mantener y mover | Apretar, mantener, mover y soltar, en pasos cortos: deslizadores y arrastrar y soltar |
+| **Fijar** en la barra | Dos dedos dejan de hacer zoom, para que un arrastre no se tome como pellizco |
+| **2×** en la barra | El doble del tamaño ajustado alrededor de tu último toque; otra vez para ajustar |
 
 El botón del teclado abre el teclado del teléfono; lo que escribes va a la box, con tildes y `ñ` (las letras fuera del ASCII simple pasan por el portapapeles de la box, así que reemplazan lo que tenía). La barra
 también tiene Enter, Borrar, Tab y Esc, que a algunos teclados de teléfono les faltan. Para pegar un texto largo,
 usa **Pegar** en la barra de arriba.
+
+Cuando un agente te pide algo puntual (una aprobación, un código, un paso en la pantalla), puede mandarte una
+página más corta hecha para eso: ver [Responderle a un agente desde el teléfono](handoff.md).
 
 ## Conectar agentes desde otra máquina
 

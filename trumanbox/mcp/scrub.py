@@ -30,6 +30,7 @@ from .. import config, vault
 _SEP = r"(?:[\s.\-_/]|%2[dDeEfF]|%20|\+)?"
 FLEX_MIN = 6       # values with at least this many letters and digits also match with separators
 PASSWORD_LABEL = "[password]"
+CODE_LABEL = "[code]"
 _SKIP_KEYS = {"data", "blob"}  # base64 of images, audio and binary resources
 
 
@@ -118,6 +119,8 @@ def items_for_scope(scope: frozenset | None) -> list[tuple[str, str, tuple[str, 
     for box in names:
         visible = scope is None or box in scope
         items += [(label(name if visible else None), value, (box, name)) for name, value in vault.values(box)]
+    from .. import handoff  # one-time codes the person typed through a handoff page, for a few minutes
+    items += [(CODE_LABEL, value, None) for _box, value in handoff.codes()]
     return items
 
 

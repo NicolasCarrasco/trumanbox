@@ -4,7 +4,7 @@ import { api, ApiError, NAME_RE, isWorking } from "./api.js";
 import { t, onLangChange } from "./i18n.js";
 import { h, clear, icon, mark, prefsControls, spinner, toast, openDialog, field } from "./ui.js";
 import { alertText } from "./vault.js";
-import { Gestures, pinchView, transformPoint, scrollFor, fitZoom, wheelDelta, charKeysym, textDiff, ZOOM_MAX, LONG_MS } from "./touch.js";
+import { Gestures, pinchView, transformPoint, scrollFor, fitZoom, wheelDelta, charKeysym, textDiff, steps, zoomAround, ZOOM_MAX, LONG_MS } from "./touch.js";
 
 const NOVNC_RFB = "/novnc/core/rfb.js";
 const MAX_RETRY_S = 10;
@@ -425,7 +425,15 @@ const touch = {
   pinch: null,
   frame: 0,
   last: null, // previous point of a one-finger scroll
+  lock: false, // two fingers do nothing: a drag on a slider is not taken for a pinch
+  held: null, // the point of a press-hold-move drag (drag mode), while the button is down
+  at: null, // the last point a finger touched: where 2x zooms
 };
+
+/** Move the pointer from `a` to `b` in small steps, button held: what a slider or a drop target expects. */
+function smoothMove(a, b) {
+  for (const p of steps(a, b)) mouse("mousemove", p, 0, 1);
+}
 
 // While the person drags, noVNC lays a full-window element over the page and listens on it for the
 // release (util/events.js setCapture). Our events have to go where a real mouse's would.
@@ -501,7 +509,7 @@ function commitView(z, want) {
 }
 
 const gestures = new Gestures({
-  pressStart: (p) => showRing(p),
+  pressStart: (p) => ((touch.at = p), showRing(p)),
   pressCancel: hideRing,
   tap: (p) => click(p, useRight()),
   longPress: (p) => {
@@ -509,6 +517,13 @@ const gestures = new Gestures({
     window.setTimeout(() => ((ring.hidden = true), ring.classList.remove("fired")), 250);
     if (navigator.vibrate) navigator.vibrate(25);
     if (useRight()) return click(p, true);
+    if (touch.drag) {
+      // Drag mode: holding is grabbing. The button stays down until the finger lifts (longMove, longEnd).
+      mouse("mousemove", p);
+      mouse("mousedown", p, 0, 1);
+      touch.held = p;
+      return;
+    }
     click(p);
     // Chromium does not count two clicks with the same timestamp as a double click: let the clock move.
     const rfb = v.rfb;
@@ -521,8 +536,23 @@ const gestures = new Gestures({
       mouse("mousedown", p, 0, 1);
     }
   },
+  longMove: (p) => {
+    if (!touch.held) return;
+    smoothMove(touch.held, p);
+    touch.held = p;
+  },
+  longEnd: (p) => {
+    if (!touch.held) return;
+    smoothMove(touch.held, p);
+    mouse("mouseup", p, 0, 0);
+    touch.held = null;
+  },
   dragMove: (p, start) => {
-    if (touch.drag) return mouse("mousemove", p, 0, 1);
+    if (touch.drag) {
+      smoothMove(touch.last, p);
+      touch.last = p;
+      return;
+    }
     const canvas = canvasEl();
     const scale = canvas && canvas.width ? canvas.getBoundingClientRect().width / canvas.width : 1;
     const d = wheelDelta(p.x - touch.last.x, p.y - touch.last.y, scale);
@@ -533,6 +563,7 @@ const gestures = new Gestures({
     if (touch.drag) mouse("mouseup", p, 0, 0);
   },
   pinchStart: (m0, d0) => {
+    if (touch.lock) return;
     const canvas = canvasEl();
     if (!canvas || !canvas.width) return;
     const r = scroll.getBoundingClientRect();
@@ -562,8 +593,23 @@ const gestures = new Gestures({
     commitView(pin.view.z, transformPoint(pin.view, pin.o, { x: pin.c0.left, y: pin.c0.top }));
     paintZoom();
   },
-  doubleTwoTap: () => setZoom("fit"),
+  doubleTwoTap: () => !touch.lock && setZoom("fit"),
 });
+
+/** 2x around the last touch (or the middle of the view), or back to fit when already zoomed in. */
+function zoomTwice() {
+  const canvas = canvasEl();
+  if (!canvas || !canvas.width) return;
+  const fit = fitNow();
+  const c = canvas.getBoundingClientRect();
+  const now = (c.width / canvas.width) * 100;
+  if (now > fit * 1.5) return setZoom("fit");
+  const r = scroll.getBoundingClientRect();
+  const p = touch.at || { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  const z = Math.min(ZOOM_MAX, fit * 2);
+  commitView(z, zoomAround({ x: c.left, y: c.top }, p, z / now));
+  paintZoom();
+}
 
 function onTouch(e) {
   // Ours, not noVNC's (its handler would turn a pinch into Ctrl+wheel inside the box) nor the page's.
@@ -693,8 +739,10 @@ const touchBtn = (onclick) => {
 const kbdBtn = touchBtn(() => (kbdOpen() ? kbd.blur() : kbd.focus()));
 const keyBtns = ["Enter", "Backspace", "Tab", "Escape"].map((k) => [k, touchBtn(() => sendKeysym(KEYS[k], KEY_CODES[k]))]);
 const dragBtn = touchBtn(() => ((touch.drag = !touch.drag), paintTouchbar()));
+const lockBtn = touchBtn(() => ((touch.lock = !touch.lock), paintTouchbar()));
+const zoom2Btn = touchBtn(zoomTwice);
 const rightBtn = touchBtn(() => ((touch.right = !touch.right), paintTouchbar()));
-const touchbar = h("nav", { class: "viewer-touchbar" }, kbdBtn, ...keyBtns.map(([, b]) => b), h("span", { class: "bar-spacer" }), dragBtn, rightBtn, kbd);
+const touchbar = h("nav", { class: "viewer-touchbar" }, kbdBtn, ...keyBtns.map(([, b]) => b), h("span", { class: "bar-spacer" }), zoom2Btn, lockBtn, dragBtn, rightBtn, kbd);
 
 function paintTouchbar() {
   touchbar.setAttribute("aria-label", t("viewer.touch.bar"));
@@ -712,7 +760,9 @@ function paintTouchbar() {
   for (const [k, btn] of keyBtns) label(btn, glyph[k], `viewer.touch.key.${k.toLowerCase()}`);
   label(dragBtn, t(touch.drag ? "viewer.touch.select" : "viewer.touch.scroll"), "viewer.touch.drag.hint", touch.drag);
   label(rightBtn, t("viewer.touch.right"), "viewer.touch.right.hint", touch.right);
-  for (const b of [kbdBtn, dragBtn, rightBtn, ...keyBtns.map(([, b]) => b)]) b.disabled = v.phase !== "connected";
+  label(lockBtn, t("viewer.touch.lock"), "viewer.touch.lock.hint", touch.lock);
+  label(zoom2Btn, t("viewer.touch.zoom2"), "viewer.touch.zoom2.hint");
+  for (const b of [kbdBtn, dragBtn, rightBtn, lockBtn, zoom2Btn, ...keyBtns.map(([, b]) => b)]) b.disabled = v.phase !== "connected";
 }
 
 function touchHint() {
@@ -723,6 +773,37 @@ function touchHint() {
     return;
   }
   toast(t("viewer.touch.hint"));
+}
+
+// ----- a handoff: the person came from an agent's request (/h/<id>) to do a step here -----
+
+const handoffId = (/^[a-z2-9]{10}$/.exec(new URLSearchParams(window.location.search).get("handoff") || "") || [])[0] || "";
+const handoffEl = h("div", { class: "viewer-handoff", role: "region", hidden: true });
+
+async function showHandoff() {
+  if (!handoffId) return;
+  let item;
+  try {
+    item = await api.handoff(handoffId);
+  } catch {
+    return;
+  }
+  if (item.box !== box || item.status !== "pending") return;
+  const done = h("button", { class: "btn primary small", type: "button" }, icon("check", 16), t("viewer.handoff.done"));
+  done.addEventListener("pointerdown", (e) => e.preventDefault());
+  done.addEventListener("click", async () => {
+    done.disabled = true;
+    try {
+      await api.answerHandoff(handoffId, "done");
+      if (navigator.vibrate) navigator.vibrate(20);
+    } catch {
+      /* answered elsewhere, or expired: the request page says which */
+    }
+    window.location.assign(`/h/${handoffId}`);
+  });
+  handoffEl.setAttribute("aria-label", t("viewer.handoff.label"));
+  clear(handoffEl).append(icon("hand", 16), h("span", { class: "viewer-handoff-text" }, item.text || t(`handoff.default.${item.kind}`)), done);
+  handoffEl.hidden = false;
 }
 
 // ----- start -----
@@ -739,6 +820,8 @@ paintBar();
 onLangChange(paintBar);
 connect();
 stage.append(elsewhereEl, alertsEl, ring);
+document.body.insertBefore(handoffEl, stage);
+showHandoff();
 document.body.insertBefore(touchbar, document.getElementById("toasts"));
 paintTouchbar();
 onLangChange(paintTouchbar);

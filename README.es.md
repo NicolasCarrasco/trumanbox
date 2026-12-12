@@ -285,7 +285,8 @@ solo sus pestañas, más las propias. Cada herramienta de box lleva un argumento
 | `box_info` | Nombre, propósito y ajuste de autonomía de la box, los [ajustes](docs/es/settings.md) que los agentes pueden leer, dónde quedan las descargas y los archivos generados, el enlace del visor, la dirección RDP y quién más la está usando |
 | `box_secrets`, `box_fill_secret` | [Secretos de la box](docs/es/secrets.md): los nombres de los datos que guardaste para una box, y completar uno en un campo por nombre. El agente nunca ve el valor: cada resultado de herramienta se limpia de él, y tu visor muestra cada uso como acción delicada |
 | `box_request_secret` | Pedirte un secreto que la box no tiene: devuelve un enlace al formulario del panel, ya lleno, donde escribes el valor. Las contraseñas nunca pasan por el chat |
-| `box_view` | Traspaso a una persona: trae la ventana del agente al frente, retiene la pantalla y devuelve el enlace del visor y la dirección RDP |
+| `box_view` | Traspaso a una persona: trae la ventana del agente al frente, retiene la pantalla y devuelve el enlace del visor y la dirección RDP. Con `ask` (`approve`, `code`, `takeover`) devuelve además una página pensada para tu teléfono |
+| `box_handoff_status` | Leer tu respuesta a un pedido de `box_view`: pendiente, aprobado, rechazado, listo o vencido. Nunca un código |
 | `box_focus`, `box_exclusive` | Tomar o devolver la pantalla; en casos raros, reservar la box para una sola sesión |
 | `box_revive` | Revisa la pantalla y el navegador y reinicia solo lo que está caído, sin tocar el perfil |
 | `box_release` | Cierra las ventanas de la sesión cuando termina el trabajo, en una box o en todas |

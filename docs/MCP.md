@@ -9,7 +9,7 @@ sessions work, which protocol revisions are served and why. The interfaces and t
 
 `/mcp` exposes five tools that manage the installation (`boxes_list`, `box_create`, `box_update`,
 `box_sleep`, `box_wake`) and every tool of a box (`browser_*`, `screen_*`, `box_info`, `box_note`, `box_secrets`,
-`box_fill_secret`, `box_request_secret`, `box_release`,
+`box_fill_secret`, `box_request_secret`, `box_handoff_status`, `box_release`,
 `box_view`, `box_focus`, `box_exclusive`, `box_revive`) with one more required argument, `box`. The gateway
 takes `box` out of the arguments and hands the rest to that box, so inside a box nothing changed.
 
@@ -106,6 +106,15 @@ The person stores values per box ([secrets.md](secrets.md), `trumanbox/vault.py`
   the form, filled in, behind the panel's login. The message tells the agent to give the person the link and
   never to ask for the value in the chat. Wakes nothing, opens no session; a box token reaches only its boxes.
   A note that holds a stored value is refused.
+- `box_view {ask?, question?}`: with `ask` (`approve`, `code` or `takeover`) it also records a handoff request
+  (`trumanbox/handoff.py`, in `/data/handoff/requests.json`: box, kind, the agent's one line, the page's origin,
+  session, time, status) and answers `handoff_id` and `handoff_url`, the page `/h/<id>` behind the panel's login,
+  made for a phone. The agent puts that link in its reply to the person. See [handoff.md](handoff.md).
+- `box_handoff_status {id}`: `{id, box, kind, text, site, status, note, at, answered_at, message}`, status
+  `pending`, `approved`, `denied`, `done` or `expired` (after 30 min). Never a code's value: a code typed on the
+  page goes into the box's focused field and is scrubbed from results as `[code]` for 10 minutes. Only the
+  panel session answers (`POST /api/handoff/<id>`, `POST /api/handoff/<id>/code`): an agent token gets 401, so an
+  agent cannot approve its own request. Wakes nothing, opens no session.
 - Every fill is a **sensitive action** (`trumanbox/alerts.py`): the box's `/data/events/<box>.json` gets
   `{at, kind: "secret_filled", secret, origin, who, field}`, and `kind: "submit_after_fill"` when the same session
   clicks, presses Enter or types with `submit` within 2 minutes. The viewer and the panel show them; nothing is

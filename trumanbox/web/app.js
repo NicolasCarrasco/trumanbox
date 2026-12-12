@@ -129,7 +129,7 @@ function secretLink() {
 /** Where to go after signing in: only our own viewer pages are accepted. */
 function nextPath() {
   const next = new URLSearchParams(window.location.search).get("next") || "";
-  return /^\/viewer\/[a-z][a-z0-9-]{0,23}$/.test(next) ? next : "";
+  return /^\/(viewer\/[a-z][a-z0-9-]{0,23}|h\/[a-z2-9]{10})$/.test(next) ? next : "";
 }
 
 async function boot() {

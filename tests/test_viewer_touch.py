@@ -189,3 +189,34 @@ def test_the_viewer_uses_its_own_touch_handling_and_says_it_in_both_languages():
     i18n = (ROOT / "trumanbox/web/i18n.js").read_text()
     for key in ("viewer.touch.keyboard", "viewer.touch.right", "viewer.touch.select", "viewer.touch.hint"):
         assert i18n.count(f'"{key}":') == 2, key
+
+
+def test_hold_then_move_is_a_press_hold_drag_for_sliders():
+    got = run(RECORDER + """
+      on.longMove = (p) => log.push(["longMove", p]);
+      on.longEnd = (p) => log.push(["longEnd", p]);
+      g.start(1, 50, 60, now); advance(T.LONG_MS); g.move(1, 90, 61); g.move(1, 150, 62); g.end(1, 150, 62, now);
+      console.log(JSON.stringify({ kinds: kinds(), last: log[log.length - 1][1] }));
+    """)
+    assert got["kinds"] == ["pressStart", "longPress", "longMove", "longMove", "longEnd"]
+    assert got["last"] == {"x": 150, "y": 62}
+
+
+def test_a_drag_reaches_the_box_in_small_steps():
+    got = run("""
+      const s = T.steps({ x: 0, y: 0 }, { x: 30, y: 40 }, 4);
+      const gaps = s.map((p, i) => Math.hypot(p.x - (i ? s[i - 1].x : 0), p.y - (i ? s[i - 1].y : 0)));
+      console.log(JSON.stringify({ n: s.length, last: s[s.length - 1], max: Math.max(...gaps), one: T.steps({x:1,y:1},{x:1,y:1}).length }));
+    """)
+    assert got["n"] == 13 and got["last"] == {"x": 30, "y": 40} and got["max"] <= 4
+    assert got["one"] == 1, "no movement still ends on the point"
+
+
+def test_zooming_twice_keeps_the_touched_point_in_place():
+    got = run("""
+      const c = { x: 10, y: 20 }, p = { x: 110, y: 220 };
+      const to = T.zoomAround(c, p, 2);
+      // the point was 100, 200 px from the corner; at 2x it is 200, 400 from the new corner
+      console.log(JSON.stringify({ to, under: { x: to.x + (p.x - c.x) * 2, y: to.y + (p.y - c.y) * 2 } }));
+    """)
+    assert got["under"] == {"x": 110, "y": 220}

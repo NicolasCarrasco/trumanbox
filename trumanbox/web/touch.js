@@ -7,6 +7,7 @@
 //   one finger tap            left click where the finger was
 //   one finger long press     double click (after LONG_MS; the viewer shows a ring and vibrates)
 //   one finger drag           scroll the page in the box (wheel), or press-move-release in "select" mode
+//   hold, then move           in "select" mode: press, hold, move and release (sliders, drag and drop)
 //   two fingers pinch / drag  zoom and pan the VIEW (the viewer's own scale, the box does not change)
 //   two-finger double tap     back to fit
 //
@@ -74,6 +75,23 @@ export function wheelDelta(dx, dy, scale) {
   return { dx: -dx * k, dy: -dy * k };
 }
 
+/**
+ * Points between `a` and `b`, at most `step` client pixels apart (b included, a not), so a drag reaches the
+ * box as a steady motion: slider checks and drag-and-drop lists follow the pointer, not jumps.
+ */
+export function steps(a, b, step = 4) {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step));
+  return Array.from({ length: n }, (_, i) => ({ x: a.x + ((b.x - a.x) * (i + 1)) / n, y: a.y + ((b.y - a.y) * (i + 1)) / n }));
+}
+
+/**
+ * The view that zooms by `k` around client point `p`: where the canvas's top-left corner `c` (client px)
+ * must go so the point under the finger stays under it.
+ */
+export function zoomAround(c, p, k) {
+  return { x: p.x - (p.x - c.x) * k, y: p.y - (p.y - c.y) * k };
+}
+
 /** The X keysym for one character: Latin-1 maps to itself, the rest to the Unicode keysym range. */
 export function charKeysym(ch) {
   const cp = ch.codePointAt(0);
@@ -99,7 +117,8 @@ export function textDiff(before, after) {
 /**
  * Turns touch points into gestures. Feed it start/move/end/cancel with the touch id, client x, y and the
  * time; it calls `on.<name>(...)`: pressStart(p), pressCancel(), tap(p), longPress(p), dragStart(p),
- * dragMove(p, start), dragEnd(p), pinchStart(m, d), pinchMove(m, d), pinchEnd(), twoTap(), doubleTwoTap().
+ * dragMove(p, start), dragEnd(p), longMove(p), longEnd(p), pinchStart(m, d), pinchMove(m, d), pinchEnd(), twoTap(),
+ * doubleTwoTap().
  * `timers` is { set(fn, ms) -> id, clear(id) }, so tests can run the clock by hand.
  */
 export class Gestures {
@@ -178,6 +197,8 @@ export class Gestures {
     } else if (this.state === "pinch") {
       const { m, d } = this.pair();
       this.emit("pinchMove", m, d);
+    } else if (this.state === "long") {
+      this.emit("longMove", { x, y }); // a finger held, then moved: press-hold-move (drag mode uses it)
     }
   }
 
@@ -195,6 +216,7 @@ export class Gestures {
       this.emit("dragEnd", { x: p.x, y: p.y });
       this.state = "done";
     } else if (this.state === "long") {
+      this.emit("longEnd", { x: p.x, y: p.y });
       this.state = "done";
     } else if (this.state === "two") {
       if (!cancelled && t - this.twoAt <= TWO_TAP_MS) {
