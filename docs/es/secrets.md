@@ -290,10 +290,10 @@ agentes (la persona en el visor abre todo esto como siempre):
   guardan las contraseñas y las sesiones.
 - `browser_run_code_unsafe` no se ofrece: su código corre en el proceso de Playwright, fuera de la página, y
   puede leer cualquier archivo que lea el servicio de TrumanBox (otras boxes, la llave de la bóveda). Con
-  `TRUMANBOX_ALLOW_RUN_CODE=1` vuelve a ofrecerse, solo para agentes a los que les confiarías la instalación
+  el ajuste `allow_run_code` ([settings.md](settings.md)) o `TRUMANBOX_ALLOW_RUN_CODE=1` vuelve a ofrecerse, solo para agentes a los que les confiarías la instalación
   entera.
 
-`TRUMANBOX_AGENT_ALLOW_PAGES` (separadas por comas, por ejemplo `chrome-extension://<id>`) les abre más páginas
+El ajuste `agent_allow_pages` (o `TRUMANBOX_AGENT_ALLOW_PAGES`, separadas por comas, por ejemplo `chrome-extension://<id>`) les abre más páginas
 internas a los agentes. Las páginas de credenciales no se pueden abrir así. Una política del navegador
 (`URLBlocklist`) habría sido más simple, pero también le bloquea esas páginas a la persona.
 

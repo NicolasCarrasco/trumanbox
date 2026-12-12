@@ -25,7 +25,7 @@ from urllib.parse import urlencode
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from .. import __version__, alerts, config, logins, memory, vault
+from .. import __version__, alerts, config, logins, memory, settings, vault
 from . import guard, lean, pace, scrub, windows
 from .windows import SCREEN_FOCUS_SECONDS, SCREEN_GRACE_SECONDS, BoxError
 
@@ -428,8 +428,8 @@ async def _wake(session: "Session", name: str) -> None:
 
 def _check_browser_call(session: "Session", name: str, args: dict) -> None:
     """Refuse what would hand the agent the browser's saved credentials (see guard.py)."""
-    from .session import HIDDEN_TOOLS
-    if name in HIDDEN_TOOLS:
+    from .session import hidden_tools
+    if name in hidden_tools():
         raise BoxError("not_allowed", f"{name} is not available in TrumanBox: it runs code outside the page. "
                                       f"Use browser_evaluate, which runs in the page.", tool=name)
     if name == "browser_navigate" and isinstance(args.get("url"), str) and not guard.agent_may_open(args["url"]):
@@ -564,6 +564,7 @@ async def describe(gateway: "Gateway", cfg: config.Config, box: config.Box, sess
         "autonomy_rule": autonomy_rule(box),
         "pace": pace.effective(box.pace),
         "pace_rule": pace.rule(pace.effective(box.pace)),
+        "settings": settings.for_agent(box.name),  # read only: the person changes them (settings.json, panel)
         "session": mine,
         "state": status,
         "browser_up": status == "running",
@@ -1816,6 +1817,8 @@ async def _box_update(hub: "HubSession", args: dict) -> dict:
         cfg, box = await hub.gateway.manager.change_box(box.name, args)
     except KeyError:
         raise BoxError("unknown_box", f"There is no box named '{box.name}' any more.") from None
+    except config.Pinned as e:
+        raise BoxError("setting_pinned", f"Could not change the box: {e}.") from e
     except ValueError as e:
         raise BoxError("invalid_arguments", f"Could not change the box: {e}.") from e
     log.info("%s: %s changed by %s (session %s)", box.name, ", ".join(sorted(args)), hub.client, hub.id)

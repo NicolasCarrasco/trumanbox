@@ -28,7 +28,27 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   in the box's settings, with `trumanbox memory <box> --site-note SITE TEXT` or `PATCH` `site_notes`; agents with
   `box_note {site, note, scope: "site"}`. Same secret checks as the box notes. Agents are also told to check on
   screen that the selected account is the intended one before confirming an account chooser or a sign-in.
-
+- **Settings file: `/data/settings.json`.** One JSON file for your preferences, with a JSON Schema
+  (`docs/settings.schema.json`, referenced by `"$schema"`) so editors complete keys and flag mistakes. Global keys
+  and per-box overrides (`"boxes": {"<box>": {...}}`). It brings in existing knobs: pace, autonomy and pointer of new
+  boxes, the screenshot quality agents get (`image_quality`), sleep timeout, screen size (now also per box), memory pressure, panel language, `allow_run_code`,
+  `agent_allow_pages`, sensitive-action alerts on or off, vault auto-lock, and the activity log. Order: `TRUMANBOX_*`
+  > settings.json per box > settings.json > what the panel or an agent stored > default; every existing environment
+  variable keeps working. A box value set in the file is pinned: the panel and `box_update` cannot change it (HTTP
+  `409`, MCP `setting_pinned`). Changes apply without a restart (the file is re-read when it changes; `screen` when the
+  box starts again). Unknown keys warn and wrong values fall back, each logged once; nothing in the file can stop the
+  daemon. Edit it in the panel's new **Settings** view (a form for the common keys, for all boxes or one, and the raw
+  JSON with **Check**), with `trumanbox settings show|get|set|unset|path|validate`, or in the volume. Panel session
+  only: an agent token gets `401`. Agents read the values that concern them in `box_info` (`settings`), never a
+  security setting. See [docs/settings.md](docs/settings.md).
+- **Activity log, privacy first.** One JSON line per MCP tool call, from any client: time, box, session, client
+  name, tool, the site's origin only (scheme and host: no path, query or fragment), the element's role (`button`, not
+  its label), the secret's name for `box_fill_secret`, the number of uploaded files, result (`ok` or the error code),
+  duration and a rough token estimate. Never typed text, form values, secret values, page text, snapshots,
+  screenshots, full URLs, cookies, tokens, upload paths or evaluated code; every line also goes through the
+  stored-secret scrubber. Kept in `/data/activity/` (0600) within `activity.max_mb` (15 MB) and `activity.max_days`
+  (7). The panel's **Activity** view (global, or per box from each card) filters by box, agent, tool and errors,
+  downloads JSONL and clears; `trumanbox activity [--box] [--since] [--errors] [--follow] [--json]` on the command line.
 - **Box secrets: the agent fills a value by name and never sees it.** You store a value per box (an ID number,
   a password) with `trumanbox secret set <box> <name> --site https://...` (or an explicit `--any-site`), which reads it from standard input
   or a hidden prompt, or with the panel session's `PUT /api/boxes/<box>/vault/<name>`; agents cannot store,

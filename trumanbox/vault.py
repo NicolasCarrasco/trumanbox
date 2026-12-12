@@ -410,12 +410,14 @@ def status() -> dict:
     """``{passphrase, locked, auto_lock_minutes, locks_at}``: what the panel shows. Never a key."""
     if not passphrase_mode():
         return {"passphrase": False, "locked": False, "auto_lock_minutes": 0, "locks_at": None}
+    from . import settings
+    fixed = settings.get("vault.auto_lock_minutes")  # settings.json or the environment win over the panel's choice
     try:
-        minutes = int(_read_wrapped().get("auto_lock_minutes") or 0)
+        minutes = int(_read_wrapped().get("auto_lock_minutes") or 0) if fixed is None else int(fixed)
     except VaultError:
         minutes = 0
     open_ = _unlocked["key"] is not None
-    return {"passphrase": True, "locked": not open_, "auto_lock_minutes": minutes,
+    return {"passphrase": True, "locked": not open_, "auto_lock_minutes": minutes, "auto_lock_fixed": fixed is not None,
             "locks_at": int(_unlocked["used"] + minutes * 60) if open_ and minutes else None}
 
 

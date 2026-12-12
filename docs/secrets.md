@@ -272,10 +272,12 @@ these as usual):
 - `browser_file_upload` refuses files in the box's profile (`path_not_allowed`): `Login Data` and `Cookies`
   hold the saved passwords and sessions.
 - `browser_run_code_unsafe` is not offered: its code runs in the Playwright process, outside the page, and can
-  read any file the TrumanBox service can (other boxes, the vault's key). Set `TRUMANBOX_ALLOW_RUN_CODE=1` to
-  offer it again, only for agents you trust with the whole installation.
+  read any file the TrumanBox service can (other boxes, the vault's key). The setting `allow_run_code`
+  ([settings.md](settings.md), or `TRUMANBOX_ALLOW_RUN_CODE=1`) offers it again, only for agents you trust with
+  the whole installation.
 
-`TRUMANBOX_AGENT_ALLOW_PAGES` (comma-separated, for example `chrome-extension://<id>`) opens more internal
+The setting `agent_allow_pages` (or `TRUMANBOX_AGENT_ALLOW_PAGES`, comma-separated, for example
+`chrome-extension://<id>`) opens more internal
 pages to agents. Credential pages cannot be opened this way. A browser policy (`URLBlocklist`) would have been
 simpler, but it blocks those pages for the person too.
 

@@ -24,7 +24,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import api, config, secrets, vault
+from . import activity, api, config, secrets, settings, vault
 
 
 def _url() -> str:
@@ -370,6 +370,164 @@ def cmd_secret(args) -> None:
     print(f"secret {saved['name']} stored in box {args.box}; agents may fill it on: {_where(saved)}")
 
 
+def _setting(key: str):
+    spec = settings.BY_KEY.get(key)
+    if spec is None:
+        sys.exit(f"trumanbox: unknown setting {key!r} (trumanbox settings show lists them)")
+    return spec
+
+
+def _settings_box(name: str | None) -> str | None:
+    if name is not None and name not in config.load().boxes:
+        print(f"trumanbox: note: there is no box named {name!r} yet; the setting waits for it", file=sys.stderr)
+    return name
+
+
+def cmd_settings(args) -> None:
+    """Works on the file directly (the daemon reads it again when it changes), so it also works while the
+    daemon is stopped."""
+    what = args.settings_command
+    if what == "path":
+        print(settings.path())
+        return
+    if what == "validate":
+        if args.file:
+            try:
+                text = sys.stdin.read() if args.file == "-" else open(args.file).read()
+            except OSError as exc:
+                sys.exit(f"trumanbox: {exc}")
+            problems = settings.check_document(text).problems
+        else:
+            problems = settings.load().problems
+        if args.json:
+            print(json.dumps({"ok": not any(p["level"] == "error" for p in problems), "problems": problems}, indent=2))
+        else:
+            for p in problems:
+                print(f"{p['level']}: {p['message']}")
+            if not problems:
+                print(f"{args.file or settings.path()}: ok")
+        if any(p["level"] == "error" for p in problems):
+            sys.exit(1)
+        return
+    if what == "get":
+        _setting(args.key)
+        value, source = settings.resolve(args.key, args.box) if args.box is None else (
+            settings.effective(args.box)[args.key]["value"], settings.effective(args.box)[args.key]["source"])
+        if args.box is None:
+            eff = settings.effective()[args.key]
+            value, source = eff["value"], eff["source"]
+        print(json.dumps(value) if args.json or not isinstance(value, str) else value)
+        if not args.json:
+            print(f"  (from {_SOURCES[source]})", file=sys.stderr)
+        return
+    if what == "set":
+        spec = _setting(args.key)
+        try:
+            value = settings.parse_value(spec, args.value)
+            settings.set_value(args.key, value, _settings_box(args.box))
+        except settings.Invalid as exc:
+            sys.exit(f"trumanbox: {exc}")
+        where = f"boxes.{args.box}.{args.key}" if args.box else args.key
+        print(f"{where} = {json.dumps(value)} in {settings.path()}")
+        if settings.env_value(args.key) is not settings._UNSET:
+            print(f"note: {spec.env} is set in the environment and wins over the file", file=sys.stderr)
+        if spec.applies != "now":
+            print("note: " + _APPLIES[spec.applies], file=sys.stderr)
+        return
+    if what == "unset":
+        _setting(args.key)
+        try:
+            gone = settings.unset_value(args.key, args.box)
+        except settings.Invalid as exc:
+            sys.exit(f"trumanbox: {exc}")
+        print(("removed " if gone else "was not set: ") + (f"boxes.{args.box}.{args.key}" if args.box else args.key))
+        return
+    # show
+    eff = settings.effective(args.box)
+    loaded = settings.load()
+    if args.json:
+        print(json.dumps({"path": str(settings.path()), "box": args.box, "effective": eff,
+                          "problems": loaded.problems, "spec": settings.spec_doc()}, indent=2))
+        return
+    print(f"{settings.path()}" + ("" if loaded.exists else " (not created yet)")
+          + (f"  -  box {args.box}" if args.box else ""))
+    width = max(len(k) for k in eff)
+    for key, item in eff.items():
+        spec = settings.BY_KEY[key]
+        print(f"  {key:<{width}}  {json.dumps(item['value']):<16} {_SOURCES[item['source']]}"
+              + (f" ({spec.env})" if item["source"] == "env" else ""))
+    for p in loaded.problems:
+        print(f"{p['level']}: {p['message']}")
+
+
+_SOURCES = {"env": "environment", "box": "settings.json, this box", "file": "settings.json",
+            "config": "panel / config.toml", "default": "default"}
+_APPLIES = {"new_boxes": "at the top level this is the default of boxes created from now on; use --box to "
+                         "change an existing box",
+            "restart": "takes effect when the box starts again (trumanbox down <box> && trumanbox up <box>)"}
+
+
+def _print_activity(line: dict) -> None:
+    when = line.get("time", "")[:19].replace("T", " ")
+    result = line.get("result", "")
+    if result == "error":
+        result = f"ERROR {line.get('code', '')}"
+    extra = " ".join(f"{k}={line[k]}" for k in ("role", "secret", "files", "action", "pace") if k in line)
+    print(f"{when}  {line.get('box') or '-':<10} {line.get('client', '')[:24]:<24} {line.get('tool', ''):<22} "
+          f"{line.get('origin') or '-':<32} {result:<6} {line.get('ms', 0):>6}ms"
+          + (f"  ~{line['tokens']}tok" if line.get("tokens") else "") + (f"  {extra}" if extra else ""))
+
+
+def cmd_activity(args) -> None:
+    """Reads the files directly (the daemon is the only writer)."""
+    try:
+        since = activity.parse_since(args.since)
+    except ValueError as exc:
+        sys.exit(f"trumanbox: {exc}")
+    filters = {"box": args.box, "agent": args.agent, "tool": args.tool, "errors": args.errors, "since": since}
+    show = (lambda line: print(json.dumps(line, ensure_ascii=False))) if args.json else _print_activity
+    found = activity.query(limit=args.limit, **filters)["entries"]
+    for line in reversed(found):
+        show(line)
+    if not found and not args.follow and not args.json:
+        st = activity.status()
+        print("no activity" + ("" if st["enabled"] else " (the activity log is off: trumanbox settings set "
+                                                         "activity.enabled true)"), file=sys.stderr)
+    if not args.follow:
+        return
+    log_ = activity.default()
+    seen = {}  # chunk -> bytes already read
+    for p in log_.chunks():
+        seen[p.name] = p.stat().st_size
+    try:
+        while True:
+            time.sleep(1)
+            for p in log_.chunks():
+                try:
+                    size = p.stat().st_size
+                except OSError:
+                    continue
+                start = seen.get(p.name, 0)
+                if size <= start:
+                    seen[p.name] = size
+                    continue
+                with open(p, "rb") as fh:
+                    fh.seek(start)
+                    data = fh.read(size - start)
+                cut = data.rfind(b"\n") + 1
+                seen[p.name] = start + cut
+                for text in data[:cut].decode(errors="replace").splitlines():
+                    try:
+                        line = json.loads(text)
+                    except ValueError:
+                        continue
+                    if activity.matches(line, **{**filters, "since": None}):
+                        show(line)
+                sys.stdout.flush()
+    except KeyboardInterrupt:
+        pass
+
+
 def cmd_passwd(args) -> None:
     if args.stdin:
         password = sys.stdin.readline().rstrip("\n")
@@ -581,6 +739,41 @@ def main(argv: list[str] | None = None) -> None:
     t = vaults.add_parser("lock", help="lock the box secrets now (with a passphrase)")
     t = vaults.add_parser("status", help="whether the box secrets have a passphrase and are locked")
     t.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("settings", help="show or change settings.json: defaults of new boxes, screen size, "
+                                         "activity log, and more (docs/settings.md)")
+    p.set_defaults(run=cmd_settings)
+    st = p.add_subparsers(dest="settings_command", metavar="{show,get,set,unset,path,validate}", required=True)
+    t = st.add_parser("show", help="every setting, its value now and where it comes from")
+    t.add_argument("--box", help="the values for this box")
+    t.add_argument("--json", action="store_true")
+    t = st.add_parser("get", help="one setting's value now")
+    t.add_argument("key")
+    t.add_argument("--box")
+    t.add_argument("--json", action="store_true")
+    t = st.add_parser("set", help="write one setting to settings.json (checked first)")
+    t.add_argument("key")
+    t.add_argument("value", help='JSON or plain text: true, 15, fast, \'["chrome://gpu"]\', null')
+    t.add_argument("--box", help="only for this box (pins it: the panel and agents cannot change it)")
+    t = st.add_parser("unset", help="remove one setting from settings.json")
+    t.add_argument("key")
+    t.add_argument("--box")
+    st.add_parser("path", help="where settings.json is")
+    t = st.add_parser("validate", help="check settings.json (or FILE, - for standard input); exit 1 on errors")
+    t.add_argument("file", nargs="?")
+    t.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("activity", help="what agents did: one line per tool call (no typed text, no page "
+                                         "content, only the site's origin)")
+    p.add_argument("--box")
+    p.add_argument("--agent", help="an MCP client name or a session id")
+    p.add_argument("--tool")
+    p.add_argument("--errors", action="store_true", help="only calls that failed")
+    p.add_argument("--since", help="10m, 2h, 3d or an ISO time")
+    p.add_argument("--limit", type=int, default=50, help="how many past lines to print (default 50)")
+    p.add_argument("--follow", "-f", action="store_true", help="keep printing new lines (Ctrl+C stops)")
+    p.add_argument("--json", action="store_true", help="the raw JSON lines")
+    p.set_defaults(run=cmd_activity)
 
     p = sub.add_parser("passwd", help="set the admin password of the panel")
     p.add_argument("--stdin", action="store_true", help="read the password from standard input")

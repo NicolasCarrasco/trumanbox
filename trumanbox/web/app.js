@@ -2,11 +2,13 @@
 
 import { api, ApiError, NAME_RE } from "./api.js";
 import { SECRET_NAME_RE } from "./vault.js";
-import { t, onLangChange } from "./i18n.js";
+import { t, onLangChange, applyDefaultLang } from "./i18n.js";
 import { h, clear, icon, mark, mascot, prefsControls, spinner, passwordInput, toast, openDialog, field } from "./ui.js";
 import { mountWizard } from "./wizard.js";
 import { mountBay } from "./bay.js";
 import { mountWall } from "./wall.js";
+import { mountSettings } from "./settings.js";
+import { mountActivity } from "./activity.js";
 import { openPasswordDialog } from "./password.js";
 
 const top = document.getElementById("top");
@@ -14,6 +16,16 @@ const main = document.getElementById("main");
 const foot = document.getElementById("foot");
 
 let view = null; // {name, rerender, destroy}
+const PANEL_VIEWS = ["bay", "wall", "settings", "activity"]; // the views of a signed-in person
+
+function hashRoute() {
+  const hash = window.location.hash;
+  if (hash === "#wall") return { name: "wall" };
+  if (hash === "#settings") return { name: "settings" };
+  const m = /^#activity(?:=([a-z][a-z0-9-]{0,23}))?$/.exec(hash);
+  if (m) return { name: "activity", box: m[1] || "" };
+  return { name: "bay" };
+}
 let version = "";
 let retryTimer = 0;
 let minPassword = 8;
@@ -37,7 +49,7 @@ function paintChrome() {
   document.querySelector(".skip").textContent = t("app.skip");
   clear(logoutBtn).append(icon("logout", 15), h("span", { class: "bar-label" }, t("nav.logout")));
   logoutBtn.setAttribute("aria-label", t("nav.logout"));
-  logoutBtn.hidden = !view || (view.name !== "bay" && view.name !== "wall");
+  logoutBtn.hidden = !view || !PANEL_VIEWS.includes(view.name);
   clear(passwordBtn).append(icon("key", 15), h("span", { class: "bar-label" }, t("nav.password")));
   passwordBtn.setAttribute("aria-label", t("nav.password"));
   passwordBtn.title = t("nav.password");
@@ -53,7 +65,7 @@ function paintChrome() {
         mark(20),
         h("b", null, "TrumanBox"),
         version ? h("span", { class: "mono" }, t("app.version", { version })) : null,
-        version && view && (view.name === "bay" || view.name === "wall") ? h("button", { class: "link-btn", type: "button", onclick: checkForUpdates }, t("update.check")) : null,
+        version && view && PANEL_VIEWS.includes(view.name) ? h("button", { class: "link-btn", type: "button", onclick: checkForUpdates }, t("update.check")) : null,
       ),
       h("span", { class: "foot-tagline" }, t("app.tagline")),
       h("span", null, t("app.chromium")),
@@ -137,7 +149,11 @@ async function boot() {
   if (!result.authed) return toLogin();
   const next = nextPath();
   if (next) return window.location.replace(next);
-  if (window.location.hash === "#wall") return show("wall", () => mountWall(main, { state: result.state, onUnauthed: toLogin }));
+  applyDefaultLang(result.state.locale); // settings.json "locale", when this browser has no saved choice
+  const route = hashRoute();
+  if (route.name === "wall") return show("wall", () => mountWall(main, { state: result.state, onUnauthed: toLogin }));
+  if (route.name === "settings") return show("settings", () => mountSettings(main, { state: result.state, onUnauthed: toLogin }));
+  if (route.name === "activity") return show("activity", () => mountActivity(main, { state: result.state, box: route.box, onUnauthed: toLogin }));
   show("bay", () => mountBay(main, { state: result.state, onUnauthed: toLogin }));
   const current = typedPassword;
   typedPassword = "";
@@ -282,8 +298,9 @@ onLangChange(() => {
 paintChrome();
 mountLoading();
 boot();
-// "#wall" is the wall; anything else is the bay.
+// "#wall" is the wall, "#settings" the settings, "#activity" (or "#activity=<box>") the activity log;
+// anything else is the bay.
 window.addEventListener("hashchange", () => {
-  const wanted = window.location.hash === "#wall" ? "wall" : "bay";
-  if (view && (view.name === "bay" || view.name === "wall") && view.name !== wanted) boot();
+  const wanted = hashRoute();
+  if (view && PANEL_VIEWS.includes(view.name) && (view.name !== wanted.name || wanted.name === "activity")) boot();
 });

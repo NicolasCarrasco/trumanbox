@@ -74,6 +74,8 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
   const stats = h("ul", { class: "bay-stats" });
   const addBtn = h("button", { class: "btn primary", type: "button", onclick: () => openAddDialog() });
   const wallBtn = h("a", { class: "btn outline", href: "#wall" });
+  const activityBtn = h("a", { class: "btn outline", href: "#activity" });
+  const settingsBtn = h("a", { class: "btn outline", href: "#settings" });
   const banner = h("div", { class: "notice error banner", role: "alert", hidden: true });
   const vaultNote = h("div", { class: "notice banner vault-lock locked", hidden: true });
   const grid = h("div", { class: "grid" });
@@ -83,7 +85,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
   const root = h(
     "div",
     { class: "bay" },
-    h("div", { class: "bay-head" }, h("div", null, count, title, stats), h("div", { class: "bay-actions" }, wallBtn, addBtn)),
+    h("div", { class: "bay-head" }, h("div", null, count, title, stats), h("div", { class: "bay-actions" }, wallBtn, activityBtn, settingsBtn, addBtn)),
     banner,
     vaultNote,
     guide,
@@ -355,6 +357,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
             { class: "card-actions-end" },
             act("secrets", "key", t("card.secrets"), { onclick: () => openSecrets(name) }),
             act("settings", "settings", t("card.settings"), { onclick: () => openSettings(name) }),
+            h("a", { class: "btn ghost icon-only", href: `#activity=${name}`, dataset: { act: "activity" }, "aria-label": `${t("activity.title")}: ${name}`, title: t("activity.title") }, icon("activity", 16)),
             stopped ? null : act("stop", "stop", t("card.stop")),
             stopped || asleep ? null : act("revive", "revive", t("card.revive")),
             act("delete", "trash", t("card.delete"), { cls: "ghost icon-only danger", onclick: () => openDeleteDialog(name) }),
@@ -512,6 +515,10 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
     wallBtn.hidden = names.length < 2; // one box is watched in its viewer
     wallBtn.title = t("wall.hint");
     clear(wallBtn).append(icon("monitor", 16), t("wall.title"));
+    clear(activityBtn).append(icon("activity", 16), t("activity.title"));
+    activityBtn.title = t("activity.hint");
+    clear(settingsBtn).append(icon("settings", 16), t("conf.title"));
+    settingsBtn.title = t("conf.hint");
     const locked = Boolean(state.vault && state.vault.passphrase && state.vault.locked);
     if (locked !== !vaultNote.hidden || force) {
       vaultNote.hidden = !locked;

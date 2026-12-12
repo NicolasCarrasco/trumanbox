@@ -106,6 +106,16 @@ que lo haga solo si tú lo pides. Se cambia en el panel: **Ajustes** en la tarje
 - **Quien tenga la contraseña RDP de una box** ve y controla la pantalla de esa box. El RDP y el visor
   muestran la misma pantalla que usa el agente.
 
+## Qué queda escrito del trabajo de los agentes
+
+El [registro de actividad](settings.md#registro-de-actividad) guarda una línea por llamada para que puedas seguir lo
+que hizo un agente: hora, box, agente, herramienta, el origen del sitio (`https://mail.example.com`, nunca una ruta ni
+una consulta), el resultado y cuánto tardó. Nunca guarda texto escrito, valores de formularios, valores de secretos,
+texto de páginas, snapshots, capturas, etiquetas de elementos, URLs completas, cookies ni rutas de archivos subidos,
+y cada línea pasa por el filtro de secretos antes de escribirse. Por defecto ocupa como máximo 15 MB y 7 días, vive
+en `/data/activity/` (solo lo lee el usuario de TrumanBox) y se puede apagar para una box o para todas
+(`activity.enabled`). Los agentes no pueden leerlo ni cambiar sus ajustes.
+
 ## Un token por agente
 
 El token de agente que muestran el panel y el instalador llega a todas las boxes: quien lo tenga puede manejarlas

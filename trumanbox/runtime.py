@@ -145,8 +145,10 @@ def _env(box: Box) -> dict[str, str]:
     return env
 
 
-def _screen_size() -> tuple[int, int]:
-    match = re.fullmatch(r"(\d{3,5})x(\d{3,5})", config.load().screen)
+def _screen_size(box: Box | None = None) -> tuple[int, int]:
+    """The box's screen size (settings.json may give a box its own: ``config.screen_of``)."""
+    cfg = config.load()
+    match = re.fullmatch(r"(\d{3,5})x(\d{3,5})", config.screen_of(cfg, box))
     if not match:
         return 1600, 1000
     return int(match.group(1)), int(match.group(2))
@@ -655,7 +657,7 @@ password=ask
 # ---------------------------------------------------------------- starting the three processes
 
 async def _start_display(box: Box) -> None:
-    width, height = _screen_size()
+    width, height = _screen_size(box)
     for stale in (f"/tmp/.X{box.index}-lock", f"/tmp/.X11-unix/X{box.index}"):
         Path(stale).unlink(missing_ok=True)
     uid = _uid(box) if _is_root() else os.getuid()
@@ -773,7 +775,7 @@ async def _start_browser(box: Box, restore: bool = True) -> None:
     restored page that takes the browser down with it), it is started once more with a blank window: the
     saved windows are set aside first, the cookies (session ones too) are kept.
     """
-    width, height = _screen_size()
+    width, height = _screen_size(box)
 
     async def answering() -> bool:
         return await cdp_version(box, 2) is not None
@@ -1141,7 +1143,7 @@ async def screenshot(box: Box, max_width: int | None = None) -> bytes:
     """PNG of the whole screen (all windows, as a person sees it), optionally scaled down to ``max_width``."""
     if not await _display_ok(box):
         raise BoxError(f"box {box.name} has no screen up")
-    width, _ = _screen_size()
+    width, _ = _screen_size(box)
     scale = ""
     if max_width and 16 <= int(max_width) < width:
         scale = f" | pamscale -xsize {int(max_width)}"
@@ -1199,7 +1201,7 @@ async def screen_click(box: Box, x: int, y: int, button: str = "left", double: b
     """Real mouse click at screen pixel (x, y)."""
     if button not in _BUTTONS:
         raise BoxError("button is left, middle or right")
-    width, height = _screen_size()
+    width, height = _screen_size(box)
     x, y = int(x), int(y)
     if not (0 <= x < width and 0 <= y < height):
         raise BoxError(f"({x}, {y}) is outside the {width}x{height} screen")
@@ -1216,7 +1218,7 @@ async def glide_pointer(box: Box, x: int, y: int, window: tuple[int, int, int, i
     clicks and never touches a window. Done only when the window on top of the screen is the caller's
     (``window`` is its x, y, width, height; ``title`` its page title) and, with a ``person`` on the
     screen, only if they have not moved the pointer since the last look. False when it was skipped."""
-    width, height = _screen_size()
+    width, height = _screen_size(box)
     x, y = int(x), int(y)
     if not (0 <= x < width and 0 <= y < height):
         return False

@@ -30,7 +30,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import web
 
-from .. import config, onboarding
+from .. import activity, config, onboarding
 from ..secrets import GLOBAL, Grant
 from . import lean, scrub, tally, tools
 from .session import Gateway, HubSession, Session
@@ -430,6 +430,7 @@ async def _call_tool(request: web.Request, end: "_Hub | _OneBox", session: Any, 
     task = asyncio.ensure_future(end.call(session, name, args))
     session.calls[id_] = task
     task.add_done_callback(lambda t: session.calls.pop(id_, None) if session.calls.get(id_) is t else None)
+    task.add_done_callback(_recorder(end, session, name, args))
 
     def reply() -> dict:
         if task.cancelled():
@@ -477,6 +478,35 @@ async def _call_tool(request: web.Request, end: "_Hub | _OneBox", session: Any, 
         task.cancel()  # the client closed the stream: that is its cancellation signal
         raise
     return response
+
+
+def _recorder(end: "_Hub | _OneBox", session: Any, name: str, args: Any):
+    """A done-callback that writes the call's line in the activity log (trumanbox/activity.py). Only the
+    fields that log allows leave this function; it never raises."""
+    started = asyncio.get_running_loop().time()
+
+    def done(task: asyncio.Future) -> None:
+        try:
+            ms = (asyncio.get_running_loop().time() - started) * 1000
+            result, code = None, None
+            if task.cancelled():
+                code = "cancelled"
+            elif task.exception() is not None:
+                code = "internal_error"
+            else:
+                result = task.result()
+                code = tools.error_code(result) if isinstance(result, dict) and result.get("isError") else None
+                if isinstance(result, dict) and result.get("isError") and not code:
+                    code = "error"
+            box = end.box.name if isinstance(end, _OneBox) else (args.get("box") if isinstance(args, dict) else None)
+            if not isinstance(end, _OneBox) and box not in config.load().boxes:
+                box = None  # whatever the agent typed as a box name is kept only when it names a box
+            activity.record(box=box, session=getattr(session, "id", None), client=getattr(session, "client", ""),
+                            tool=name, args=args, result=result, ms=ms, code=code)
+        except Exception:  # noqa: BLE001 - the log never breaks a call
+            log.exception("could not record the activity of %s", name)
+
+    return done
 
 
 def setup(app: web.Application, *, runtime: Any = None, secrets: Any = None, manager: Any = None) -> Gateway:

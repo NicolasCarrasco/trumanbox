@@ -301,7 +301,9 @@ nuevo al ver una dirección distinta; esa decisión es de ellos y un respaldo no
 
 ## Ajustes
 
-Se definen con `-e` en `docker run` (o en `environment:` con Compose):
+La mayoría de los ajustes también vive en un archivo que puedes editar desde el panel (**Ajustes**), con
+`trumanbox settings` o a mano: ver [settings.md](settings.md), que además explica el registro de actividad. Las
+variables de entorno de abajo ganan sobre el archivo. Se definen con `-e` en `docker run` (o en `environment:` con Compose):
 
 | Variable | Por defecto | Qué es |
 |---|---|---|
