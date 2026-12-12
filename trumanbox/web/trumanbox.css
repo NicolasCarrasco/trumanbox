@@ -2682,7 +2682,132 @@ li.is-working .session-state {
   min-height: 0;
   max-width: none;
   padding: 0;
+  overflow: hidden;
   background: #0a0a0a;
+}
+
+/* With viewport-fit=cover a phone's notch and rounded corners are ours to stay clear of. */
+.viewer-page .viewer-bar {
+  padding-top: max(var(--s1), env(safe-area-inset-top));
+  padding-left: max(var(--s2), env(safe-area-inset-left));
+  padding-right: max(var(--s2), env(safe-area-inset-right));
+}
+
+/* Touch is handled by viewer.js (touch.js): the browser must not scroll or zoom the page itself. */
+.viewer-page {
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.viewer-scroll {
+  touch-action: none;
+}
+
+.viewer-scroll.pinching {
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.viewer-ring {
+  position: absolute;
+  z-index: 5;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  border: 3px solid var(--human);
+  pointer-events: none;
+  opacity: 0;
+}
+
+.viewer-ring.arming {
+  animation: viewer-ring var(--long, 500ms) linear 1 both;
+}
+
+.viewer-ring.fired {
+  opacity: 1;
+  transform: scale(0.55);
+  background: var(--human-soft);
+}
+
+@keyframes viewer-ring {
+  0%,
+  24% { opacity: 0; transform: scale(1.25); }
+  100% { opacity: 1; transform: scale(0.6); }
+}
+
+/* Shown on touch screens (and as soon as a finger touches the screen anywhere else). */
+.viewer-touchbar {
+  display: none;
+  position: relative;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  min-height: 48px;
+  padding: var(--s1) var(--s2) max(var(--s1), env(safe-area-inset-bottom));
+  overflow-x: auto;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  scrollbar-width: none;
+}
+
+@media (pointer: coarse) {
+  .viewer-touchbar {
+    display: flex;
+  }
+}
+
+/* A phone on its side is wide but short: the top bar keeps only icons, like in portrait. */
+@media (pointer: coarse) and (max-width: 1024px) {
+  .viewer-bar .viewer-zoom:not(.mono), /* two fingers zoom */
+  .viewer-bar .bar-label,
+  .viewer-prefs,
+  .viewer-you span {
+    display: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  .touch .viewer-bar .viewer-zoom:not(.mono), /* two fingers zoom */
+  .touch .viewer-bar .bar-label,
+  .touch .viewer-prefs,
+  .touch .viewer-you span {
+    display: none;
+  }
+}
+
+.viewer-bar .viewer-tools {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.touch .viewer-touchbar {
+  display: flex;
+}
+
+.viewer-touchbar .btn.small {
+  flex: none;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0 var(--s2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.viewer-kbd {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px; /* smaller text makes iOS zoom the page when the field gets the focus */
+  pointer-events: none;
 }
 
 .viewer-screen {
