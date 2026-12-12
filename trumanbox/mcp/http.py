@@ -152,7 +152,7 @@ class _OneBox:
 
     def open(self, client: str, identity: tuple) -> Session:
         s = self.gateway.open(self.box, client, identity=_identity(self.grant, identity))
-        s.grant_id = self.grant.id
+        s.grant_id, s.scope = self.grant.id, self.grant.boxes
         return s
 
     def find(self, secret: str | None) -> Session | None:
@@ -161,7 +161,7 @@ class _OneBox:
 
     def for_handle(self, handle: str, client: str) -> Session:
         s = self.gateway.for_handle(self.box, _handle_key(self.grant, handle), client)
-        s.grant_id = self.grant.id
+        s.grant_id, s.scope = self.grant.id, self.grant.boxes
         return s
 
     async def close(self, session: Session) -> None:

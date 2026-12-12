@@ -55,6 +55,34 @@ Change it in the panel: **Settings** on the box's card. A running agent picks up
 or block clicks. The firm control is which accounts you sign in to in which box. Give a box the accounts you
 would give a new colleague, and no more.
 
+## Box memory: notes, sites and sign-ins
+
+Agents start every session from zero. So that they do not have to guess which box holds which account, each
+box keeps a small memory that every agent reads:
+
+- **Sites**: the domains the box is signed in to, or meant for (`mail.google.com`, `github.com`). Agents
+  choose the box by them: before opening a site they pick the box whose sites include it. If an agent opens a
+  site in the wrong box, the tool result tells it which box the site belongs to.
+- **Notes**: free text for the agents: which account is signed in, what a site asks for ("the bank sends a
+  code by SMS"), what to avoid. Agents add a dated line when they learn something (`box_note`). Notes never
+  hold passwords, codes or tokens: TrumanBox refuses text that looks like one.
+- **Seen sites**, learned on its own: the sites agents used in the box with a signed-in session, and the
+  well-known sites (Google, GitHub, Microsoft, LinkedIn...) you signed in to through the viewer.
+- **Sign-ins**: for each of the box's sites, whether the sign-in is still there: *signed in*, *expires soon*
+  (within 48 hours), *signed out* or *unknown*. TrumanBox reads it from the box's cookies, without opening any
+  page and without waking a sleeping box. It checks again when the box wakes up and otherwise at most once an
+  hour. When a site needs you, the box's card says **Sign in again** and agents tell you before they start.
+
+Edit sites and notes in the panel (**Settings** on the box's card), or from the command line:
+
+```bash
+docker exec trumanbox trumanbox memory personal --sites "mail.google.com, github.com" --notes "Personal Gmail"
+docker exec trumanbox trumanbox memory personal          # what the box remembers, and its sign-ins
+```
+
+Resetting a box keeps its sites and notes (they say what the box is for) and forgets what was learned.
+Nothing here signs in for you or keeps a session alive: it only tells you, and the agent, in time.
+
 ## Pace
 
 A box browses at a person's pace by default (**Natural**): a few seconds between page loads on the same box, a
@@ -135,6 +163,7 @@ Everything is in the `trumanbox-data` Docker volume, mounted at `/data` in the c
 /data/boxes/<name>/downloads/  what the browser downloads
 /data/boxes/<name>/output/     screenshots, PDFs and files written by agent tools
 /data/boxes/<name>/state/      runtime state and logs
+/data/boxes/<name>/memory.json the box's sites and notes, and what was learned (seen sites, sign-ins)
 ```
 
 To get a file out of a box:

@@ -16,9 +16,9 @@ import pytest
 
 from mcp_support import (CDP_PORT, HTTP_PORT, BOX, McpClient, browser_pages, browser_rig, child_pids, page, ref,  # noqa: F401
                          rig, until)
-from trumanbox import mcp
+from trumanbox import logins, mcp, memory
 from trumanbox.mcp import session as session_mod
-from trumanbox.mcp import windows
+from trumanbox.mcp import tools, windows
 
 pytestmark = pytest.mark.asyncio(loop_scope="module")
 
@@ -526,6 +526,54 @@ async def test_two_sessions_of_the_single_endpoint_do_not_see_each_other(browser
     finally:
         assert await a.delete() == 200 and await b.delete() == 200
     assert not rig.gateway.list_sessions(BOX)
+
+
+# ---------------------------------------------------------------------- tabs and sign-ins
+
+async def test_tabs_say_whose_they_are_and_too_many_are_pointed_out(browser_rig, monkeypatch):
+    rig = browser_rig
+    monkeypatch.setattr(tools, "TAB_SOFT_CAP", 2)
+    a, b = await rig.client("agent-a"), await rig.client("agent-b")
+    await asyncio.gather(a.tool("browser_navigate", {"url": page("TA")}), b.tool("browser_navigate", {"url": page("TB")}))
+    again = await a.tool("browser_navigate", {"url": page("TA2")})
+    assert "TA2:0" in again["text"] and len(rig.owned(a)) == 1, "navigating reuses the current tab"
+    listed = await a.tool("browser_tabs", {"action": "list"})
+    assert listed["text"].startswith(f"Your tabs in box '{BOX}': 1.") and "(current)" in listed["text"]
+    assert "TB" not in listed["text"]
+
+    await a.tool("browser_tabs", {"action": "new", "url": page("TA3")})
+    third = await a.tool("browser_tabs", {"action": "new", "url": page("TA4")})
+    assert len(rig.owned(a)) == 3 and "you have 3 tabs open" in third["text"]
+    assert "tabs open" not in (await a.tool("browser_snapshot"))["text"], "said once, not on every call"
+    assert "tabs open" not in (await b.tool("browser_snapshot"))["text"], "only to the session that has them"
+    closed = await a.tool("box_release")
+    assert closed["structuredContent"]["closed_windows"] == 3 and not rig.owned(a)
+    assert len(rig.owned(b)) == 1, "box_release closes only this session's tabs"
+
+
+async def test_the_sign_in_check_reads_a_running_browser_over_cdp(browser_rig):
+    rig = browser_rig
+    now = time.time()
+    jar = [{"name": "SID", "value": "x", "domain": ".google.com", "path": "/", "expires": now + 30 * 86400},
+           {"name": "li_at", "value": "x", "domain": ".linkedin.com", "path": "/", "expires": now + 6 * 3600},
+           {"name": "logged_in", "value": "no", "domain": ".github.com", "path": "/", "expires": now + 86400}]
+    async with windows.Cdp(CDP_PORT) as cdp:
+        await cdp.call("Storage.setCookies", {"cookies": jar})
+    try:
+        memory.update(rig.box, sites=["mail.google.com", "linkedin.com", "github.com", "notion.so"])
+        data = await logins.check(rig.box, force=True)
+        assert data["logins"]["source"] == "browser"
+        assert [(x["site"], x["state"]) for x in logins.report(data)] == [
+            ("mail.google.com", "ok"), ("linkedin.com", "expiring"), ("github.com", "signed_out"), ("notion.so", "signed_out")]
+        assert {"site": "google.com"} in data["logins"]["seen"], "a known sign-in the person made is learned"
+        client = await rig.client("agent-c")
+        info = (await client.tool("box_info"))["structuredContent"]
+        assert [x["state"] for x in info["logins"]] == ["ok", "expiring", "signed_out", "signed_out"]
+        assert [s["site"] for s in info["seen_sites"]] == ["google.com", "linkedin.com"]
+    finally:
+        async with windows.Cdp(CDP_PORT) as cdp:
+            await cdp.call("Storage.clearCookies")
+        memory.save(rig.box, {"notes": "", "sites": [], "visits": {}, "logins": None})
 
 
 async def test_the_pace_argument_never_reaches_playwright(browser_rig, monkeypatch):

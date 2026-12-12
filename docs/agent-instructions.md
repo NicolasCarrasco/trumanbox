@@ -44,6 +44,11 @@ argument. Use the box that matches the account:
   have (a password, a code sent to my phone), call `box_view`, give me the viewer link, say what you
   need and wait: I sign in there, on the same screen.
 - If a tool fails or hangs: `box_revive`, then `browser_snapshot` before repeating any action.
+- Pick the box by its `sites` and `seen_sites` (`boxes_list`), and read its notes (`box_notes` in
+  `box_info`) before you start. After a handoff or a discovery, save one short line with `box_note`
+  (never a password, code or token). If `logins` says a site you need is `signed_out` or `expiring`,
+  tell me first.
+- Work in one tab: `browser_navigate` reuses the current one. Close tabs you are done with.
 - When you finish, call `box_release`. It closes your windows and keeps the logins.
 - Follow the autonomy setting of the box you are acting in (`boxes_list` and `box_info` return it).
   `ask`: before you send, pay, publish or delete anything, say exactly what you are about to do and

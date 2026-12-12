@@ -176,3 +176,18 @@ async def test_box_tokens_and_reset_from_the_command_line(url, fake, capsys):  #
     code, out = await run(url, capsys, "reset", "work")
     assert code == 0 and "box work reset" in out, out
     assert fake.calls[:2] == [("reset", "work"), ("start_asleep", "work")]
+
+
+@pytest.mark.asyncio
+async def test_box_memory_from_the_command_line(url, fake, capsys):  # noqa: F811
+    assert (await run(url, capsys, "setup", "--generate", "--boxes", "personal", "--json"))[0] == 0
+    code, out = await run(url, capsys, "memory", "personal", "--sites", "mail.google.com, github.com",
+                          "--notes", "Personal Gmail and GitHub", "--json")
+    assert code == 0, out
+    data = json.loads(out)
+    assert data["sites"] == ["mail.google.com", "github.com"] and data["notes"] == "Personal Gmail and GitHub"
+    code, out = await run(url, capsys, "memory", "personal")
+    assert code == 0 and "sites       mail.google.com, github.com" in out and "Personal Gmail and GitHub" in out
+    code, out = await run(url, capsys, "memory", "personal", "--notes", "pin: 4821!x")
+    assert code == 1 and "never hold passwords" in out
+    assert (await run(url, capsys, "memory", "nope"))[0] == 1

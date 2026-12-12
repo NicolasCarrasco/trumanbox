@@ -135,6 +135,39 @@ def cmd_reset(args) -> None:
           f"({_flags(done['box']['status'])})")
 
 
+def cmd_memory(args) -> None:
+    """Show or change what a box remembers: its notes, its sites, and what TrumanBox learned."""
+    changes: dict = {}
+    if args.notes_file is not None:
+        changes["notes"] = (sys.stdin.read() if args.notes_file == "-" else open(args.notes_file).read()).strip()
+    elif args.notes is not None:
+        changes["notes"] = args.notes
+    if args.sites is not None:
+        changes["sites"] = [s for s in args.sites.replace(",", " ").split() if s]
+    if changes:
+        box = _call("PATCH", f"/api/boxes/{args.name}", changes)["box"]
+    else:
+        box = next((b for b in _call("GET", "/api/state")["boxes"] if b["name"] == args.name), None)
+        if box is None:
+            sys.exit(f"trumanbox: no box named {args.name!r} (see: trumanbox status)")
+    if args.json:
+        print(json.dumps({k: box.get(k) for k in ("name", "purpose", "notes", "sites", "seen_sites", "logins",
+                                                   "logins_checked")}, indent=2))
+        return
+    print(f"box {box['name']}: {box.get('purpose') or '(no purpose set)'}")
+    print(f"  sites       {', '.join(box.get('sites') or []) or '(none)'}")
+    seen = [s["site"] + (f" ({s['last_used']})" if s.get("last_used") else "") for s in box.get("seen_sites") or []]
+    print(f"  seen sites  {', '.join(seen) or '(none yet)'}")
+    for item in box.get("logins") or []:
+        until = f" until {item['expires']}" if item.get("expires") else ""
+        print(f"  login       {item['site']}: {item['state']}{until} ({item.get('why', '')})")
+    if box.get("logins_checked"):
+        print(f"  checked     {box['logins_checked']}")
+    print("  notes" + ("" if box.get("notes") else "       (none)"))
+    for line in (box.get("notes") or "").splitlines():
+        print(f"    {line}")
+
+
 def _lifecycle(action: str, names: list[str]) -> None:
     for name in _boxes(names):
         done = _call("POST", f"/api/boxes/{name}/{action}")
@@ -290,6 +323,14 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("name")
     p.add_argument("--purge", action="store_true", help="also delete the profile, downloads and output")
     p.set_defaults(run=cmd_rm)
+
+    p = sub.add_parser("memory", help="show or change what a box remembers: notes, sites, sign-ins")
+    p.add_argument("name")
+    p.add_argument("--notes", help="replace the notes with this text (\"\" empties them)")
+    p.add_argument("--notes-file", metavar="FILE", help="replace the notes with the file's text (- reads stdin)")
+    p.add_argument("--sites", help="replace the sites: domains separated by commas or spaces (\"\" empties them)")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(run=cmd_memory)
 
     p = sub.add_parser("reset", help="wipe a box (logins, cookies, downloads) and start it again as new, "
                                      "with the same name, settings, password and ports")

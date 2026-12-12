@@ -2921,3 +2921,21 @@ html:has(.viewer-page) {
 
 .login-forgot { font-size: 13px; text-align: center; max-width: 46ch; margin: 18px auto 0; }
 .login-forgot code { display: inline-block; margin-top: 6px; user-select: all; }
+
+/* Box memory: sign-ins that need the person, and the list in the box settings. */
+.logins-warn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  color: var(--warn);
+}
+.signin-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.signin-item.ok { color: var(--muted); }
+.signin-item.expiring, .signin-item.signed_out { color: var(--warn); }

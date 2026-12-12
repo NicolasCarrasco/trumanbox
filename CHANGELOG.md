@@ -8,6 +8,22 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 
+- **Box memory: agents know which box holds which account.** Each box keeps `sites` (the domains it is signed
+  in to or meant for) and `notes` for agents, in `boxes/<name>/memory.json`. The person edits them in the
+  panel's box settings, with `PATCH /api/boxes/<box>` or `trumanbox memory <box>`; agents add a dated line or a
+  site with the new `box_note` tool, which refuses text that looks like a password, code or token.
+  `boxes_list`, `box_info` and the server instructions show them, and tell agents to pick the box whose sites
+  include the site they are about to open. TrumanBox also learns `seen_sites` on its own: the sites agents used
+  in a box with a signed-in session. Opening a site that belongs to another box adds a note to the result.
+- **Sign-in check.** `logins` in `boxes_list`, `box_info` and the state document says for each of a box's sites
+  whether its sign-in is `ok`, `expiring` (within 48 h), `signed_out` or `unknown`, read from cookies: over CDP
+  on a running box, from the profile's cookie database on a sleeping one, which stays asleep. No page is
+  loaded. It runs when a box wakes and at most hourly otherwise; the panel's card says **Sign in again** when a
+  site needs the person.
+- **Tab hygiene.** `browser_tabs` says the list holds only the session's own tabs and that `browser_navigate`
+  reuses the current one; past 6 tabs (`TRUMANBOX_TAB_SOFT_CAP`) results remind the agent to close some. The
+  instructions say to work in one tab.
+
 - **Remote access that survives reboots, from the installer** (macOS and Linux). `--remote tailscale` keeps
   TrumanBox on `127.0.0.1` and has Tailscale forward ports 6900 and 3390-3399 to it (`tailscale serve`), with
   the MagicDNS name as `TRUMANBOX_PUBLIC_HOST`: no boot race, nothing to set in the system. `--bind <address>`

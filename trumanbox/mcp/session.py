@@ -301,6 +301,8 @@ class Session:
         # (clientInfo name, remote address[, box token id]): who opened it, when it is known
         self.identity = identity
         self.grant_id = "global"  # the agent token that opened it: only that token is served this session
+        self.scope: frozenset | None = None  # the boxes that token reaches (None: every box)
+        self.tabs_warned = 0  # tab count of the last "too many tabs" note (tools._after_browser)
         self.secret = _secrets.token_urlsafe(32)  # the Mcp-Session-Id; never shown to anybody else
         self.id = hashlib.sha256(self.secret.encode()).hexdigest()[:8]  # public id: panel, logs, state
         self.client = client
@@ -607,6 +609,7 @@ class HubSession:
         s = self.existing(box)
         if s is None:
             s = self.inner[box.name] = self.gateway.open(box, self.client, identity=self.identity)
+            s.scope = self.scope
         return s
 
     def live(self) -> dict[str, Session]:

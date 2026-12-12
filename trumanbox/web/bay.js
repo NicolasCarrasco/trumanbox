@@ -218,8 +218,17 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
         ? h("ul", { class: "sessions", "aria-label": t("card.sessions") }, box.sessions.map(sessionRow))
         : h("p", { class: "sessions-none muted" }, t(asleep ? "card.noSessions.asleep" : "card.noSessions"));
 
+      const signIns = box.logins.filter((l) => l.state === "signed_out" || l.state === "expiring");
       append(clear(info), [
         h("p", { class: "purpose" }, box.purpose || t("card.noPurpose")),
+        signIns.length
+          ? h(
+              "p",
+              { class: "logins-warn small", title: signIns.map((l) => `${l.site}: ${l.why}`).join("\n") },
+              icon("alert", 14),
+              t("card.logins", { sites: signIns.map((l) => `${l.site} (${t(`login.${l.state}`)})`).join(", ") }),
+            )
+          : null,
         needs
           ? h(
               "div",
@@ -790,6 +799,10 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
       "aria-describedby": "set-idle-hint",
     });
     const pointer = h("input", { id: "set-pointer", type: "checkbox", checked: box.showPointer });
+    // Box memory (only when the daemon knows it): what agents read to pick this box and to work in it.
+    const memoryOn = box.notes !== null && box.sites !== null;
+    const notes = h("textarea", { id: "set-notes", class: "input area", rows: 4, maxLength: 2000, spellcheck: true, value: box.notes || "", placeholder: t("settings.notes.placeholder") });
+    const sites = h("input", { id: "set-sites", class: "input mono", autocomplete: "off", value: (box.sites || []).join(", "), placeholder: "mail.google.com, github.com" });
     const error = h("p", { class: "notice error", role: "alert", hidden: true });
     const submit = h("button", { class: "btn primary", type: "submit" }, t("settings.save"));
 
@@ -825,6 +838,11 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
                 changes.idle_sleep_minutes = raw ? minutes : null;
               }
               if (pointer.checked !== box.showPointer) changes.show_pointer = pointer.checked;
+              if (memoryOn) {
+                if (notes.value.trim() !== (box.notes || "")) changes.notes = notes.value.trim();
+                const wanted = sites.value.split(/[\s,]+/).filter(Boolean);
+                if (wanted.join(",") !== (box.sites || []).join(",")) changes.sites = wanted;
+              }
               if (!Object.keys(changes).length) return close();
               error.hidden = true;
               submit.disabled = true;
@@ -855,6 +873,16 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
             h("p", { class: "hint", id: "set-idle-hint" }, fallback !== null ? t("settings.idle.hint", { n: fallback }) : t("settings.idle.hint.plain")),
           ),
           h("div", null, h("label", { class: "check", for: "set-pointer" }, pointer, h("span", null, t("settings.pointer"))), h("p", { class: "hint" }, t("settings.pointer.hint"))),
+          memoryOn ? h("div", null, h("label", { class: "label", for: "set-sites" }, t("settings.sites")), sites, h("p", { class: "hint" }, t("settings.sites.hint"))) : null,
+          memoryOn && box.logins.length
+            ? h(
+                "ul",
+                { class: "signin-list small", "aria-label": t("settings.logins") },
+                box.logins.map((l) => h("li", { class: `signin-item ${l.state}`, title: l.why }, h("span", { class: "mono" }, l.site), " ", t(`login.${l.state}`), l.expires ? ` (${l.expires})` : "")),
+              )
+            : null,
+          memoryOn && box.seenSites.length ? h("p", { class: "hint" }, t("settings.seen", { sites: box.seenSites.join(", ") })) : null,
+          memoryOn ? h("div", null, h("label", { class: "label", for: "set-notes" }, t("settings.notes")), notes, h("p", { class: "hint" }, t("settings.notes.hint"))) : null,
           error,
           h(
             "div",
