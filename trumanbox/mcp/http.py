@@ -501,8 +501,12 @@ def _recorder(end: "_Hub | _OneBox", session: Any, name: str, args: Any):
             box = end.box.name if isinstance(end, _OneBox) else (args.get("box") if isinstance(args, dict) else None)
             if not isinstance(end, _OneBox) and box not in config.load().boxes:
                 box = None  # whatever the agent typed as a box name is kept only when it names a box
-            activity.record(box=box, session=getattr(session, "id", None), client=getattr(session, "client", ""),
-                            tool=name, args=args, result=result, ms=ms, code=code)
+            # Compact results no longer name the page: the session's last known origin in that box stands in.
+            seen = session.__dict__.setdefault("activity_origins", {}) if hasattr(session, "__dict__") else {}
+            line = activity.record(box=box, session=getattr(session, "id", None), client=getattr(session, "client", ""),
+                                   tool=name, args=args, result=result, ms=ms, code=code, last_origin=seen.get(box))
+            if line and line.get("origin") and code is None and len(seen) < 64:
+                seen[box] = line["origin"]
         except Exception:  # noqa: BLE001 - the log never breaks a call
             log.exception("could not record the activity of %s", name)
 

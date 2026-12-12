@@ -5,7 +5,10 @@
 
 import { api, ApiError } from "./api.js";
 import { t } from "./i18n.js";
-import { h, clear, icon, spinner, toast } from "./ui.js";
+import { h, clear, append, icon, spinner, toast } from "./ui.js";
+
+/** Like Element.append, but null and false children are skipped. */
+const put = (el, ...children) => append(el, children);
 
 function label(spec) {
   const key = `conf.key.${spec.key}`;
@@ -208,7 +211,7 @@ export function mountSettings(main, { state, onUnauthed }) {
 
   function render() {
     if (!doc) {
-      clear(root).append(h("div", { class: "center-state", role: "status" }, spinner()));
+      put(clear(root), h("div", { class: "center-state", role: "status" }, spinner()));
       return;
     }
     const boxes = Object.keys(doc.boxes || {});
@@ -236,7 +239,7 @@ export function mountSettings(main, { state, onUnauthed }) {
     );
     rawArea.value = rawText;
     paintSave();
-    clear(root).append(
+    put(clear(root), 
       head,
       h(
         "p",

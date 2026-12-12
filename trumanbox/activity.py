@@ -140,7 +140,7 @@ def estimate_tokens(result: Any) -> int | None:
 
 
 def entry(*, box: str | None, session: str | None, client: Any, tool: str, args: Any, result: Any,
-          ms: float, code: str | None = None) -> dict | None:
+          ms: float, code: str | None = None, last_origin: str | None = None) -> dict | None:
     """One line, from the call's arguments and result, holding only what the module docstring allows.
     None when the tool name is not one (nothing is logged then)."""
     if not isinstance(tool, str) or not _TOOL_RE.match(tool):
@@ -154,7 +154,8 @@ def entry(*, box: str | None, session: str | None, client: Any, tool: str, args:
         "tool": tool,
     }
     where = origin(args.get("url")) if tool == "browser_navigate" else None
-    line["origin"] = where or _page_origin(result)
+    line["origin"] = where or _page_origin(result) or (
+        origin(last_origin) if tool.startswith(("browser_", "screen_")) or tool == "box_fill_secret" else None)
     found = role(args.get("element")) or role(args.get("startElement"))
     if found:
         line["role"] = found

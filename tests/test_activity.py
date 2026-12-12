@@ -246,3 +246,13 @@ def test_cli_activity(data, capsys):
     assert [x["box"] for x in lines] == ["shop"]
     cli.main(["activity", "--errors", "--since", "1h"])
     assert "box_info" not in capsys.readouterr().out
+
+
+def test_a_call_whose_result_names_no_page_takes_the_last_known_origin(data):
+    line = activity.record(box="work", session="ab12cd34", client="c", tool="browser_click",
+                           args={"element": "OK button"}, result={"content": [{"type": "text", "text": "changed"}]},
+                           ms=1, last_origin="https://app.example.com/path?q=1")
+    assert line["origin"] == "https://app.example.com"
+    line = activity.record(box="work", session="ab12cd34", client="c", tool="box_info", args={}, result=None, ms=1,
+                           last_origin="https://app.example.com")
+    assert "origin" not in line

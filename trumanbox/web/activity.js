@@ -4,7 +4,10 @@
 
 import { api, ApiError } from "./api.js";
 import { t } from "./i18n.js";
-import { h, clear, icon, spinner, toast, openDialog } from "./ui.js";
+import { h, clear, append, icon, spinner, toast, openDialog } from "./ui.js";
+
+/** Like Element.append, but null and false children are skipped. */
+const put = (el, ...children) => append(el, children);
 
 const EVERY_MS = 5000;
 
@@ -73,7 +76,7 @@ export function mountActivity(main, { state, box, onUnauthed }) {
   function paintFilters() {
     const agents = data ? data.agents : [];
     const tools = data ? data.tools : [];
-    clear(filters).append(
+    put(clear(filters), 
       select("act-box", t("activity.box"), f.box, boxes, (v) => {
         f.box = v;
         window.history.replaceState(null, "", v ? `#activity=${v}` : "#activity");
@@ -106,15 +109,15 @@ export function mountActivity(main, { state, box, onUnauthed }) {
   function paintData() {
     paintFilters();
     const rows = data ? data.entries : [];
-    clear(status).append(
+    put(clear(status), 
       t("activity.status", { n: rows.length, size: fmtBytes(data && data.size_bytes), max: `${data ? data.max_mb : "?"} MB`, days: data ? data.max_days : "?" }),
       data && data.enabled === false ? h("strong", null, " · ", t("activity.off")) : null,
     );
     if (!rows.length) {
-      clear(table).append(h("p", { class: "muted activity-empty" }, t("activity.empty")));
+      put(clear(table), h("p", { class: "muted activity-empty" }, t("activity.empty")));
       return;
     }
-    clear(table).append(
+    put(clear(table), 
       h(
         "table",
         { class: "activity-table" },
@@ -190,7 +193,7 @@ export function mountActivity(main, { state, box, onUnauthed }) {
   function render() {
     const download = h("a", { class: "btn outline small", href: api.activityDownloadPath(f), download: "" }, icon("download", 16), t("activity.download"));
     download.addEventListener("click", () => (download.href = api.activityDownloadPath(f)));
-    clear(root).append(
+    put(clear(root), 
       h(
         "div",
         { class: "wall-head" },
@@ -207,7 +210,7 @@ export function mountActivity(main, { state, box, onUnauthed }) {
       table,
     );
     if (data) paintData();
-    else clear(table).append(h("div", { class: "center-state", role: "status" }, spinner()));
+    else put(clear(table), h("div", { class: "center-state", role: "status" }, spinner()));
   }
 
   main.replaceChildren(root);
