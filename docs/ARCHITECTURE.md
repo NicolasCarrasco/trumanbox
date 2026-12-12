@@ -801,9 +801,13 @@ code in the container can reach more of the kernel's namespace code. `--cap-add 
 Without the sandbox Chromium shows a yellow bar in every window ("You are using an unsupported command-line
 flag: --no-sandbox"). TrumanBox hides that bar, and only that, with one managed policy written at start-up
 (`CommandLineFlagSecurityWarningsEnabled: false` in `/etc/chromium/policies/managed/`); the trade is that
-`chrome://management` then says the browser is managed. With the sandbox on the file is removed and the
-browser carries no policy. Hiding the bar does not make the box safer: if agents will browse pages you do
-not trust, run with the seccomp profile.
+`chrome://management` then says the browser is managed. With the sandbox on that file is removed. Hiding the
+bar does not make the box safer: if agents will browse pages you do not trust, run with the seccomp profile.
+
+A second managed policy, `trumanbox-guard.json`, is always there (rewritten before every browser start): it
+blocks the raw CDP port of every box on every loopback address (a page served from it could script it and
+drive that browser with no password), and `file://` except each box's `downloads` and `output` folders (the
+profile's `Cookies` and `Login Data` are protected by file permissions only). It applies to the person too.
 
 ## Installing and releasing
 

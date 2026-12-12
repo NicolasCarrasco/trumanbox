@@ -20,7 +20,8 @@ seccomp profile blocks. TrumanBox tests for them at start-up. If they work (``do
 them) Chromium runs sandboxed; if not it runs with ``--no-sandbox``, and what stands between a malicious
 page and the box's profile is then the renderer itself, the box's unprivileged Linux user and the
 container. ``TRUMANBOX_SANDBOX=1`` or ``0`` overrides the test. Without the sandbox Chromium would show a
-warning bar in every window; a managed policy written at start-up hides that bar (and only that).
+warning bar in every window; a managed policy written at start-up hides that bar (and only that). Another
+one is always written: no tab reaches a box's raw CDP port or the profile's files (``guard_policy``).
 
 Sleep: a box nobody uses stops its Chromium and keeps its screen and RDP listener, so a person can still
 connect. ``sleep`` leaves a marker (in the box's state directory, so a box that was asleep when the
