@@ -56,6 +56,22 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   panel's delete dialog wipes logins, cookies, history and downloads and brings the box back empty with the
   same name, settings, ports and RDP password.
 
+### Security
+
+- **Agents can no longer open the browser's password manager.** On Linux the box's browser shows saved
+  passwords in clear to anyone who opens `chrome://password-manager`, and a script in that page or in
+  `chrome://settings` reads them all; an agent could do both. Now `browser_navigate`, new tabs and popups to
+  internal pages are refused (`page_not_allowed`) except new tab, history, downloads and version (more with
+  `TRUMANBOX_AGENT_ALLOW_PAGES`), and so is `passwords.google.com`; an agent tab that gets there another way is
+  closed. `screen_*` tools wait while a tab shows saved credentials (`credentials_page_open`), and one that
+  brings such a page up gets it closed and the clipboard emptied. The person opens all of them in the viewer
+  as before. Agents still sign in with the browser's saved passwords (autofill). See "Passwords saved in the
+  box's browser" in [docs/secrets.md](docs/secrets.md).
+- `browser_file_upload` refuses files in the box's profile and state folders (`path_not_allowed`): an agent
+  could upload `Login Data` into a page and read it.
+- `browser_run_code_unsafe` is no longer offered: its code could reach Node's modules from the Playwright
+  process and read any file of the service, the vault's key included. `TRUMANBOX_ALLOW_RUN_CODE=1` restores it.
+
 ### Changed
 
 - **Boxes browse at a person's pace by default** (`pace: natural`). Before a page load, a click or typing,

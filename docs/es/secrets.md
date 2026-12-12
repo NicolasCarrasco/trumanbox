@@ -164,6 +164,92 @@ docker exec trumanbox trumanbox secret link <box> <nombre> --site https://app.ex
 Usa una cuenta del gestor que tenga solo lo que los agentes necesitan (una cuenta de servicio, una colección
 aparte), no tu bóveda completa: quien ejecute `docker exec` en el contenedor puede correr el mismo comando.
 
+## Contraseñas guardadas en el navegador de la box
+
+La box corre un Chromium común (o Google Chrome), así que su propio gestor de contraseñas funciona como en tu
+computador: inicias sesión una vez desde el visor y haces clic en **Guardar** cuando el navegador lo ofrece.
+También puedes importar un CSV (Gestor de contraseñas, Configuración, Importar contraseñas: el archivo tiene
+que estar dentro de la box, así que descárgalo ahí, y marca "Borrar el archivo" al terminar), o iniciar sesión
+en el Chrome de la box con una cuenta de Google que sincroniza contraseñas.
+
+**Qué puede hacer el agente con ellas.** Inicia sesión sin que nadie le dé la contraseña. Probado con el
+Chromium de Debian y con Google Chrome:
+
+- Cuando un inicio de sesión guardado calza con la página, el navegador completa usuario y contraseña al
+  cargarla. El agente hace clic en el botón de entrar (`browser_click`) y listo.
+- Cuando no (varias cuentas para el sitio, un campo que la página dibuja tarde), la lista de sugerencias es
+  parte del navegador, no de la página: `browser_press_key` no la abre. El agente hace clic en el campo y la
+  abre con el teclado real: `screen_click` en el campo, `screen_key {keys: "Down"}` y luego
+  `screen_key {keys: "Return"}`.
+- El navegador completa una contraseña guardada solo en el sitio donde se guardó, como un secreto de la box
+  con `--site`.
+
+**Qué ve el agente.** Las instantáneas muestran un campo de contraseña lleno como `[password]`; las capturas,
+puntos. Un script igual puede leer el valor del campo (`browser_evaluate`: Playwright ejecuta los scripts como
+gesto del usuario, así que el navegador entrega el valor): TrumanBox reemplaza el valor tal cual por
+`[password]`, pero un agente que se proponga transformarlo antes (invertirlo, deletrearlo) lo obtiene. Es el
+mismo límite de los secretos de la box: frena accidentes, no a un agente decidido.
+
+**Qué les cierra TrumanBox a los agentes.** En Linux el navegador muestra todas las contraseñas guardadas en
+claro, sin pedir la clave del sistema, a quien abra `chrome://password-manager`, y un script ejecutado en esa
+página o en `chrome://settings` puede leerlas todas con las API privadas del navegador. Por eso, solo para los
+agentes (la persona en el visor abre todo esto como siempre):
+
+- `browser_navigate`, las pestañas nuevas y las ventanas emergentes hacia las páginas propias del navegador se
+  rechazan (`page_not_allowed`), salvo la página de nueva pestaña, el historial, las descargas y la versión.
+  Eso cubre `chrome://password-manager`, `chrome://settings` (autocompletar, medios de pago, direcciones), las
+  páginas de extensiones y `passwords.google.com`. Una pestaña del agente que llegue ahí por otro camino
+  (volver atrás en el historial, una redirección, teclas escritas en la pantalla) se cierra al tiro, y mientras
+  tanto no se lee ni se hace clic en nada de ella.
+- Mientras alguna pestaña de la box muestre credenciales guardadas (una persona usando el gestor, por
+  ejemplo), las herramientas `screen_*` esperan (`credentials_page_open`), así que una captura nunca las
+  muestra. Una llamada `screen_*` que abra una (la barra de direcciones, el menú del navegador) hace que esa
+  pestaña se cierre y que el portapapeles se vacíe ("Copiar contraseña" está a una tecla).
+- `browser_file_upload` rechaza archivos del perfil de la box (`path_not_allowed`): `Login Data` y `Cookies`
+  guardan las contraseñas y las sesiones.
+- `browser_run_code_unsafe` no se ofrece: su código corre en el proceso de Playwright, fuera de la página, y
+  puede leer cualquier archivo que lea el servicio de TrumanBox (otras boxes, la llave de la bóveda). Con
+  `TRUMANBOX_ALLOW_RUN_CODE=1` vuelve a ofrecerse, solo para agentes a los que les confiarías la instalación
+  entera.
+
+`TRUMANBOX_AGENT_ALLOW_PAGES` (separadas por comas, por ejemplo `chrome-extension://<id>`) les abre más páginas
+internas a los agentes. Las páginas de credenciales no se pueden abrir así. Una política del navegador
+(`URLBlocklist`) habría sido más simple, pero también le bloquea esas páginas a la persona.
+
+**Lo que no cubre.** Tenlo claro antes de guardar contraseñas importantes en una box:
+
+- **En disco equivalen a texto plano.** El navegador de la box guarda las contraseñas (también las
+  sincronizadas) en su perfil, cifradas con la llave fija "basic" de Chromium, porque un contenedor no tiene
+  llavero del sistema. Quien pueda leer el perfil (una terminal en el contenedor, el volumen de datos, un
+  respaldo de él) puede leerlas. Los secretos de la box, en cambio, se cifran con una llave que la box no lee.
+- **Una cuenta de Google sincronizada trae todas sus contraseñas.** Iniciar sesión en el Chrome de la box con
+  tu cuenta de Google y sincronización pone ahí todas las contraseñas de esa cuenta, y el agente puede entrar
+  a cualquiera de esos sitios. Prefiere una box sin sincronización, guardando solo lo que su trabajo necesita,
+  o apaga la sincronización de contraseñas en esa box (configuración de Chrome, Tú y Google, Sincronización).
+- **Las burbujas del navegador no son páginas.** La burbuja "¿Guardar contraseña?" tiene un botón que muestra
+  la contraseña recién escrita, y el ícono de la llave en la barra de direcciones lista los inicios de sesión
+  guardados del sitio. TrumanBox no puede distinguirlos en la pantalla; un agente que use `screen_*` justo
+  después de que escribiste una contraseña nueva podría hacerles clic.
+- **El portapapeles es compartido.** Si copias una contraseña en el visor, el agente puede pegarla en una
+  página. TrumanBox vacía el portapapeles solo cuando él mismo cerró una página de credenciales.
+- `passwords.google.com` pide la clave de Google antes de mostrar algo; la box puede tener esa clave guardada,
+  así que igual queda cerrada a los agentes. Otras páginas de la cuenta de Google (`myaccount.google.com`) no.
+
+**¿Contraseñas del navegador o secretos de la box?**
+
+| | Guardada en el navegador de la box | Secreto de la box |
+|---|---|---|
+| Cómo se agrega | Guardar en el visor, importar un CSV, o sincronizar | `trumanbox secret set` o el panel, o un enlace a tu propio gestor |
+| Qué hace el agente | Abre la página de inicio de sesión; el navegador la completa | `box_fill_secret {name, target}` |
+| Completa | Usuario y contraseña, en el sitio donde se guardó | Cualquier campo (contraseña, RUT, número de cliente), en los sitios que indiques |
+| En reposo | Perfil, llave fija y pública | `/data/vault/`, llave fuera del alcance de la box; los enlazados nunca en disco |
+| Resultados limpiados | Campos de contraseña (`[password]`) | El valor y sus variantes, en cualquier parte |
+
+Usa las contraseñas del propio navegador para los inicios de sesión de todos los días de una box a la que ya
+le confías esas cuentas: no piden configuración y además te sirven a ti en el visor. Usa secretos de la box
+para los valores que importan más, para los que no son contraseñas, y cuando los quieras cifrados fuera del
+alcance de la box o guardados en tu propio gestor.
+
 ## Bitwarden en el visor
 
 Una box es un Chromium de verdad, así que también puedes instalarle la extensión de Bitwarden desde el visor,

@@ -36,6 +36,9 @@ boxes se rechaza.
 - guardar, cambiar ni leer el valor de un [secreto de la box](secrets.md). Lo completa por nombre, y cada
   resultado de herramienta se limpia de valores guardados antes de que el agente lo vea (salvo las capturas:
   son píxeles);
+- abrir el gestor de contraseñas ni la configuración del navegador, ni leer los archivos del perfil de la box.
+  Inicia sesión con [las contraseñas guardadas en el navegador](secrets.md#contraseñas-guardadas-en-el-navegador-de-la-box)
+  sin verlas;
 - llegar al perfil de otra box desde dentro de una box. Cada box corre como su propio usuario de Linux y su
   perfil es privado de ese usuario.
 
