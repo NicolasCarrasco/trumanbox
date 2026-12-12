@@ -80,6 +80,9 @@ Tenlo claro antes de guardar nada:
 - **No se guardan valores de menos de 4 caracteres**: no se pueden distinguir del texto común.
 - **Los campos de contraseña dentro de frames de otro origen, y los que pasaron a "mostrar contraseña",** no se
   reconocen como campos de contraseña. Los secretos guardados se limpian igual dondequiera que aparezcan.
+- **El navegador de la box guarda lo que guarda cualquier navegador.** Si un sitio pone el valor en una URL, la
+  caché y el historial de Chromium en el perfil de la box guardan esa URL, como en tu propio computador.
+  TrumanBox no toca el perfil.
 - **El sitio que recibe el valor lo ve.** Esa es la idea: TrumanBox se lo oculta al modelo, no al sitio que
   estás completando.
 

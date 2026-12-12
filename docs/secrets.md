@@ -74,6 +74,9 @@ Be clear about these before you store anything:
 - **Values shorter than 4 characters cannot be stored**: they cannot be told apart from ordinary text.
 - **Password fields in cross-origin frames, and fields switched to "show password",** are not recognised as
   password fields. Stored secrets are still scrubbed wherever they appear.
+- **The box's browser keeps what any browser keeps.** If a site puts the value in a URL, Chromium's cache and
+  history in the box's profile hold that URL, as they would on your own computer. TrumanBox does not touch the
+  profile.
 - **The site that receives the value sees it.** That is the point: TrumanBox keeps it from the model, not
   from the site you are filling.
 
