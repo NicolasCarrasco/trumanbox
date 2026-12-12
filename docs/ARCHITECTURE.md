@@ -69,7 +69,8 @@ boxes/<name>/state/home/   the box user's home directory
 boxes/<name>/memory.json   0600: the box memory (notes, sites, visits, last sign-in check); see "Box memory"
 boxes/<name>/state/logs/   display.log, browser.log, rdp.log, playwright-mcp.log
 vault/                     0700, owned by the daemon's user (not by any box user): box secrets
-vault/<box>.json           0600: names and sites in clear, each value encrypted; see "Box secrets"
+vault/<box>.json           0600: names and sites in clear, each value encrypted (links: the command); see "Box secrets"
+vault/spool/<box>-<id>/    Playwright's output of a live session, before it is scrubbed and moved to output/
 vault/key                  0600: the key of every value (or TRUMANBOX_VAULT_KEY_FILE, anywhere)
 ```
 
@@ -272,12 +273,16 @@ Values the person stores per box and agents fill in by name without seeing them 
 person's guide is [secrets.md](secrets.md), the gateway side is in [MCP.md](MCP.md#box-secrets-opaque-output)).
 
 ```json
-{"v": 1, "secrets": {"rut": {"sites": ["https://app.example.com"], "created": 1765500000, "updated": 1765500000,
-                             "value": "<base64: nonce 16 | ciphertext | tag 32>"}}}
+{"v": 1, "secrets": {
+  "rut": {"kind": "stored", "sites": ["https://app.example.com"], "any_site": false,
+          "created": 1765500000, "updated": 1765500000, "value": "<base64: nonce 16 | ciphertext | tag 32>"},
+  "shop": {"kind": "linked", "sites": ["https://shop.example.com"], "any_site": false,
+           "command": ["pass", "show", "web/shop"], "shell": false, "env_file": null, "json_field": null,
+           "mac": "<HMAC-SHA256 of the link>", "created": 1765500000, "updated": 1765500000}}}
 ```
 
-- **Who writes.** Only the person: `trumanbox secret set|list|rm` (in the container, straight to the files)
-  and the cookie-only routes `GET /api/boxes/<box>/vault`, `PUT|DELETE /api/boxes/<box>/vault/<name>`. No MCP
+- **Who writes.** Only the person: `trumanbox secret set|link|list|rm` (in the container, straight to the
+  files) and, for stored secrets only, the cookie-only routes `GET /api/boxes/<box>/vault`, `PUT|DELETE /api/boxes/<box>/vault/<name>`. No MCP
   tool writes or reveals a value; the agent token gets `401` on these routes. Deleting a box deletes its
   secrets; a reset keeps them.
 - **Cipher** (standard library only, as everything else): keys derived from the 32-byte master key with
@@ -285,13 +290,20 @@ person's guide is [secrets.md](secrets.md), the gateway side is in [MCP.md](MCP.
   and an HMAC-SHA256 tag covers the box, name and sites (as associated data), nonce and ciphertext
   (encrypt-then-MAC). A value copied to another box, renamed, or given wider sites by editing the file does
   not open.
-- **Sites.** Origins (`https://host[:port]`), or `https://*.domain` for the domain and its subdomains. With
-  none, any https origin and `http://localhost`/`127.0.0.1`. Never an opaque origin (`null`).
+- **Sites.** Origins (`https://host[:port]`), or `https://*.domain` for the domain and its subdomains. A secret
+  needs sites, or `any_site` set explicitly (any https origin and `http://localhost`/`127.0.0.1`); `any_site`
+  is part of the associated data. Never an opaque origin (`null`).
+- **Linked secrets** (experimental). No value: `command` (argv, or one string run by `/bin/sh -c` when `shell`),
+  optional `env_file` and `json_field`, authenticated by `mac` (HMAC with the vault key) so a command edited in
+  the file is refused. `reveal` runs it (`vault.run_link`: standard input closed, standard error discarded,
+  `LINK_TIMEOUT_S` 15 s, a minimal environment plus the env file, which must be 0600 and the daemon's) and keeps
+  the value in a module dict for `LINK_TTL_S` (600 s, renewed by `vault.still_needed` when the scrubber finds
+  it); `vault.values` adds those to the stored ones. Never on disk. Errors (`VaultUnavailable`) never carry
+  the output.
 - **Limits.** Names `[a-z0-9][a-z0-9_.-]{0,39}`; values 4 to 1000 characters, one line; 50 per box; 10 sites.
 - **Backends.** `vault.backend()` returns the store named by `TRUMANBOX_VAULT_BACKEND` (only `local`). A backend
   implements `vault.Backend` (`list`, `reveal`, `put`, `remove`, `forget_box`, `values`); `reveal` and
-  `values` are for the daemon only (typing and scrubbing). A Bitwarden backend over the `bw` CLI is designed in
-  [secrets.md](secrets.md#bitwarden), not built.
+  `values` are for the daemon only (typing and scrubbing). Other vaults plug in through linked secrets.
 
 ## Tabs of a session
 
@@ -448,8 +460,8 @@ mcp.BoxError                       # tool failure with a stable .code (docs/MCP.
 | `POST /api/boxes/<box>/{start,stop,revive,sleep}` | cookie or bearer | Lifecycle → `{ok, actions: [str], status: {display, browser, rdp, asleep}}`. `start` and `revive` wake a sleeping box; `sleep` answers `409` while the box is in use unless `?force=1` |
 | `GET /api/boxes/<box>/screenshot.png?w=480` | cookie or bearer | Screen thumbnail (PNG). `409` when the box has no screen up. Does not wake a sleeping box (its screen is up and empty) |
 | `GET /api/boxes/<box>/secrets` | cookie | The secrets document, below |
-| `GET /api/boxes/<box>/vault` | cookie | Box secrets: `{box, backend, secrets: [{name, sites, created, updated}]}`, never a value |
-| `PUT /api/boxes/<box>/vault/<name>` | cookie | `{value, sites?: [origin] \| "a, b"}` store or replace → `{ok, box, secret: {name, sites, created, updated}}`. `400` when the name, value or a site is not valid |
+| `GET /api/boxes/<box>/vault` | cookie | Box secrets: `{box, backend, secrets: [{name, kind, sites, any_site, created, updated}]}` (links add `command`, `shell`, `env_file`, `json_field`), never a value |
+| `PUT /api/boxes/<box>/vault/<name>` | cookie | `{value, sites: [origin] \| "a, b"}` or `{value, any_site: true}` store or replace → `{ok, box, secret: {...}}`. `400` when the name, value or a site is not valid, when neither sites nor `any_site` is given, or for any other field (links are CLI only) |
 | `DELETE /api/boxes/<box>/vault/<name>` | cookie | Delete a secret. `404` when there is none |
 | `GET /viewer/<box>` + `WS /api/boxes/<box>/vnc` | cookie | noVNC on the box's screen. Without the cookie the page redirects to `/?next=/viewer/<box>` |
 | `POST /mcp` (and `GET`/`DELETE` where the protocol version needs them) | bearer | MCP Streamable HTTP: the one server for every box ([MCP.md](MCP.md)) |
@@ -618,7 +630,7 @@ forms are kept on purpose: other clients read the JSON one. Tools read `mcp__tru
 | `memory <box> [--notes T \| --notes-file F] [--sites "a, b"] [--json]` | Show the box memory and its sign-ins; with options, replace notes and/or sites |
 | `token [--rotate]` | Print (or replace) the agent token |
 | `token add <box...> [--label L] [--json]`, `token list [--json]`, `token revoke <id>` | Box tokens: make one (printed once, with the connect commands), list them (never the token), revoke one |
-| `secret set <box> <name> [--site ORIGIN ...] [--stdin]`, `secret list [box] [--json]`, `secret rm <box> <name>` | Box secrets. `set` reads the value from standard input (final newline dropped) or a hidden prompt typed twice; never from an argument. Nothing prints a value |
+| `secret set <box> <name> (--site ORIGIN ... \| --any-site) [--stdin]`, `secret link <box> <name> (--site ... \| --any-site) --from COMMAND [--shell] [--env-file F] [--json-field F] [--no-check]`, `secret list [box] [--json]`, `secret rm <box> <name>` | Box secrets. `set` reads the value from standard input (final newline dropped) or a hidden prompt typed twice; never from an argument. `link` stores the command and runs it once to check it. Nothing prints a value |
 | `passwd [--stdin]` | Set the admin password; signs everyone out of the panel |
 | `setup` | First-run setup without the browser wizard, below |
 | `connect-info [--json]` | How to reach every box, below |

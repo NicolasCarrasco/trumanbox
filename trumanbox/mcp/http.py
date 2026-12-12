@@ -438,7 +438,9 @@ async def _call_tool(request: web.Request, end: "_Hub | _OneBox", session: Any, 
             result = task.result()
         # Every tool result leaves through here: no stored secret value goes back to the model.
         try:
-            result = end.scrubber().result(result)
+            scrubber = end.scrubber()
+            result = scrubber.result(result)
+            scrub.keep_found(scrubber)
         except Exception:  # noqa: BLE001 - if the values cannot be checked, the result does not go out
             log.exception("could not scrub the result of %s", name)
             result = tools.error(BoxError("scrub_failed", f"TrumanBox could not check the result of {name} for "

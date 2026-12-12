@@ -809,18 +809,25 @@ async def put_vault(request: web.Request) -> web.Response:
     _need(request, mutate=True)
     box = _box(request, config.load())
     body = await _body(request)
-    value, sites = body.get("value"), body.get("sites", [])
+    unknown = sorted(set(body) - {"value", "sites", "any_site"})
+    if unknown:  # links (a command TrumanBox runs) are made only from the container's shell: trumanbox secret link
+        return _error(400, f"send value and sites (or any_site); unknown: {', '.join(unknown)}"
+                           + (". Linked secrets are made with `trumanbox secret link`" if "from" in unknown else ""))
+    value, sites, any_site = body.get("value"), body.get("sites", []), body.get("any_site", False)
     if not isinstance(value, str):
         return _error(400, "value is the secret, as a text")
+    if not isinstance(any_site, bool):
+        return _error(400, "any_site is true or false")
     if isinstance(sites, str):
         sites = [x for x in sites.replace(",", " ").split() if x]
     if not isinstance(sites, list) or not all(isinstance(x, str) for x in sites):
         return _error(400, "sites is a list of origins, such as [\"https://app.example.com\"]")
     try:
-        saved = vault.backend().put(box.name, request.match_info["name"], value, sites)
+        saved = vault.backend().put(box.name, request.match_info["name"], value, sites, any_site=any_site)
     except vault.VaultError as exc:
         return _error(400, str(exc))
-    log.info("%s: secret %s stored (sites: %s)", box.name, saved["name"], ", ".join(saved["sites"]) or "any")
+    log.info("%s: secret %s stored (sites: %s)", box.name, saved["name"],
+             ", ".join(saved["sites"]) or ("any https site" if saved["any_site"] else "none"))
     return _json({"ok": True, "box": box.name, "secret": saved})
 
 

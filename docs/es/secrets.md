@@ -2,14 +2,17 @@
 
 Algunos formularios piden un dato que prefieres no pegar en un chat: un RUT, una contraseña, un número de
 cliente. Los secretos de la box permiten que un agente los complete **por nombre**. Guardas el valor una vez,
-por box; el agente le pide a TrumanBox que escriba `rut` en un campo, y el valor nunca aparece en nada de lo
-que el agente lee.
+por box, con los sitios donde se puede usar; el agente le pide a TrumanBox que escriba `rut` en un campo, y el
+valor nunca aparece en nada de lo que el agente lee.
 
 ```bash
 # guardarlo (el valor sale de un archivo o de la entrada estándar, nunca de la línea de comandos)
 docker exec -i trumanbox trumanbox secret set work rut --site https://app.example.com < rut.txt
 # o escribirlo sin que se vea
 docker exec -it trumanbox trumanbox secret set work clave-tienda --site https://tienda.example.com
+# o dejarlo en tu propio gestor y que TrumanBox lo traiga cuando haga falta (experimental, ver abajo)
+docker exec trumanbox trumanbox secret link work clave-tienda --site https://tienda.example.com \
+  --from "op read op://Agentes/Tienda/password"
 ```
 
 Después el agente, en ese sitio:
@@ -21,13 +24,15 @@ box_fill_secret {box: "work", name: "rut", target: "e12"}
 
 ## Con qué puedes contar
 
-- **Solo tú escribes secretos.** Con `trumanbox secret set` dentro del contenedor, o con la API del panel
-  mientras tienes la sesión del panel abierta. No hay herramienta MCP que guarde, cambie o lea un valor, y las
-  rutas HTTP rechazan el token del agente, incluso para listar nombres.
-- **El agente ve nombres, no valores.** `box_info` y `box_secrets` listan el nombre y los sitios de cada
-  secreto. `box_fill_secret` responde qué campo completó y si el campo quedó con el valor, nunca el valor.
-- **Todo resultado se limpia.** Antes de que algo vuelva al agente, TrumanBox reemplaza cada valor guardado de
-  cada box por `[secret:<nombre>]`: en snapshots, texto de la página, resultados de `browser_evaluate`,
+- **Solo tú escribes secretos.** Con `trumanbox secret set` o `trumanbox secret link` dentro del contenedor, o
+  con la API del panel mientras tienes la sesión del panel abierta (solo secretos guardados: un enlace ejecuta
+  un comando, así que se crea desde la consola del contenedor). No hay herramienta MCP que guarde, cambie o lea
+  un valor, y las rutas HTTP rechazan el token del agente, incluso para listar nombres.
+- **El agente ve nombres, no valores.** `box_info` y `box_secrets` listan el nombre, el tipo (`stored` o
+  `linked`) y los sitios de cada secreto. `box_fill_secret` responde qué campo completó y si el campo quedó con
+  el valor, nunca el valor.
+- **Todo resultado se limpia.** Antes de que algo vuelva al agente, TrumanBox reemplaza cada valor que conoce
+  de cada box por `[secret:<nombre>]`: en snapshots, texto de la página, resultados de `browser_evaluate`,
   mensajes de consola, peticiones de red, títulos y URLs de pestañas, mensajes de error, `box_info` y
   `boxes_list`. También atrapa variantes simples: codificado para URL, escapado en JSON o HTML, base64, y las
   letras y dígitos del valor con o sin puntos, guiones o espacios entre medio (un RUT guardado como
@@ -36,20 +41,27 @@ box_fill_secret {box: "work", name: "rut", target: "e12"}
 - **Los campos de contraseña quedan ocultos.** Los snapshots de Playwright muestran lo que tiene un campo de
   contraseña. TrumanBox lee los campos de contraseña de la página donde actuó la llamada y reemplaza sus
   valores por `[password]`, así que una contraseña que escribiste en el visor no vuelve al agente.
-- **Un secreto solo se completa en sus sitios.** Con `--site https://app.example.com`, `box_fill_secret`
-  rechaza (`site_not_allowed`) cualquier campo cuya página (o frame) tenga otro origen, y no escribe nada.
-  `https://*.example.com` acepta el dominio y sus subdominios. Un secreto sin sitios se completa en cualquier
-  página https y en `http://localhost`; pon un sitio a todo lo que importe, para que una página que manipule al
-  agente no logre que tu valor se escriba en su propio formulario.
+- **Los archivos también se limpian.** Las herramientas del navegador ya no guardan en disco un snapshot de la
+  página después de cada acción. Los archivos que sí escriben (un snapshot o un resultado guardado con
+  `filename`, cuerpos de respuestas de red, el registro de consola) se escriben primero en una carpeta que solo
+  TrumanBox puede leer, se limpian igual que los resultados y recién ahí pasan a la carpeta de salida de la box;
+  el registro de consola nunca sale de esa carpeta privada y se borra al terminar la sesión.
+- **Un secreto solo se completa en sus sitios.** Todo secreto nombra sus sitios
+  (`--site https://app.example.com`; `https://*.example.com` acepta el dominio y sus subdominios), o dice
+  `--any-site` en voz alta, que permite cualquier página https y `http://localhost`. `box_fill_secret` rechaza
+  (`site_not_allowed`) un campo cuya página (o frame) esté en otro lado, y no escribe nada. Prefiere `--site`:
+  con `--any-site`, una página que manipule al agente podría lograr que tu valor se escriba en su propio
+  formulario. Los listados muestran `any_site` cuando está puesto.
 - **Se escribe como una persona.** El valor se escribe tecla por tecla (cada tecla dispara los manejadores de
   la página, así que las máscaras y validadores funcionan). A ritmo natural tarda lo que tardaría una persona,
   como mucho unos segundos. Lo que el campo tenía antes se reemplaza. No se envía nada: el agente hace clic en
   el botón.
-- **Cifrado en disco, fuera del alcance de la box.** Los secretos viven en `/data/vault/<box>.json` (modo
-  0600, en una carpeta 0700 del usuario del daemon, no del usuario Linux de la box, así que el Chromium de la
-  box no puede leerlos). Cada valor va cifrado y autenticado con una llave en `/data/vault/key`; define
-  `TRUMANBOX_VAULT_KEY_FILE` para dejar la llave fuera del volumen de datos. Los nombres y sitios no van
-  cifrados.
+- **Cifrado en disco, fuera del alcance de la box.** Los secretos guardados viven en `/data/vault/<box>.json`
+  (modo 0600, en una carpeta 0700 del usuario del daemon, no del usuario Linux de la box, así que el Chromium
+  de la box no puede leerlos). Cada valor va cifrado y autenticado con una llave en `/data/vault/key`; define
+  `TRUMANBOX_VAULT_KEY_FILE` para dejar la llave fuera del volumen de datos. Los nombres, sitios y comandos de
+  los enlaces no van cifrados (los enlaces van autenticados: un comando editado a mano en el archivo no se
+  ejecuta).
 
 ## Lo que no hace
 
@@ -58,19 +70,16 @@ Tenlo claro antes de guardar nada:
 - **Las capturas son píxeles.** `screen_capture` y `browser_take_screenshot` muestran lo que muestra la
   pantalla. Un campo de contraseña muestra puntos; un campo de texto común muestra el valor que se completó.
   TrumanBox no difumina imágenes. Si el agente no debe ver un valor ni en pantalla, guárdalo solo para campos
-  de contraseña, o pídele al agente que no capture esa página.
-- **Evita accidentes, no a un agente decidido.** La limpieza oculta el valor y sus variantes simples. Un agente
-  que se proponga sacarlo, por ejemplo usando `browser_evaluate` para invertirlo o deletrearlo carácter por
-  carácter, puede obtenerlo de la página: una vez escrito, el valor está en la página. Dentro de una box el
+  de contraseña, o pídele al agente que no saque capturas de esa página. Los PDF y las descargas tampoco se
+  limpian.
+- **Frena accidentes, no a un agente decidido.** La limpieza oculta el valor y sus variantes simples. Un agente
+  que se proponga sacarlo, por ejemplo con `browser_evaluate` para darlo vuelta o deletrearlo carácter por
+  carácter, puede obtenerlo de la página: el valor está en la página una vez escrito. Dentro de una box el
   agente actúa como tú, así que dale a cada box solo los secretos que su trabajo necesita, y limita a sus
   sitios los que importan.
-- **Los archivos en disco no se limpian.** Lo que guardan las herramientas del navegador (archivos de
-  snapshot, PDFs, descargas, archivos escritos con el argumento `filename`) queda tal cual en las carpetas de
-  salida y descargas de la box. Un agente que pueda leer esas carpetas por otro medio (una terminal en la
-  misma máquina) puede leer lo que contienen.
-- **No se pueden guardar valores de menos de 4 caracteres**: no se distinguen del texto común.
-- **Los campos de contraseña dentro de frames de otro origen, y los que se cambiaron a "mostrar contraseña",**
-  no se reconocen como contraseñas. Los secretos guardados igual se limpian donde aparezcan.
+- **No se guardan valores de menos de 4 caracteres**: no se pueden distinguir del texto común.
+- **Los campos de contraseña dentro de frames de otro origen, y los que pasaron a "mostrar contraseña",** no se
+  reconocen como campos de contraseña. Los secretos guardados se limpian igual dondequiera que aparezcan.
 - **El sitio que recibe el valor lo ve.** Esa es la idea: TrumanBox se lo oculta al modelo, no al sitio que
   estás completando.
 
@@ -78,29 +87,86 @@ Tenlo claro antes de guardar nada:
 
 | Dónde | Cómo |
 |---|---|
-| CLI | `trumanbox secret set <box> <nombre> [--site ORIGEN ...] [--stdin]`, `trumanbox secret list [box] [--json]`, `trumanbox secret rm <box> <nombre>`. `set` lee el valor de la entrada estándar (se quita el salto de línea final) o, en una terminal, lo pide dos veces sin mostrarlo. Guardar de nuevo un nombre reemplaza el valor y los sitios |
-| API (solo con la sesión del panel) | `GET /api/boxes/<box>/vault`, `PUT /api/boxes/<box>/vault/<nombre>` `{"value": "...", "sites": ["https://..."]}`, `DELETE /api/boxes/<box>/vault/<nombre>`. Ninguna ruta responde con un valor |
+| CLI | `trumanbox secret set <box> <nombre> (--site ORIGEN ... \| --any-site) [--stdin]`, `trumanbox secret link <box> <nombre> (--site ... \| --any-site) --from "COMANDO" [...]` (abajo), `trumanbox secret list [box] [--json]`, `trumanbox secret rm <box> <nombre>`. `set` lee el valor de la entrada estándar (se quita el salto de línea final) o, en una terminal, lo pide dos veces sin mostrarlo. Guardar un nombre de nuevo lo reemplaza |
+| API (solo sesión del panel) | `GET /api/boxes/<box>/vault`, `PUT /api/boxes/<box>/vault/<nombre>` `{"value": "...", "sites": ["https://..."]}` (o `"any_site": true`), `DELETE /api/boxes/<box>/vault/<nombre>`. Ninguna ruta responde con un valor, y ninguna crea enlaces |
 
-Los nombres son letras minúsculas, dígitos, puntos, guiones y guiones bajos, hasta 40 caracteres. Una box
-guarda hasta 50 secretos. Borrar una box borra sus secretos; reiniciarla los conserva, igual que sus notas.
+Los nombres van en minúsculas, dígitos, puntos, guiones y guiones bajos, hasta 40 caracteres. Una box guarda
+hasta 50 secretos. Borrar una box borra sus secretos; reiniciarla los mantiene, igual que sus notas.
 
 Para llevar los secretos a otra máquina, copia `/data/vault/` con su `key` (o el archivo que indique
-`TRUMANBOX_VAULT_KEY_FILE`). Sin la llave los valores no se pueden abrir: hay que guardarlos de nuevo.
+`TRUMANBOX_VAULT_KEY_FILE`). Sin la llave, los valores guardados no se pueden abrir: guárdalos de nuevo.
 
-## Bitwarden
+## Secretos enlazados: trae tu propio gestor (experimental)
 
-**Hoy, a mano.** Una box es un Chromium real, así que puedes instalarle la extensión de Bitwarden desde el
-visor, como en tu computador: abre el visor de la box, entra a la Chrome Web Store, agrega Bitwarden e inicia
+Un secreto enlazado no guarda ningún valor, solo un comando que lo imprime desde el gestor que ya usas. Cuando
+un agente lo completa, el servicio de TrumanBox ejecuta el comando (con su propio usuario, nunca con el de la
+box, y sin que el agente mande nada más que el nombre del secreto), escribe lo que imprimió y guarda el valor
+solo en memoria: 10 minutos desde que se completó o desde la última vez que apareció en un resultado, para que
+los snapshots posteriores se sigan limpiando (`TRUMANBOX_VAULT_LINK_TTL_S`). Nunca se escribe en disco.
+
+```bash
+docker exec trumanbox trumanbox secret link <box> <nombre> --site https://app.example.com \
+  --from "pass show web/app" [--env-file /data/vault/env] [--json-field value] [--shell] [--no-check]
+```
+
+- **El comando** se separa como lo haría una consola (`shlex`) y se ejecuta **sin consola**, con la entrada
+  estándar cerrada, por un máximo de 15 s (`TRUMANBOX_VAULT_LINK_TIMEOUT_S`). Su salida estándar, sin un salto
+  de línea final, es el valor; `--json-field value` toma un campo de una salida JSON (sirve una ruta con
+  puntos como `data.value`). `--shell` lo ejecuta en cambio con `/bin/sh -c`, para tuberías y variables. La
+  salida de error se descarta.
+- **Si falla** (código de salida distinto de 0, tiempo agotado, no instalado, salida vacía), el agente recibe
+  `vault_unavailable` con el motivo (por ejemplo `exit status 1`), nunca la salida del comando.
+- **Las credenciales del comando** (un token de cuenta de servicio, una llave de sesión) van en un archivo de
+  entorno: líneas `CLAVE=valor`, del usuario del servicio y legible solo por él (`chmod 600`), o el enlace se
+  rechaza. Por defecto `/data/vault/env` (o `TRUMANBOX_VAULT_ENV_FILE`); por enlace con `--env-file`. El
+  comando recibe ese archivo y un entorno mínimo (`PATH`, `HOME`, `LANG`...), no el del daemon. Créalo desde
+  tu máquina sin que los valores pasen por el historial de tu consola:
+
+  ```bash
+  docker exec -i trumanbox sh -c 'umask 077; cat > /data/vault/env' < mi-gestor.env
+  ```
+- `link` ejecuta el comando una vez para comprobar que funciona (no muestra nada del valor); `--no-check` se lo
+  salta. `trumanbox secret list` muestra el comando, el archivo de entorno y el campo de cada enlace, nunca lo
+  que tiene el archivo de entorno.
+- **La CLI del gestor tiene que estar en el contenedor.** La imagen por defecto no las trae. Arma una imagen
+  pequeña encima de ella e instala con esa (`install.sh --image mi-trumanbox`, o `image:` en tu archivo de
+  compose):
+
+  ```dockerfile
+  FROM ghcr.io/nicolascarrasco/trumanbox:latest
+  RUN apt-get update && apt-get install -y --no-install-recommends pass gnupg \
+      && rm -rf /var/lib/apt/lists/*
+  # 1Password:  COPY op /usr/local/bin/op          (el binario op para linux/amd64 o arm64)
+  # Bitwarden:  RUN npm install -g @bitwarden/cli   (bw; Node viene en la imagen)
+  #             COPY bws /usr/local/bin/bws         (CLI de Secrets Manager)
+  # KeePassXC:  RUN apt-get update && apt-get install -y --no-install-recommends keepassxc-minimal
+  # Vault:      COPY vault /usr/local/bin/vault
+  ```
+
+  El comando corre con el usuario del daemon (root en el contenedor): sus propios archivos
+  (`~/.password-store`, `~/.gnupg`, un `.kdbx`) van en `/data/vault/` u otro lugar que el usuario de la box no
+  pueda leer.
+
+### Recetas
+
+| Gestor | Enlace | Credenciales (archivo de entorno) |
+|---|---|---|
+| 1Password | `--from "op read op://Bóveda/Ítem/password"` | `OP_SERVICE_ACCOUNT_TOKEN=ops_...` (una cuenta de servicio limitada a las bóvedas que el agente necesita) |
+| Bitwarden Password Manager | `--from "bw get password <id del ítem>"` | `BW_SESSION=...` de `bw unlock --raw` (vence cuando la bóveda se bloquea; `BITWARDENCLI_APPDATA_DIR` si sus datos viven en otro lado) |
+| Bitwarden Secrets Manager | `--from "bws secret get <id del secreto>" --json-field value` (imprime JSON) | `BWS_ACCESS_TOKEN=...` (una cuenta de máquina) |
+| KeePassXC | `--shell --from 'printf %s "$KPXC_PASSWORD" \| keepassxc-cli show -q -s -a Password /data/vault/agentes.kdbx "Tienda"'` (pide la clave de la base por la entrada estándar; solo con archivo llave: `keepassxc-cli show --no-password -k /data/vault/agentes.keyx -s -a Password ...` sin `--shell`) | `KPXC_PASSWORD=...` |
+| pass / gopass | `--from "pass show web/tienda"` (o `gopass show -o web/tienda`) | `PASSWORD_STORE_DIR=/data/vault/password-store`, `GNUPGHOME=/data/vault/gnupg` (una llave sin frase de paso, o un agente corriendo) |
+| HashiCorp Vault | `--from "vault kv get -field=password secret/tienda"` | `VAULT_ADDR=https://...`, `VAULT_TOKEN=...` |
+
+Usa una cuenta del gestor que tenga solo lo que los agentes necesitan (una cuenta de servicio, una colección
+aparte), no tu bóveda completa: quien ejecute `docker exec` en el contenedor puede correr el mismo comando.
+
+## Bitwarden en el visor
+
+Una box es un Chromium de verdad, así que también puedes instalarle la extensión de Bitwarden desde el visor,
+como en tu propio computador: abre el visor de la box, ve a la Chrome Web Store, agrega Bitwarden e inicia
 sesión en tu bóveda ahí. Después completas tú las contraseñas en el visor cuando un agente te pasa el control
-(`box_view`). Ten claro lo que implica: la extensión, y mientras está desbloqueada tu bóveda, viven en el
+(`box_view`). Ten claro lo que implica: la extensión, y mientras esté desbloqueada tu bóveda, viven en el
 perfil de esa box, que el agente maneja. Bloquéala (o pon un tiempo de bloqueo corto) al terminar, y no lo
-hagas en una box que lee correos o páginas de desconocidos. El agente no usa la extensión; lo que completa
-por nombre son los secretos de la box.
-
-**Más adelante, como almacén.** El almacén detrás de los secretos es una interfaz
-(`trumanbox.vault.Backend`: `list`, `reveal`, `put`, `remove`), que se elige con `TRUMANBOX_VAULT_BACKEND`
-(hoy solo `local`). Un almacén de Bitwarden asociaría los secretos de una box a los elementos de una carpeta o
-colección de Bitwarden y los leería con la CLI `bw` (`bw get item`), con la llave de sesión en manos del
-daemon, nunca de la box. Preguntas abiertas antes de construirlo: desbloquear tras un reinicio sin dejar la
-contraseña maestra en disco, y una caché para que la limpieza no llame a `bw` en cada resultado. No está
-construido.
+hagas en una box que lee correos o páginas no confiables. El agente no usa la extensión; lo que completa por
+nombre son los secretos de la box.

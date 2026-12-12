@@ -91,7 +91,8 @@ more text item from TrumanBox: the box a just-opened site belongs to, and a remi
 
 The person stores values per box ([secrets.md](secrets.md), `trumanbox/vault.py`); agents fill them by name.
 
-- `box_secrets` (and `secrets` in `box_info` and `boxes_list`) lists names and sites. When a box the client
+- `box_secrets` (and `secrets` in `box_info` and `boxes_list`) lists names, kinds (`stored`, `linked`) and
+  sites (or `any_site`). When a box the client
   reaches has secrets, the `instructions` carry one more line naming them and telling the agent to fill them
   with `box_fill_secret` and never ask the person to paste one.
 - `box_fill_secret {name, target, element?, pace?}`: one `browser_evaluate` through the session's Playwright
@@ -111,6 +112,17 @@ The person stores values per box ([secrets.md](secrets.md), `trumanbox/vault.py`
   values of the password fields of the session's current tab over CDP (document, open shadow roots,
   same-origin frames) and replaces them with `[password]`.
 - `box_note` refuses a note that contains a stored value (`note_refused`).
+- **Files.** Playwright runs with `--snapshot-mode none` (no page snapshot written after each action) and
+  `--output-dir` set to a per-session spool in `/data/vault/spool/` (daemon only). After each call
+  (`tools._publish_outputs`) new files there are scrubbed (text files: snapshots, network bodies) and moved to
+  the box's `output/`, and the file links in the result are rewritten to their new place; text too big to
+  scrub stays in the spool; `console-*.log` stays there, scrubbed, and the spool is deleted with the session.
+  A text file a result links to by an explicit `filename` is scrubbed in place. Images, PDFs and downloads are
+  not touched.
+- **Linked secrets** (`trumanbox secret link`, experimental): `box_fill_secret` runs the link's command in a
+  thread of the daemon (`vault.reveal_for_fill`) and keeps the value in memory for the scrubber
+  (`vault.LINK_TTL_S`, renewed each time the scrubber finds it). A failure is `vault_unavailable`, with the
+  reason and never the command's output.
 
 ## Natural pace
 
@@ -236,7 +248,7 @@ stable `code`:
 | `unknown_box`, `invalid_name`, `box_exists`, `too_many_boxes`, `box_in_use` | From the single server: see "One server, every box" |
 | `not_allowed` | `box_create` with a box token: a box token cannot create boxes |
 | `note_refused`, `notes_full` | `box_note`: the text looks like a password, code or token; the notes would pass 2000 characters (rewrite them with `replace`) |
-| `unknown_secret`, `site_not_allowed`, `not_a_field`, `fill_failed`, `fill_lost_focus`, `secret_unavailable` | `box_fill_secret`: no secret by that name (the answer lists them); the field's page is not one of the secret's sites; the target is not a text field or is read-only; the field could not be reached; the page moved the focus before typing; the stored value does not open (key missing or file changed). Nothing is typed in any of these |
+| `unknown_secret`, `site_not_allowed`, `not_a_field`, `fill_failed`, `fill_lost_focus`, `secret_unavailable`, `vault_unavailable` | `box_fill_secret`: no secret by that name (the answer lists them); the field's page is not one of the secret's sites; the target is not a text field or is read-only; the field could not be reached; the page moved the focus before typing; the stored value does not open (key missing or file changed); a linked secret's command failed. Nothing is typed in any of these |
 | `scrub_failed` | The result could not be checked for stored secrets, so it was withheld |
 | `invalid_arguments`, `playwright_error`, `playwright_missing`, `too_many_sessions`, `internal_error` | As named |
 

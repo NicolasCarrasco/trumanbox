@@ -9,7 +9,7 @@ from urllib.parse import quote
 import pytest
 
 from mcp_support import BOX, HTTP_PORT, McpClient, browser_rig, rig  # noqa: F401
-from trumanbox import vault
+from trumanbox import config, vault
 from trumanbox.mcp import windows
 
 pytestmark = pytest.mark.asyncio(loop_scope="module")
@@ -79,8 +79,9 @@ async def test_fill_by_name_and_nothing_leaks_on_any_path(secret_box):
         return result
 
     info = await call("box_info")
-    assert info["structuredContent"]["secrets"] == [{"name": "elsewhere", "sites": ["https://bank.example"]},
-                                                    {"name": "rut", "sites": [ORIGIN]}]
+    assert info["structuredContent"]["secrets"] == [
+        {"name": "elsewhere", "kind": "stored", "sites": ["https://bank.example"]},
+        {"name": "rut", "kind": "stored", "sites": [ORIGIN]}]
     nav = await call("browser_navigate", {"url": f"{ORIGIN}/pages/form"})
     assert not nav["isError"], nav["text"]
     snap = await call("browser_snapshot")
@@ -166,3 +167,63 @@ async def test_the_single_endpoint_fills_and_scrubs_too(secret_box):
         no_leak(seen)
     finally:
         await hub.delete()
+
+
+def files_holding(root, *values) -> list[str]:
+    found = []
+    for p in root.rglob("*"):
+        if p.is_file():
+            data = p.read_bytes()
+            if any(v.encode() in data for v in values):
+                found.append(str(p))
+    return found
+
+
+async def test_files_playwright_writes_never_keep_a_secret(secret_box):
+    rig = secret_box
+    agent = await rig.client("files")
+    out = rig.box.output_dir
+    before = set(out.rglob("*")) if out.exists() else set()
+    await agent.tool("browser_navigate", {"url": f"{ORIGIN}/pages/form"})
+    filled = await agent.tool("box_fill_secret", {"name": "rut", "target": "#rut"})
+    assert filled["structuredContent"]["holds_value"] is True, filled["text"]
+    await agent.tool("browser_click", {"target": "#go", "element": "Seleccionar"})  # logs the value to the console
+    await agent.tool("browser_wait_for", {"text": "Selected"})
+    named = await agent.tool("browser_snapshot", {"filename": "named-snapshot.yml"})
+    shot = await agent.tool("browser_take_screenshot", {})
+    console = await agent.tool("browser_console_messages", {})
+    assert "[secret:rut]" in console["text"]
+    session = rig.session(agent)
+    assert session.spool.is_dir() and not files_holding(config.data_dir(), VALUE, VALUE.replace(".", "")), \
+        "no file anywhere in the data directory holds the value (spool, output, the box's folder)"
+    new = set(out.rglob("*")) - before
+    assert not [p for p in new if p.suffix == ".yml" and p.name.startswith("page-")], "no snapshot after each action"
+    pngs = [p for p in new if p.suffix == ".png"]
+    assert pngs and str(pngs[0]) in shot["text"], "a screenshot lands in the output folder, and the link says so"
+    assert str(session.spool) not in shot["text"]
+    named_path = next(m for m in re.findall(r"(/\S+named-snapshot\.yml)", named["text"]))
+    assert "[secret:rut]" in open(named_path).read()
+    spool = session.spool
+    await agent.delete()
+    assert not spool.exists(), "the spool goes with the session"
+
+
+async def test_a_linked_secret_fills_and_is_scrubbed(secret_box, tmp_path):
+    rig = secret_box
+    linked_value = "0099887766"  # digits: the form keeps only digits and k
+    env = tmp_path / "vault.env"
+    env.write_text(f"TB_LINKED={linked_value}\n")
+    env.chmod(0o600)
+    vault.backend().link(BOX, "fromvault", ['printf "%s\\n" "$TB_LINKED"'], [ORIGIN], shell=True, env_file=str(env))
+    agent = await rig.client("linked")
+    seen = [await agent.tool("browser_navigate", {"url": f"{ORIGIN}/pages/form"})]
+    seen.append(await agent.tool("box_fill_secret", {"name": "fromvault", "target": "#rut"}))
+    assert seen[-1]["structuredContent"]["holds_value"] is True, seen[-1]["text"]
+    seen.append(await agent.tool("browser_evaluate", {"function": "() => document.getElementById('rut').value"}))
+    assert "[secret:fromvault]" in seen[-1]["text"]
+    assert linked_value not in json.dumps(seen)
+    assert not files_holding(config.data_dir(), linked_value)
+    env.chmod(0o644)  # a credentials file others can read is refused
+    refused = await agent.tool("box_fill_secret", {"name": "fromvault", "target": "#rut"})
+    assert refused["code"] == "vault_unavailable" and linked_value not in refused["text"]
+    vault.forget_linked(BOX)

@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .. import config
+from .. import config, vault
 from . import pace as _pace, windows
 from .cdp_filter import CdpFilter, FilterHub
 from .windows import BoxError, BoxState
@@ -321,6 +321,13 @@ class Session:
         self.calls: dict[Any, asyncio.Task] = {}  # client request id -> running tools/call
 
     @property
+    def spool(self) -> Path:
+        """Where this session's Playwright writes its files: private to the daemon (inside the vault directory,
+        out of the box user's reach). After each call TrumanBox publishes them to the box's output folder,
+        scrubbed of secrets (tools._publish_outputs); console logs never leave it. Deleted when the session ends."""
+        return vault.vault_dir() / "spool" / f"{self.box.name}-{self.id}"
+
+    @property
     def who(self) -> str:
         return f"{self.client} (session {self.id})"
 
@@ -341,8 +348,13 @@ class Session:
         argv, _ = playwright_command()
         if self._endpoint is None:
             self._endpoint, self._withdraw = await self.gateway.hub.register(self.filter)
+        spool = self.spool
+        spool.mkdir(parents=True, exist_ok=True)
+        os.chmod(vault.vault_dir(), 0o700)
+        # --snapshot-mode none: no page snapshot is written to disk after every action (they held whatever the
+        # page showed, typed secrets included); browser_snapshot still returns one inline when asked.
         args = [*argv, "--cdp-endpoint", self._endpoint, "--caps", PLAYWRIGHT_CAPS,
-                "--output-dir", str(self.box.output_dir), "--file-paths", "absolute",
+                "--output-dir", str(spool), "--file-paths", "absolute", "--snapshot-mode", "none",
                 "--timeout-navigation", "60000",
                 *os.environ.get("TRUMANBOX_PLAYWRIGHT_ARGS", "").split()]
         child = await Child.start(args, cwd=self.box.dir,
@@ -556,6 +568,7 @@ class Session:
         self._withdraw()
         closed = await self.close_windows()
         self.state.drop_session(self.id)
+        shutil.rmtree(self.spool, ignore_errors=True)
         log.info("%s: session %s closed (%d window(s))", self.box.name, self.id, closed)
         return closed
 
@@ -851,6 +864,8 @@ class Gateway:
                 log.exception("session reaper failed")
 
     async def start(self) -> None:
+        # Playwright output left by sessions of an earlier run (tools._publish_outputs): nobody will publish it.
+        shutil.rmtree(vault.vault_dir() / "spool", ignore_errors=True)
         if self._reaper is None:
             self._reaper = asyncio.create_task(self._reap_forever())
 

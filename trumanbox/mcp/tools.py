@@ -18,8 +18,10 @@ import logging
 import os
 import re
 import secrets as _random
+import shutil
 import struct
 import time
+from pathlib import Path
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -342,14 +344,20 @@ async def _run(session: "Session", name: str, args: dict) -> dict:
     try:
         if name in OWN_NAMES:
             return await _HANDLERS[name](session, args)
-        if name in pace.PACED_TOOLS:
-            await _pace(session, name, args)
-            try:
+        started = time.time()
+        try:
+            if name in pace.PACED_TOOLS:
+                await _pace(session, name, args)
+                try:
+                    result = await session.call_browser(name, args)
+                finally:
+                    session.gateway.pacer(session.box).done()
+            else:
                 result = await session.call_browser(name, args)
-            finally:
-                session.gateway.pacer(session.box).done()
-        else:
-            result = await session.call_browser(name, args)
+        finally:
+            published = await _publish_outputs(session, started)
+        result = _relink(result, published)
+        await _scrub_named_files(session, result, started)
         return _after_browser(session, name, args, await _mask_password_fields(session, name, result))
     except BoxError as e:
         return error(e)
@@ -660,13 +668,13 @@ def _same_value(a: str, b: str) -> bool:
 
 async def _box_fill_secret(s: "Session", args: dict) -> dict:
     name, target = _need(args, "name", str).strip().lower(), _need(args, "target", str).strip()
-    listed = {x["name"]: x["sites"] for x in vault.names(s.box.name)}
+    listed = {x["name"]: x for x in vault.names(s.box.name)}
     if name not in listed:
         raise BoxError("unknown_secret", f"Box '{s.box.name}' has no secret named '{name}'. "
                        + (f"Its secrets: {', '.join(sorted(listed))}." if listed else
                           "It has none: the person adds them in the TrumanBox panel or with `trumanbox secret set`."),
                        secrets=sorted(listed))
-    sites = listed[name]
+    sites, any_site = listed[name]["sites"], bool(listed[name].get("any_site"))
     asked = args.get("pace")
     if asked is not None and asked not in config.PACES:
         raise BoxError("invalid_arguments", 'pace is "natural" or "fast".')
@@ -690,8 +698,8 @@ async def _box_fill_secret(s: "Session", args: dict) -> dict:
         raise BoxError("not_a_field", f"{target} ({what}) is not a text field: nothing was typed. Point at the "
                                       f"input itself (its ref in browser_snapshot).")
     origin = str(found.get("origin") or "")
-    if not vault.site_allows(sites, origin):
-        allowed = ", ".join(sites) if sites else "any https page"
+    if not vault.site_allows(sites, origin, any_site):
+        allowed = ", ".join(sites) if sites else "any https page" if any_site else "no site (the person set none)"
         log.warning("%s: secret %s refused on %s (session %s)", s.box.name, name, origin, s.id)
         where = origin if origin not in ("", "null") else "a page with no origin of its own (data: or sandboxed)"
         raise BoxError("site_not_allowed", f"Secret '{name}' may only be filled on {allowed}; this field is on "
@@ -701,7 +709,11 @@ async def _box_fill_secret(s: "Session", args: dict) -> dict:
     if not tab:
         raise BoxError("fill_failed", "This session has no page open: navigate first.", secret=name)
     try:
-        value = vault.backend().reveal(s.box.name, name)
+        value = await vault.reveal_for_fill(s.box.name, name)
+    except vault.VaultUnavailable as e:  # the message never holds the command's output
+        log.warning("%s: linked secret %s unavailable: %s", s.box.name, name, e)
+        raise BoxError("vault_unavailable", f"Secret '{name}' is linked to the person's own vault, and getting it "
+                                            f"failed: {e}. Nothing was typed. Tell the person.", secret=name) from None
     except vault.VaultError as e:
         raise BoxError("secret_unavailable", f"Secret '{name}' cannot be opened: {e}.", secret=name) from None
     box = config.load().boxes.get(s.box.name, s.box)
@@ -766,6 +778,117 @@ def _owner_hint(session: "Session", url: str) -> str | None:
         return None
     return (f"Note from TrumanBox: {host} belongs to box {' / '.join(owners)} (its sites), not to "
             f"'{session.box.name}'. If you need the signed-in account, use box \"{owners[0]}\" instead.")
+
+
+# ---------------------------------------------------------------------- files Playwright writes
+
+_TEXT_PROBE = 8192
+_SCRUB_FILE_MAX = 64 * 1024 * 1024
+_ABS_PATH = re.compile(r"(/[^\s()\[\]'\"`<>]+)")
+
+
+def _is_text(data: bytes) -> bool:
+    head = data[:_TEXT_PROBE]
+    if b"\0" in head:
+        return False
+    try:
+        head.decode("utf-8")
+    except UnicodeDecodeError as e:
+        return e.start > len(head) - 4  # a character cut at the end of the probe
+    return True
+
+
+def _head(path: Path) -> bytes:
+    with path.open("rb") as f:
+        return f.read(_TEXT_PROBE)
+
+
+def _scrub_file(path: Path, scrubber: "scrub.Scrubber") -> bool:
+    """Scrub a text file in place. True when it is text (scrubbed or clean); False for binary or too big."""
+    try:
+        if path.stat().st_size > _SCRUB_FILE_MAX:
+            return False
+        data = path.read_bytes()
+    except OSError:
+        return False
+    if not _is_text(data):
+        return False
+    text = data.decode("utf-8", "replace")
+    clean = scrubber.text(text)
+    if clean != text:
+        tmp = path.with_name(path.name + ".tbscrub")
+        tmp.write_text(clean)
+        os.replace(tmp, path)
+    return True
+
+
+async def _file_scrubber(session: "Session") -> "scrub.Scrubber":
+    items = scrub.items_for_scope(None)
+    tab = session.filter.front_target()
+    if tab:
+        with contextlib.suppress(Exception):
+            items += [(scrub.PASSWORD_LABEL, v) for v in await windows.password_values(session.box.cdp_port, tab)]
+    return scrub.Scrubber(items)
+
+
+async def _publish_outputs(session: "Session", since: float) -> dict[str, str]:
+    """Files Playwright wrote during a call land in the session's private spool. Move them to the box's output
+    folder, text files scrubbed of secrets first; console logs stay in the spool (scrubbed too) and go with the
+    session. Returns {spool path: published path}. Never fails the call."""
+    spool = getattr(session, "spool", None)
+    if spool is None or not spool.is_dir():
+        return {}
+    moved: dict[str, str] = {}
+    try:
+        files = [f for f in spool.rglob("*") if f.is_file() and not f.name.endswith(".tbscrub")]
+        if not files:
+            return {}
+        scrubber = await _file_scrubber(session)
+        out = session.box.output_dir
+        for f in files:
+            if f.name.startswith("console-"):
+                _scrub_file(f, scrubber)  # Playwright appends to it: it stays private, scrubbed
+                continue
+            if not _scrub_file(f, scrubber) and _is_text(_head(f)):
+                continue  # text too big to scrub: never published
+            dest = out / f.relative_to(spool)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(f), str(dest))
+            moved[str(f)] = str(dest)
+    except Exception:  # noqa: BLE001 - publishing is housekeeping; the spool is private either way
+        log.exception("%s: publishing Playwright output failed", session.box.name)
+    return moved
+
+
+def _relink(result: dict, moved: dict[str, str]) -> dict:
+    """Point the file links of a result at where the files were published."""
+    if not moved or not isinstance(result, dict):
+        return result
+    for c in _texts(result):
+        text = c.get("text", "")
+        for old, new in moved.items():
+            text = text.replace(old, new)
+        c["text"] = text
+    return result
+
+
+async def _scrub_named_files(session: "Session", result: dict, since: float) -> None:
+    """A tool given an explicit file name writes outside the spool (relative names go to the box's folder). Scrub
+    the text files a result links to that were written during the call."""
+    if not isinstance(result, dict):
+        return
+    paths = {m for c in _texts(result) for m in _ABS_PATH.findall(c.get("text", ""))}
+    box_dir = session.box.dir.resolve()
+    scrubber = None
+    for raw in paths:
+        p = Path(raw.split("#", 1)[0])
+        try:
+            if not p.is_file() or p.stat().st_mtime < since - 1 or box_dir not in p.resolve().parents:
+                continue
+        except OSError:
+            continue
+        scrubber = scrubber or await _file_scrubber(session)
+        _scrub_file(p, scrubber)
 
 
 _TEXTBOX_VALUE = re.compile(r"textbox[^\n]*\]: \S")

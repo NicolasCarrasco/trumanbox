@@ -9,7 +9,7 @@ Short, task-first pages. Start at the top; stop when your agent is working.
 | [Connect your agent](connect-your-agent.md) | Snippets for Claude Code and Codex CLI, the generic one, and what is coming |
 | [Instructions for your agent](agent-instructions.md) | Why you need none, and an optional block for `AGENTS.md` or `CLAUDE.md` |
 | [Logging in to sites](logging-in.md) | Sign in to your accounts inside a box, and what is kept |
-| [Box secrets](secrets.md) | Values an agent fills in by name without seeing them: an ID number, a password. Bitwarden |
+| [Box secrets](secrets.md) | Values an agent fills in by name without seeing them: an ID number, a password. Linked to 1Password, Bitwarden, pass and others |
 | [RDP](rdp.md) | Open a box's screen with a remote desktop client |
 | [Boxes](boxes.md) | Create, stop, delete, back up; autonomy and sleep; where the data lives |
 | [Updating](updating.md) | Update (your agent can do it), pin a version, go back |

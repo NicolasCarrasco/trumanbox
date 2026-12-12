@@ -18,6 +18,7 @@ import getpass
 import json
 import os
 import secrets as _random
+import shlex
 import sys
 import time
 import urllib.error
@@ -241,6 +242,10 @@ def _read_secret_value(args) -> str:
     return value
 
 
+def _where(item: dict) -> str:
+    return ", ".join(item["sites"]) if item["sites"] else ("any https site" if item.get("any_site") else "nowhere")
+
+
 def cmd_secret(args) -> None:
     action = args.secret_command
     if action == "list":
@@ -252,7 +257,11 @@ def cmd_secret(args) -> None:
         for name in names:
             print(f"box {name}: " + ("no secrets" if not out[name] else f"{len(out[name])} secret(s)"))
             for item in out[name]:
-                print(f"  {item['name']:<24} {', '.join(item['sites']) or 'any https site'}")
+                print(f"  {item['name']:<24} {item['kind']:<7} {_where(item)}")
+                if item["kind"] == "linked":
+                    command = item["command"][0] if item.get("shell") else shlex.join(item["command"])
+                    extra = "".join(f" {k}={item[k]}" for k in ("env_file", "json_field") if item.get(k))
+                    print(f"  {'':<24} from: {command}{' (shell)' if item.get('shell') else ''}{extra}")
         return
     _boxes([args.box])
     if action == "rm":
@@ -263,11 +272,25 @@ def cmd_secret(args) -> None:
     sites = [x for item in (args.site or []) for x in item.replace(",", " ").split() if x]
     try:
         vault.check_name(args.secret)
-        saved = vault.backend().put(args.box, args.secret, _read_secret_value(args), sites)
+        if action == "link":
+            command = [args.from_] if args.shell else shlex.split(args.from_)
+            saved = vault.backend().link(args.box, args.secret, command, sites, any_site=args.any_site,
+                                         shell=args.shell, env_file=args.env_file, json_field=args.json_field)
+            if not args.no_check:
+                try:
+                    vault.backend().reveal(args.box, saved["name"])  # runs the command once; prints nothing of it
+                except vault.VaultError as exc:
+                    vault.backend().remove(args.box, saved["name"])
+                    sys.exit(f"trumanbox: the link was not kept: {exc}")
+            print(f"secret {saved['name']} linked in box {args.box} (experimental); TrumanBox runs the command each "
+                  f"time an agent fills it, on: {_where(saved)}" + ("" if args.no_check else "; the command works"))
+            return
+        vault.check_name(args.secret)
+        vault._sites(sites, args.any_site)  # refuse before asking for the value
+        saved = vault.backend().put(args.box, args.secret, _read_secret_value(args), sites, any_site=args.any_site)
     except vault.VaultError as exc:
         sys.exit(f"trumanbox: {exc}")
-    where = ", ".join(saved["sites"]) if saved["sites"] else "any https site (add --site to limit it)"
-    print(f"secret {saved['name']} stored in box {args.box}; agents may fill it on: {where}")
+    print(f"secret {saved['name']} stored in box {args.box}; agents may fill it on: {_where(saved)}")
 
 
 def cmd_passwd(args) -> None:
@@ -350,6 +373,16 @@ def cmd_setup(args) -> None:
     _print_info(info, args.json)
 
 
+def _secret_sites(parser) -> None:
+    where = parser.add_mutually_exclusive_group(required=True)
+    where.add_argument("--site", action="append", metavar="ORIGIN",
+                       help="only fill it on this site, e.g. https://app.example.com (repeat for more; "
+                            "https://*.example.com takes subdomains)")
+    where.add_argument("--any-site", action="store_true",
+                       help="fill it on any https page (a page that steers the agent could have it typed into "
+                            "its own form: prefer --site)")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="trumanbox", description="Manage TrumanBox boxes.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -427,15 +460,26 @@ def main(argv: list[str] | None = None) -> None:
 
     p = sub.add_parser("secret", help="store values agents fill in by name without seeing them (box secrets)")
     p.set_defaults(run=cmd_secret)
-    vaults = p.add_subparsers(dest="secret_command", metavar="{set,list,rm}", required=True)
+    vaults = p.add_subparsers(dest="secret_command", metavar="{set,link,list,rm}", required=True)
     t = vaults.add_parser("set", help="store or replace a secret; the value is read from standard input or "
                                       "typed without echo, never taken from the command line")
     t.add_argument("box")
     t.add_argument("secret", metavar="name", help="lowercase letters, digits, dots, dashes, underscores")
-    t.add_argument("--site", action="append", metavar="ORIGIN",
-                   help="only fill it on this site, e.g. https://app.example.com (repeat for more; "
-                        "https://*.example.com takes subdomains)")
+    _secret_sites(t)
     t.add_argument("--stdin", action="store_true", help="read the value from standard input even on a terminal")
+    t = vaults.add_parser("link", help="experimental: fill a secret from your own vault (1Password, Bitwarden, "
+                                       "pass...) by running a command that prints it; no value is stored")
+    t.add_argument("box")
+    t.add_argument("secret", metavar="name", help="lowercase letters, digits, dots, dashes, underscores")
+    _secret_sites(t)
+    t.add_argument("--from", dest="from_", required=True, metavar="COMMAND",
+                   help='the command, e.g. "pass show web/shop" (split like a shell would, but run without one)')
+    t.add_argument("--shell", action="store_true", help="run COMMAND with /bin/sh -c (pipes, variables)")
+    t.add_argument("--env-file", metavar="FILE", help="KEY=value file with the command's credentials, readable "
+                                                       "only by TrumanBox's user (default: TRUMANBOX_VAULT_ENV_FILE, "
+                                                       "or /data/vault/env)")
+    t.add_argument("--json-field", metavar="FIELD", help="the command prints JSON: take this field (dotted path)")
+    t.add_argument("--no-check", action="store_true", help="do not run the command once now to check it works")
     t = vaults.add_parser("list", help="names and sites of the secrets (never the values)")
     t.add_argument("box", nargs="?")
     t.add_argument("--json", action="store_true")
