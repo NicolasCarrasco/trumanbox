@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="site/assets/mascot.svg" alt="TrumanBox mascot: a robot at its computer" width="180">
+  <img src="site/assets/truman-boxes.gif" alt="TrumanBox: a robot works inside its own box, a person watches from outside, and someone peeks in from an even bigger box" width="560">
 </p>
 
 <h1 align="center">TrumanBox</h1>

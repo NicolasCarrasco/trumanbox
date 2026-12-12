@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="site/assets/mascot.svg" alt="La mascota de TrumanBox: un robot frente a su computador" width="180">
+  <img src="site/assets/truman-boxes.gif" alt="TrumanBox: un robot trabaja dentro de su propia caja, una persona mira desde afuera y alguien se asoma desde una caja aún más grande" width="560">
 </p>
 
 <h1 align="center">TrumanBox</h1>
