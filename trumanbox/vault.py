@@ -182,7 +182,15 @@ def _write_private(p: Path, data: bytes) -> None:
 
 
 def master_key(create: bool = False) -> bytes | None:
-    """The key that opens every box's secrets. Made on the first ``set`` (``create``)."""
+    """The key that opens every box's secrets. Made on the first ``set`` (``create``).
+
+    With a passphrase (``passphrase_mode``) it is only in this process's memory, after ``unlock``: None while
+    locked, or VaultLocked when the caller wants to write (``create``)."""
+    if passphrase_mode():
+        key = _unlocked["key"]
+        if key is None and create:
+            raise VaultLocked(LOCKED_MESSAGE)
+        return key
     p = key_path()
     try:
         raw = p.read_bytes().strip()
@@ -212,6 +220,214 @@ def master_key(create: bool = False) -> bytes | None:
 
 def path(box_name: str) -> Path:
     return vault_dir() / f"{box_name}.json"
+
+
+# ---------------------------------------------------------------------- optional passphrase
+#
+# By default the key is a random file next to the secrets (or TRUMANBOX_VAULT_KEY_FILE) and the vault opens on
+# its own. With a passphrase (``trumanbox secret passphrase set``) that same random data key is kept only
+# wrapped: encrypted with a key derived from the passphrase (scrypt, or PBKDF2-SHA256 where Python has no
+# scrypt), in ``_key.json`` beside where the key file was, and the key file is deleted. The passphrase is the
+# person's own and has nothing to do with the panel's admin password. Changing it re-wraps the data key; no
+# secret is encrypted again.
+#
+# In that mode the vault is locked whenever the daemon starts: the data key lives only in the daemon's memory,
+# after the person unlocks it (panel, or ``trumanbox secret unlock``), and an optional auto-lock forgets it
+# after N minutes without a fill or a change. Linked secrets keep working while locked: they hold no value
+# here, and their tamper check uses a separate random key kept in clear in _key.json.
+
+PASSPHRASE_MIN = 8
+LOCKED_MESSAGE = ("the box secrets are locked: the person unlocks them in the TrumanBox panel or with "
+                  "`trumanbox secret unlock`")
+_WRAP_AAD = b"trumanbox-vault-data-key-v1"
+_unlocked: dict = {"key": None, "used": 0.0}
+
+
+class VaultLocked(VaultError):
+    """The vault has a passphrase and nobody unlocked it since the daemon started (or it locked itself)."""
+
+
+def wrapped_path() -> Path:
+    k = key_path()
+    return k.with_name("_" + k.stem + ".json")  # "_": never the file of a box (names start with a letter)
+
+
+def passphrase_mode() -> bool:
+    return wrapped_path().exists()
+
+
+def _read_wrapped() -> dict:
+    try:
+        meta = json.loads(wrapped_path().read_text())
+    except (OSError, ValueError):
+        raise VaultError(f"the wrapped vault key in {wrapped_path()} cannot be read") from None
+    if not isinstance(meta, dict) or not isinstance(meta.get("wrapped"), str):
+        raise VaultError(f"the wrapped vault key in {wrapped_path()} is damaged")
+    return meta
+
+
+def _new_kdf() -> dict:
+    salt = base64.b64encode(os.urandom(16)).decode()
+    if hasattr(hashlib, "scrypt"):
+        return {"kdf": "scrypt", "n": 2 ** 15, "r": 8, "p": 1, "salt": salt}
+    return {"kdf": "pbkdf2-sha256", "iterations": 600_000, "salt": salt}
+
+
+def _derive(passphrase: str, meta: dict) -> bytes:
+    salt = base64.b64decode(meta["salt"])
+    secret = passphrase.encode("utf-8")
+    if meta.get("kdf") == "scrypt":
+        return hashlib.scrypt(secret, salt=salt, n=int(meta["n"]), r=int(meta["r"]), p=int(meta["p"]),
+                              maxmem=128 * 1024 * 1024, dklen=32)
+    if meta.get("kdf") == "pbkdf2-sha256":
+        return hashlib.pbkdf2_hmac("sha256", secret, salt, int(meta["iterations"]), 32)
+    raise VaultError(f"unknown key derivation {meta.get('kdf')!r} in {wrapped_path()}")
+
+
+def _unwrap(passphrase: str) -> bytes:
+    meta = _read_wrapped()
+    if not isinstance(passphrase, str) or not passphrase:
+        raise VaultError("type the vault passphrase")
+    try:
+        key = unseal(_derive(passphrase, meta), meta["wrapped"], _WRAP_AAD)
+    except VaultError:
+        raise VaultError("wrong passphrase") from None
+    if len(key) != 32:
+        raise VaultError(f"the wrapped vault key in {wrapped_path()} is damaged")
+    return key
+
+
+def _write_wrapped(meta: dict) -> None:
+    wrapped_path().parent.mkdir(parents=True, exist_ok=True)
+    _write_private(wrapped_path(), (json.dumps(meta, indent=1) + "\n").encode())
+
+
+def link_key(create: bool = False) -> bytes:
+    """The key of linked secrets' tamper check: the data key without a passphrase, a key of its own with one
+    (so links work while the vault is locked)."""
+    if passphrase_mode():
+        try:
+            return base64.b64decode(_read_wrapped()["link_key"], validate=True)
+        except (KeyError, ValueError, TypeError):
+            raise VaultError(f"the link key in {wrapped_path()} is damaged") from None
+    key = master_key(create=create)
+    if key is None:
+        raise VaultError("the vault key is missing: the secrets cannot be opened")
+    return key
+
+
+def _box_files() -> list[str]:
+    d = vault_dir()
+    return sorted(p.stem for p in d.glob("*.json") if not p.name.startswith("_")) if d.is_dir() else []
+
+
+def _remac_links(old: bytes, new: bytes) -> None:
+    """Sign every linked secret with ``new``; a link whose signature does not hold under ``old`` stays as it is."""
+    for box in _box_files():
+        with _locked(box) as data:
+            for name, entry in data["secrets"].items():
+                if isinstance(entry, dict) and entry.get("kind") == "linked" and hmac.compare_digest(
+                        str(entry.get("mac") or ""), _link_mac(old, box, name, entry)):
+                    entry["mac"] = _link_mac(new, box, name, entry)
+
+
+def set_passphrase(new: str, current: str | None = None) -> None:
+    """Protect the vault with a passphrase, or change it (``current`` is the old one). Re-wraps the data key."""
+    if not isinstance(new, str) or len(new) < PASSPHRASE_MIN:
+        raise VaultError(f"the passphrase needs at least {PASSPHRASE_MIN} characters")
+    first = not passphrase_mode()
+    if first:
+        data_key = master_key(create=True)
+        old_meta: dict = {}
+    else:
+        data_key = _unwrap(current or "")
+        old_meta = _read_wrapped()
+    kdf = _new_kdf()
+    meta = {"v": 1, **kdf, "wrapped": seal(_derive(new, kdf), data_key, _WRAP_AAD),
+            "link_key": old_meta.get("link_key") or base64.b64encode(os.urandom(32)).decode(),
+            "auto_lock_minutes": int(old_meta.get("auto_lock_minutes") or 0)}
+    _write_wrapped(meta)
+    if first:
+        _remac_links(data_key, base64.b64decode(meta["link_key"]))
+        with contextlib.suppress(FileNotFoundError):
+            key_path().unlink()  # from now on the volume alone does not open the secrets
+    _unlocked.update(key=None, used=0.0)
+
+
+def remove_passphrase(current: str) -> None:
+    """Back to a key file that opens on its own. Needs the passphrase."""
+    if not passphrase_mode():
+        raise VaultError("the vault has no passphrase")
+    data_key = _unwrap(current)
+    old_link = link_key()
+    p = key_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    _write_private(p, base64.b64encode(data_key) + b"\n")
+    wrapped = _read_wrapped()
+    wrapped_path().unlink()
+    try:
+        _remac_links(old_link, data_key)
+    except Exception:
+        _write_wrapped(wrapped)  # links not moved: keep the passphrase rather than half of each
+        raise
+    _unlocked.update(key=None, used=0.0)
+
+
+def unlock(passphrase: str) -> dict:
+    """Open the vault for this process until it locks again (``lock``, auto-lock, or a restart)."""
+    if not passphrase_mode():
+        raise VaultError("the vault has no passphrase: it is always open")
+    key = _unwrap(passphrase)
+    _unlocked.update(key=key, used=time.time())
+    with contextlib.suppress(VaultError):
+        for box in _box_files():  # the scrubber learns the values now, so it keeps hiding them once locked
+            backend().values(box)
+    return status()
+
+
+def lock() -> None:
+    _unlocked.update(key=None, used=0.0)
+
+
+def touch_unlocked() -> None:
+    """A fill or a change counts as use: auto-lock counts idle time from here."""
+    if _unlocked["key"] is not None:
+        _unlocked["used"] = time.time()
+
+
+def set_auto_lock(minutes: int) -> dict:
+    if isinstance(minutes, bool) or not isinstance(minutes, int) or not 0 <= minutes <= 7 * 24 * 60:
+        raise VaultError("auto_lock_minutes is a whole number of minutes, from 0 (never) to 10080")
+    if not passphrase_mode():
+        raise VaultError("the vault has no passphrase: there is nothing to lock")
+    meta = _read_wrapped()
+    meta["auto_lock_minutes"] = minutes
+    _write_wrapped(meta)
+    return status()
+
+
+def status() -> dict:
+    """``{passphrase, locked, auto_lock_minutes, locks_at}``: what the panel shows. Never a key."""
+    if not passphrase_mode():
+        return {"passphrase": False, "locked": False, "auto_lock_minutes": 0, "locks_at": None}
+    try:
+        minutes = int(_read_wrapped().get("auto_lock_minutes") or 0)
+    except VaultError:
+        minutes = 0
+    open_ = _unlocked["key"] is not None
+    return {"passphrase": True, "locked": not open_, "auto_lock_minutes": minutes,
+            "locks_at": int(_unlocked["used"] + minutes * 60) if open_ and minutes else None}
+
+
+def auto_lock_check() -> bool:
+    """Lock the vault when it has been unused past its auto-lock. True when it locked now."""
+    if _unlocked["key"] is None or not passphrase_mode():
+        return False
+    at = status()["locks_at"]
+    if at is not None and time.time() >= at:
+        lock()
+        return True
+    return False
 
 
 def _read(box_name: str) -> dict:
@@ -454,6 +670,8 @@ class LocalVault:
     def _key(self) -> bytes:
         key = master_key()
         if key is None:
+            if passphrase_mode():
+                raise VaultLocked(LOCKED_MESSAGE)
             raise VaultError("the vault key is missing: the secrets cannot be opened")
         return key
 
@@ -462,7 +680,7 @@ class LocalVault:
         entry = self.entry(box_name, name)
         if entry.get("kind") != "linked":
             raise VaultError(f"secret {name!r} is not linked")
-        if not hmac.compare_digest(str(entry.get("mac") or ""), _link_mac(self._key(), box_name, name, entry)):
+        if not hmac.compare_digest(str(entry.get("mac") or ""), _link_mac(link_key(), box_name, name, entry)):
             raise VaultError(f"the link of secret {name!r} was changed outside TrumanBox: link it again")
         return entry
 
@@ -473,7 +691,9 @@ class LocalVault:
             value = run_link(self.checked_link(box_name, name))
             remember_linked(box_name, name, value)
             return value
-        return self._open(box_name, name, entry, self._key())
+        value = self._open(box_name, name, entry, self._key())
+        touch_unlocked()
+        return value
 
     def put(self, box_name: str, name: str, value: str, sites: list[str] | None = None,
             any_site: bool = False) -> dict:
@@ -484,6 +704,7 @@ class LocalVault:
             raise VaultError("a secret's value is one line")
         sites = _sites(sites, any_site)
         key = master_key(create=True)
+        touch_unlocked()
         entry = {"kind": "stored", "sites": sites, "any_site": bool(any_site),
                  "value": seal(key, value.encode("utf-8"), _aad(box_name, name, sites, bool(any_site)))}
         return self._save(box_name, name, entry)
@@ -502,7 +723,7 @@ class LocalVault:
         if json_field is not None and not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", json_field):
             raise VaultError("json_field is a field name, or a dotted path such as data.value")
         sites = _sites(sites, any_site)
-        key = master_key(create=True)
+        key = link_key(create=True)
         entry = {"kind": "linked", "sites": sites, "any_site": bool(any_site), "command": command,
                  "shell": bool(shell), "env_file": env_file, "json_field": json_field}
         entry["mac"] = _link_mac(key, box_name, name, entry)
@@ -520,6 +741,8 @@ class LocalVault:
             secrets[name] = entry
             data["v"] = _VERSION
         self._cache.pop(box_name, None)
+        with contextlib.suppress(OSError):
+            drop_request(box_name, name)  # an agent asked for it (box_request_secret): it is answered now
         return next(x for x in self.list(box_name) if x["name"] == name)
 
     def remove(self, box_name: str, name: str) -> bool:
@@ -534,6 +757,8 @@ class LocalVault:
             path(box_name).unlink()
         self._cache.pop(box_name, None)
         forget_linked(box_name)
+        with contextlib.suppress(OSError):
+            drop_request(box_name)
 
     def values(self, box_name: str) -> list[tuple[str, str]]:
         p = path(box_name)
@@ -547,6 +772,8 @@ class LocalVault:
         if cached and cached[0] == stamp:
             return cached[1]
         key = master_key()
+        if key is None:  # locked (or no key): keep hiding what was known when it was open (memory only)
+            return cached[1] if cached else []
         out: list[tuple[str, str]] = []
         if key is not None:
             for name, entry in _read(box_name)["secrets"].items():
@@ -597,3 +824,83 @@ def values(box_name: str) -> list[tuple[str, str]]:
 async def reveal_for_fill(box_name: str, name: str) -> str:
     """The value to type: a stored one, or a linked one fetched now (in a thread: the command may take seconds)."""
     return await asyncio.to_thread(backend().reveal, box_name, name)
+
+
+# ---------------------------------------------------------------------- requests: an agent asks for a secret
+#
+# An agent that needs a value nobody stored yet (a password, an ID number) does not ask for it in the chat: it
+# calls ``box_request_secret``, which records the request here and answers with a link to the panel's form,
+# prefilled with the box, the name and the site. The person types the value there, signed in to the panel.
+# A request holds no value, only what the form needs and the agent's note; storing that secret clears it.
+# One file for the whole installation, ``<data>/vault/_requests.json`` (box names start with a letter, so it
+# never collides with a box's file), in the same private directory.
+
+REQUESTS_MAX = 20
+REQUEST_TTL_S = 7 * 24 * 3600
+NOTE_MAX = 200
+
+
+def _requests_path() -> Path:
+    return vault_dir() / "_requests.json"
+
+
+@contextlib.contextmanager
+def _requests_locked():
+    d = _private_dir()
+    fd = os.open(d / ".lock", os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            data = json.loads(_requests_path().read_text())
+        except (OSError, ValueError):
+            data = []
+        now = time.time()
+        items = [r for r in data if isinstance(r, dict) and now - float(r.get("created") or 0) < REQUEST_TTL_S] \
+            if isinstance(data, list) else []
+        yield items
+        if items:
+            _write_private(_requests_path(), (json.dumps(items, indent=1) + "\n").encode())
+        else:
+            with contextlib.suppress(FileNotFoundError):
+                _requests_path().unlink()
+    finally:
+        os.close(fd)
+
+
+def request_secret(box_name: str, name: str, site: str, note: str = "") -> dict:
+    """Record (or refresh) an agent's request for secret ``name`` of a box, for ``site``. No value involved."""
+    name = check_name(name)
+    if not isinstance(site, str) or not site.strip():
+        raise VaultError("site is the page's origin where the secret goes, such as https://app.example.com")
+    site = normalize_site(site)
+    note = " ".join(str(note or "").split())
+    if len(note) > NOTE_MAX:
+        raise VaultError(f"note has at most {NOTE_MAX} characters")
+    item = {"box": box_name, "name": name, "site": site, "note": note, "created": int(time.time())}
+    with _requests_locked() as items:
+        items[:] = [r for r in items if (r.get("box"), r.get("name")) != (box_name, name)]
+        items.append(item)
+        del items[:-REQUESTS_MAX]
+    return dict(item)
+
+
+def requests(box_name: str | None = None) -> list[dict]:
+    """Open requests, oldest first; only one box's with ``box_name``. Never fails: [] when unreadable."""
+    try:
+        if not _requests_path().exists():
+            return []
+        with _requests_locked() as items:
+            found = [dict(r) for r in items]
+    except OSError:
+        return []
+    return [r for r in found if box_name is None or r.get("box") == box_name]
+
+
+def drop_request(box_name: str, name: str | None = None) -> bool:
+    """Forget a box's request for ``name`` (every request of the box without it). True when one was there."""
+    if not _requests_path().exists():
+        return False
+    with _requests_locked() as items:
+        before = len(items)
+        items[:] = [r for r in items if r.get("box") != box_name or (name is not None and r.get("name") != name)]
+        return len(items) != before

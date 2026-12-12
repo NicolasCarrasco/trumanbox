@@ -23,7 +23,7 @@ If the service has its own API, CLI or MCP server available to you, use that fir
 - Read the box's notes (`box_notes` in `box_info`) before you start there: earlier sessions and the person wrote them for you.
 - After a handoff or a discovery (the person signed in for you, the site asks for a code by SMS, a setting hides somewhere), save one short line with `box_note`; add the site with `box_note` `site` once a sign-in there works. Never write passwords, codes or tokens in a note: they are refused (`note_refused`).
 - `logins` says per site `ok`, `expiring` (within 48 h), `signed_out` or `unknown`, from cookies, without visiting anything. If a site you need is `signed_out` or `expiring`, tell the person before you start, with the `viewer_url`.
-- `secrets` (in `box_info`, or `box_secrets`) names values the person stored for that box: an ID number, a password. Fill one with `box_fill_secret` (`name`, `target`: the field's ref) and never ask the person to paste it into the chat. You never see the value: results show `[secret:<name>]` (and `[password]` for password fields) where it is.
+- `secrets` (in `box_info`, or `box_secrets`) names values the person stored for that box: an ID number, a password. Fill one with `box_fill_secret` (`name`, `target`: the field's ref). Never ask the person to type or paste a password, ID number or code into the chat: if the secret you need is not listed, call `box_request_secret` (`name`, `site`, `note`) and give them the link it returns; they store it in the TrumanBox panel and you fill it by name. You never see the value: results show `[secret:<name>]` (and `[password]` for password fields) where it is.
 
 ## Share it
 
@@ -42,11 +42,13 @@ If the service has its own API, CLI or MCP server available to you, use that fir
 
 They are part of the work. Work them with the tools you have: `browser_*` for forms, `screen_*` when a step wants a real mouse and keyboard.
 
-If you are stuck, or a step needs a secret only the person has (a password, a code sent to their phone, a hardware key):
+If you are stuck, or a step needs something only the person can do (a code sent to their phone, a hardware key, a sign-in):
 
 1. Call `box_view`. It puts your window on the screen and returns the viewer link.
 2. Give the person that link and say what you need from them, in one line.
 3. Wait for them to say it is done, then continue with a fresh `browser_snapshot`.
+
+A password or ID number the box does not have yet is different: never ask for it in the chat. Call `box_request_secret` and give the person the link; once they store it, `box_fill_secret` types it.
 
 ## When something is down
 

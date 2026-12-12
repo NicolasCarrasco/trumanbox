@@ -246,14 +246,74 @@ def _where(item: dict) -> str:
     return ", ".join(item["sites"]) if item["sites"] else ("any https site" if item.get("any_site") else "nowhere")
 
 
+def _read_passphrase(args, prompt: str, twice: bool = False) -> str:
+    """A passphrase from standard input (one line) or typed without echo. Never from the command line."""
+    if getattr(args, "stdin", False) or not sys.stdin.isatty():
+        return sys.stdin.readline().rstrip("\r\n")
+    value = getpass.getpass(prompt)
+    if twice and value != getpass.getpass("Again: "):
+        sys.exit("trumanbox: the two passphrases differ; nothing changed")
+    return value
+
+
+def _vault_state() -> str:
+    st = vault.status()
+    if not st["passphrase"]:
+        return "box secrets: no passphrase (the key file opens them on their own)"
+    if st["locked"]:
+        return "box secrets: passphrase, locked in this process (the daemon's state: `trumanbox secret status`)"
+    return "box secrets: passphrase, unlocked"
+
+
+def cmd_secret_passphrase(args) -> None:
+    """Protect the box secrets with a passphrase, change it, or remove it (back to a key file)."""
+    try:
+        if args.passphrase_command == "remove":
+            vault.remove_passphrase(_read_passphrase(args, "Current vault passphrase: "))
+            print("box secrets: passphrase removed; the key file opens them on their own again")
+            return
+        current = _read_passphrase(args, "Current vault passphrase: ") if vault.passphrase_mode() else None
+        new = _read_passphrase(args, "New vault passphrase (not the panel's password): ", twice=True)
+        first = current is None
+        vault.set_passphrase(new, current)
+    except vault.VaultError as exc:
+        sys.exit(f"trumanbox: {exc}")
+    print("box secrets: " + ("protected by the passphrase. They are locked now and after every restart: unlock "
+                             "them in the panel or with `trumanbox secret unlock`" if first else "passphrase changed"))
+
+
 def cmd_secret(args) -> None:
     action = args.secret_command
+    if action == "passphrase":
+        return cmd_secret_passphrase(args)
+    if action == "unlock":
+        if not vault.passphrase_mode():
+            sys.exit("trumanbox: the box secrets have no passphrase: they are always open")
+        body = {"passphrase": _read_passphrase(args, "Vault passphrase: ")}
+        if args.auto_lock is not None:
+            body["auto_lock_minutes"] = args.auto_lock
+        st = _call("POST", "/api/vault/unlock", body)
+        print("box secrets unlocked" + (f"; they lock again after {st['auto_lock_minutes']} min unused"
+                                        if st.get("auto_lock_minutes") else ""))
+        return
+    if action == "lock":
+        _call("POST", "/api/vault/lock", {})
+        print("box secrets locked")
+        return
+    if action == "status":
+        st = _call("GET", "/api/vault")
+        print(json.dumps(st, indent=2) if args.json else
+              "no passphrase: the secrets open on their own" if not st["passphrase"] else
+              ("locked" if st["locked"] else "unlocked")
+              + (f", auto-lock after {st['auto_lock_minutes']} min unused" if st["auto_lock_minutes"] else ""))
+        return
     if action == "list":
         names = _boxes([args.box] if args.box else [])
         out = {name: vault.backend().list(name) for name in names}
         if args.json:
             print(json.dumps({"backend": vault.backend().name, "boxes": out}, indent=2))
             return
+        print(_vault_state())
         for name in names:
             print(f"box {name}: " + ("no secrets" if not out[name] else f"{len(out[name])} secret(s)"))
             for item in out[name]:
@@ -287,7 +347,14 @@ def cmd_secret(args) -> None:
             return
         vault.check_name(args.secret)
         vault._sites(sites, args.any_site)  # refuse before asking for the value
-        saved = vault.backend().put(args.box, args.secret, _read_secret_value(args), sites, any_site=args.any_site)
+        value = _read_secret_value(args)
+        if vault.passphrase_mode():
+            # The key lives only in the daemon's memory: it encrypts the value (and refuses while locked).
+            body = {"value": value, **({"any_site": True} if args.any_site else {"sites": sites})}
+            del value
+            saved = _call("PUT", f"/api/boxes/{args.box}/vault/{args.secret}", body)["secret"]
+        else:
+            saved = vault.backend().put(args.box, args.secret, value, sites, any_site=args.any_site)
     except vault.VaultError as exc:
         sys.exit(f"trumanbox: {exc}")
     print(f"secret {saved['name']} stored in box {args.box}; agents may fill it on: {_where(saved)}")
@@ -460,7 +527,8 @@ def main(argv: list[str] | None = None) -> None:
 
     p = sub.add_parser("secret", help="store values agents fill in by name without seeing them (box secrets)")
     p.set_defaults(run=cmd_secret)
-    vaults = p.add_subparsers(dest="secret_command", metavar="{set,link,list,rm}", required=True)
+    vaults = p.add_subparsers(dest="secret_command",
+                              metavar="{set,link,list,rm,passphrase,unlock,lock,status}", required=True)
     t = vaults.add_parser("set", help="store or replace a secret; the value is read from standard input or "
                                       "typed without echo, never taken from the command line")
     t.add_argument("box")
@@ -486,6 +554,21 @@ def main(argv: list[str] | None = None) -> None:
     t = vaults.add_parser("rm", help="delete a secret")
     t.add_argument("box")
     t.add_argument("secret", metavar="name")
+    t = vaults.add_parser("passphrase", help="protect the box secrets with a passphrase of their own (not the "
+                                             "panel's password): locked after every restart until unlocked")
+    phrases = t.add_subparsers(dest="passphrase_command", metavar="{set,remove}", required=True)
+    for verb, text in (("set", "set it, or change it (asks for the current one)"),
+                       ("remove", "go back to a key file that opens the secrets on its own")):
+        q = phrases.add_parser(verb, help=text)
+        q.add_argument("--stdin", action="store_true",
+                       help="read the passphrase(s) from standard input, one per line (current first)")
+    t = vaults.add_parser("unlock", help="unlock the box secrets in the running daemon (with a passphrase)")
+    t.add_argument("--auto-lock", type=int, metavar="MINUTES",
+                   help="lock again after this many minutes without a fill or a change (0: never)")
+    t.add_argument("--stdin", action="store_true", help="read the passphrase from standard input")
+    t = vaults.add_parser("lock", help="lock the box secrets now (with a passphrase)")
+    t = vaults.add_parser("status", help="whether the box secrets have a passphrase and are locked")
+    t.add_argument("--json", action="store_true")
 
     p = sub.add_parser("passwd", help="set the admin password of the panel")
     p.add_argument("--stdin", action="store_true", help="read the password from standard input")

@@ -41,9 +41,12 @@ argument. Use the box that matches the account:
 - You work in your own windows and only see tabs you opened. Other sessions may share the box.
 - Prefer `browser_*`. Use `screen_*` (real mouse and keyboard) when the page cannot be driven through
   the DOM: native dialogs, file pickers, canvas, browser UI.
-- Sign-in pages and verification steps are part of the work. If you are stuck, or need a secret only I
-  have (a password, a code sent to my phone), call `box_view`, give me the viewer link, say what you
-  need and wait: I sign in there, on the same screen.
+- Sign-in pages and verification steps are part of the work. If you are stuck, or need something only
+  I can do (a code sent to my phone, a sign-in), call `box_view`, give me the viewer link, say what you
+  need and wait: I do it there, on the same screen.
+- Never ask me to type or paste a password, ID number or code into the chat. Check `box_secrets`; if
+  the one you need is stored, fill it with `box_fill_secret`. If not, call `box_request_secret` and give
+  me the link it returns: I store the value in the TrumanBox panel and you fill it by name.
 - If a tool fails or hangs: `box_revive`, then `browser_snapshot` before repeating any action.
 - Pick the box by its `sites` and `seen_sites` (`boxes_list`), and read its notes (`box_notes` in
   `box_info`) before you start. After a handoff or a discovery, save one short line with `box_note`
@@ -69,7 +72,8 @@ argument. Use the box that matches the account:
 - **La línea de autonomía** describe el ajuste; no lo cambia. El ajuste vive en el panel, por box, y el agente
   lo lee con `boxes_list` o `box_info`. Es una instrucción que el agente sigue, no un candado que TrumanBox imponga.
 - **No pongas contraseñas ni el token de agente aquí.** Las contraseñas se escriben a mano dentro de la box,
-  desde el visor. El token va en la configuración del cliente MCP ([Conecta tu agente](connect-your-agent.md)).
+  desde el visor, o se guardan en los secretos de la box en el panel ([Secretos de la box](secrets.md)), que los
+  agentes completan por nombre. El token va en la configuración del cliente MCP ([Conecta tu agente](connect-your-agent.md)).
 
 ## De dónde salen las instrucciones incluidas
 

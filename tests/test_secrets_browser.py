@@ -156,7 +156,7 @@ async def test_the_single_endpoint_fills_and_scrubs_too(secret_box):
     try:
         listed = {t["name"] for t in (await hub.post("tools/list"))[1]["result"]["tools"]}
         assert {"box_secrets", "box_fill_secret"} <= listed
-        assert not {n for n in listed if "secret" in n} - {"box_secrets", "box_fill_secret"}
+        assert not {n for n in listed if "secret" in n} - {"box_secrets", "box_fill_secret", "box_request_secret"}
         seen.append(await hub.tool("browser_navigate", {"box": BOX, "url": f"{ORIGIN}/pages/form"}))
         seen.append(await hub.tool("box_fill_secret", {"box": BOX, "name": "rut", "target": "#rut"}))
         assert seen[-1]["structuredContent"]["holds_value"] is True, seen[-1]["text"]

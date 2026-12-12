@@ -16,7 +16,7 @@ import time
 
 from aiohttp import web
 
-from . import api, config, runtime, secrets
+from . import api, config, runtime, secrets, vault
 
 log = logging.getLogger("trumanbox.daemon")
 SUPERVISOR: web.AppKey[asyncio.Task] = web.AppKey("trumanbox_supervisor", asyncio.Task)
@@ -171,6 +171,8 @@ async def _idle(app: web.Application) -> None:
                 log.info("box %s", line)
             for line in await pressure_check(cfg):
                 log.warning("%s", line)
+            if vault.auto_lock_check():
+                log.info("box secrets locked: unused past their auto-lock")
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - the loop must survive anything

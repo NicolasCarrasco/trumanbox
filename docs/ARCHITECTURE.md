@@ -71,7 +71,10 @@ boxes/<name>/state/logs/   display.log, browser.log, rdp.log, playwright-mcp.log
 vault/                     0700, owned by the daemon's user (not by any box user): box secrets
 vault/<box>.json           0600: names and sites in clear, each value encrypted (links: the command); see "Box secrets"
 vault/spool/<box>-<id>/    Playwright's output of a live session, before it is scrubbed and moved to output/
-vault/key                  0600: the key of every value (or TRUMANBOX_VAULT_KEY_FILE, anywhere)
+vault/key                  0600: the key of every value (or TRUMANBOX_VAULT_KEY_FILE, anywhere); absent with a passphrase
+vault/_key.json            0600, only with a passphrase: that key wrapped (scrypt/PBKDF2), KDF salt, link key, auto-lock
+vault/_requests.json       0600: agents' open requests for a secret (box_request_secret), never a value
+events/<box>.json          0600: the box's last 200 sensitive actions (a secret filled, a form sent after it)
 ```
 
 The daemon itself logs to stderr (`docker logs trumanbox`). Pid files and generated xrdp configuration live
@@ -301,6 +304,19 @@ person's guide is [secrets.md](secrets.md), the gateway side is in [MCP.md](MCP.
   it); `vault.values` adds those to the stored ones. Never on disk. Errors (`VaultUnavailable`) never carry
   the output.
 - **Limits.** Names `[a-z0-9][a-z0-9_.-]{0,39}`; values 4 to 1000 characters, one line; 50 per box; 10 sites.
+- **Requests.** `box_request_secret` adds `{box, name, site, note, created}` to `vault/_requests.json` (one per
+  box and name, at most 20, 7 days); storing that secret (`_save`) or deleting the box clears it. The panel gets
+  them in the state document (`secret_requests`, cookie only) and in `GET /api/boxes/<box>/vault`.
+- **Passphrase (optional).** `trumanbox secret passphrase set` wraps the same random data key with a key derived
+  from the passphrase (`hashlib.scrypt` n=2^15 r=8 p=1, or PBKDF2-SHA256 600,000) into `_key.json` and deletes
+  `key`; never derived from the admin password. `vault.master_key()` then answers from `vault._unlocked`, filled by
+  `vault.unlock` (panel `POST /api/vault/unlock`, or the CLI through it) and emptied by `lock`, the daemon's idle
+  loop (`auto_lock_check`, N minutes after the last fill or change) or a restart. Locked: writes raise
+  `VaultLocked` (`423`), fills answer `vault_locked`, and `values()` keeps what it learned while open, in memory,
+  for the scrubber. Links are signed with `link_key` (clear, in `_key.json`) so they run while locked.
+- **Sensitive actions.** `trumanbox/alerts.py`: each fill, and a submit by the same session within 2 minutes,
+  appends `{at, kind, secret, origin, who, field}` to `events/<box>.json` (last 200). `alerts` in each box of the
+  state document carries the newest 5 (the viewer shows new ones as a banner; the card shows the latest).
 - **Backends.** `vault.backend()` returns the store named by `TRUMANBOX_VAULT_BACKEND` (only `local`). A backend
   implements `vault.Backend` (`list`, `reveal`, `put`, `remove`, `forget_box`, `values`); `reveal` and
   `values` are for the daemon only (typing and scrubbing). Other vaults plug in through linked secrets.
@@ -461,8 +477,12 @@ mcp.BoxError                       # tool failure with a stable .code (docs/MCP.
 | `GET /api/boxes/<box>/screenshot.png?w=480` | cookie or bearer | Screen thumbnail (PNG). `409` when the box has no screen up. Does not wake a sleeping box (its screen is up and empty) |
 | `GET /api/boxes/<box>/secrets` | cookie | The secrets document, below |
 | `GET /api/boxes/<box>/vault` | cookie | Box secrets: `{box, backend, secrets: [{name, kind, sites, any_site, created, updated}]}` (links add `command`, `shell`, `env_file`, `json_field`), never a value |
-| `PUT /api/boxes/<box>/vault/<name>` | cookie | `{value, sites: [origin] \| "a, b"}` or `{value, any_site: true}` store or replace → `{ok, box, secret: {...}}`. `400` when the name, value or a site is not valid, when neither sites nor `any_site` is given, or for any other field (links are CLI only) |
+| `PUT /api/boxes/<box>/vault/<name>` | cookie | `{value, sites: [origin] \| "a, b"}` or `{value, any_site: true}` store or replace → `{ok, box, secret: {...}}`. `400` when the name, value or a site is not valid, when neither sites nor `any_site` is given, or for any other field (links are CLI only); `423` while a passphrase vault is locked |
 | `DELETE /api/boxes/<box>/vault/<name>` | cookie | Delete a secret. `404` when there is none |
+| `DELETE /api/boxes/<box>/secret-requests/<name>` | cookie | Dismiss an agent's request for a secret. `404` when there is none. Storing the secret also clears it |
+| `GET /api/boxes/<box>/events?limit=50` | cookie | The box's sensitive actions, newest first: `{box, events: [{at, kind, secret, origin, who, field}]}` |
+| `GET /api/vault`, `PATCH /api/vault` | cookie | Vault passphrase state `{passphrase, locked, auto_lock_minutes, locks_at}`; PATCH `{auto_lock_minutes}` |
+| `POST /api/vault/unlock`, `POST /api/vault/lock` | cookie | `{passphrase, auto_lock_minutes?}` unlock (`403` wrong passphrase, `429` after 10 wrong in 5 min) / lock now |
 | `GET /viewer/<box>` + `WS /api/boxes/<box>/vnc` | cookie | noVNC on the box's screen. Without the cookie the page redirects to `/?next=/viewer/<box>` |
 | `POST /mcp` (and `GET`/`DELETE` where the protocol version needs them) | bearer | MCP Streamable HTTP: the one server for every box ([MCP.md](MCP.md)) |
 | `POST /mcp/<box>` | bearer | The same protocol limited to one box (advanced, [MCP.md](MCP.md)) |
@@ -700,7 +720,8 @@ required `box` argument:
 | `box_info` | Box name, purpose, `box_notes`, `sites`, `seen_sites`, `logins`, `logins_checked`, `secrets` (`[{name, sites}]`), autonomy, pace, paths, viewer URL, RDP address, state, who else is using it. Never wakes the box |
 | `box_note` | `{note?, site?, replace?}` add a dated line to the box's notes (or rewrite them) and/or a site. Refuses secrets (`note_refused`), `notes_full` past 2000 characters. Wakes nothing, opens no session |
 | `box_secrets` | Names and sites of the box's secrets, never values. Wakes nothing, opens no session |
-| `box_fill_secret` | `{name, target, element?, pace?}` type a stored secret into a field (ref or CSS selector) key by key, only on the secret's sites → `{filled, field, origin, holds_value}`, never the value |
+| `box_fill_secret` | `{name, target, element?, pace?}` type a stored secret into a field (ref or CSS selector) key by key, only on the secret's sites → `{filled, field, origin, holds_value}`, never the value. Records a sensitive action; `vault_locked` while a passphrase vault is locked |
+| `box_request_secret` | `{name, site, note?}` ask the person for a secret: → `{url, ...}`, the panel's form filled in. Never a value. Wakes nothing, opens no session |
 | `box_release` | Close this session's windows in that box; without `box`, in every box it used |
 | `box_view` | Bring a person in: give them the viewer link and hold the screen focus |
 | `box_focus` | `{action: "acquire" \| "release"}` bring this session's window to the front |

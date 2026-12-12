@@ -3,10 +3,12 @@
 import { api, ApiError, NAME_RE, isWorking } from "./api.js";
 import { t, onLangChange } from "./i18n.js";
 import { h, clear, icon, mark, prefsControls, spinner, toast, openDialog, field } from "./ui.js";
+import { alertText } from "./vault.js";
 
 const NOVNC_RFB = "/novnc/core/rfb.js";
 const MAX_RETRY_S = 10;
 const AGENTS_EVERY_MS = 3000;
+const ALERT_SHOW_MS = 12000;
 const ZOOMS = [75, 100, 125, 150, 175, 200];
 const KEY_CONTROL_L = 0xffe3;
 const KEY_V = 0x0076;
@@ -368,6 +370,32 @@ function paintElsewhere() {
   );
 }
 
+// ----- sensitive actions in this box (alerts.py): shown over the screen, never blocking -----
+
+const alertsEl = h("div", { class: "viewer-alerts", role: "status", "aria-live": "polite" });
+let seenAlert = null; // newest event time already known; null until the first poll (older ones are not news)
+
+function showAlert(e) {
+  const item = h(
+    "div",
+    { class: "viewer-alert" },
+    icon("alert", 16),
+    h("span", null, h("b", null, t("alert.title")), " ", alertText(e)),
+    h("button", { class: "btn ghost icon-only", type: "button", "aria-label": t("common.close"), title: t("common.close"), onclick: () => item.remove() }, icon("x", 14)),
+  );
+  alertsEl.append(item);
+  while (alertsEl.children.length > 3) alertsEl.firstChild.remove();
+  window.setTimeout(() => item.remove(), ALERT_SHOW_MS);
+}
+
+function watchAlerts(boxes) {
+  const mine = boxes.find((b) => b.name === box);
+  if (!mine) return;
+  const newest = Math.max(0, ...mine.alerts.map((e) => e.at || 0));
+  if (seenAlert !== null) mine.alerts.filter((e) => e.at > seenAlert).reverse().forEach(showAlert);
+  seenAlert = Math.max(seenAlert || 0, newest);
+}
+
 async function watchAgents() {
   if (document.hidden || !box) return;
   let boxes;
@@ -376,6 +404,7 @@ async function watchAgents() {
   } catch {
     return;
   }
+  watchAlerts(boxes);
   const latest = (b) => Math.max(0, ...b.sessions.map((s) => s.lastUsed || 0));
   const working = boxes.filter((b) => b.sessions.some(isWorking)).sort((a, b) => latest(b) - latest(a));
   const next = working.some((b) => b.name === box) ? "" : working[0]?.name || "";
@@ -397,7 +426,7 @@ clear(bar).append(
 paintBar();
 onLangChange(paintBar);
 connect();
-document.getElementById("stage").append(elsewhereEl);
+document.getElementById("stage").append(elsewhereEl, alertsEl);
 onLangChange(paintElsewhere);
 watchAgents();
 window.setInterval(watchAgents, AGENTS_EVERY_MS);

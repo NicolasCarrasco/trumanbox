@@ -174,7 +174,9 @@ def test_no_mcp_tool_writes_or_reveals_a_secret():
     names = {t["name"] for t in [*tools.OWN_TOOLS, *tools.MANAGE_TOOLS]}
     assert {"box_secrets", "box_fill_secret"} <= names
     secret_tools = {n for n in names if "secret" in n}
-    assert secret_tools == {"box_secrets", "box_fill_secret"}
+    assert secret_tools == {"box_secrets", "box_fill_secret", "box_request_secret"}
+    asking = next(t for t in tools.OWN_TOOLS if t["name"] == "box_request_secret")
+    assert set(asking["inputSchema"]["properties"]) == {"name", "site", "note"}, "no value argument"
     fill = next(t for t in tools.OWN_TOOLS if t["name"] == "box_fill_secret")
     assert set(fill["inputSchema"]["properties"]) == {"name", "target", "element", "pace"}, "no value argument"
     listing = next(t for t in tools.OWN_TOOLS if t["name"] == "box_secrets")
@@ -203,6 +205,55 @@ async def test_hub_lists_names_only_and_has_no_way_to_set(data):
     assert "box_fill_secret" in instructions and "work: rut" in instructions and VALUE not in instructions
     scoped = tools.hub_instructions(tools.scoped(config.load(), frozenset({"shop"})), scope=frozenset({"shop"}))
     assert "rut" not in scoped, "a box token is not told about secrets of boxes it does not reach"
+
+
+class _Hub:
+    scope = None
+    busy = 0
+    gateway = None
+
+    def touch(self):
+        pass
+
+    def existing(self, box):
+        return None
+
+
+@pytest.mark.asyncio
+async def test_an_agent_asks_for_a_secret_with_a_link_never_a_value(data, monkeypatch):
+    monkeypatch.setenv("TRUMANBOX_PUBLIC_HOST", "bay.test")
+    monkeypatch.setenv("TRUMANBOX_PUBLIC_PORT", "16900")
+    vault.backend().put("work", "rut", VALUE, ["https://app.example.com"])
+    asked = await tools.hub_call(_Hub(), "box_request_secret", {
+        "box": "work", "name": "Shop-Password", "site": "https://shop.example.com/login?next=/", "note": "Admin of the shop"})
+    assert not asked["isError"], asked
+    got = asked["structuredContent"]
+    assert got["name"] == "shop-password" and got["site"] == "https://shop.example.com" and got["already_stored"] is False
+    assert got["url"] == ("http://bay.test:16900/?secrets=work&name=shop-password&site=https%3A%2F%2Fshop.example.com")
+    assert got["url"] in got["message"] and "Do NOT ask for the value in the chat" in got["message"]
+    assert VALUE not in json.dumps(asked) and PASSWORD not in json.dumps(asked)
+    assert vault.requests("work") == [{"box": "work", "name": "shop-password", "site": "https://shop.example.com",
+                                       "note": "Admin of the shop", "created": vault.requests()[0]["created"]}]
+    again = await tools.hub_call(_Hub(), "box_request_secret", {"box": "work", "name": "rut", "site": "app.example.com"})
+    assert again["structuredContent"]["already_stored"] is True and "replace" in again["structuredContent"]["message"]
+    assert [r["name"] for r in vault.requests()] == ["shop-password", "rut"], "one request per name"
+    for bad in ({"name": "x y", "site": "https://a.example"}, {"name": "pw", "site": "ftp://a.example"},
+                {"name": "pw"}, {"name": "pw", "site": "https://a.example", "note": f"it is {VALUE}"}):
+        refused = await tools.hub_call(_Hub(), "box_request_secret", {"box": "work", **bad})
+        assert tools.error_code(refused) == "invalid_arguments", bad
+        assert VALUE not in json.dumps(refused)
+    out_of_reach = _Hub()
+    out_of_reach.scope = frozenset({"shop"})
+    assert tools.error_code(await tools.hub_call(out_of_reach, "box_request_secret",
+                                                 {"box": "work", "name": "pw", "site": "https://a.example"})) == "unknown_box"
+    vault.backend().put("work", "shop-password", PASSWORD, ["https://shop.example.com"])
+    assert [r["name"] for r in vault.requests()] == ["rut"], "storing the secret answers the request"
+    instructions = tools.hub_instructions(config.load())
+    assert "box_request_secret" in instructions and "Never ask the person to paste a password" in instructions
+    empty = tools.hub_instructions(tools.scoped(config.load(), frozenset({"shop"})), scope=frozenset({"shop"}))
+    assert "box_request_secret" in empty, "the rule holds even where no secret is stored yet"
+    vault.backend().forget_box("work")
+    assert vault.requests() == []
 
 
 # ---------------------------------------------------------------------- the person: API and CLI
@@ -235,6 +286,44 @@ async def test_api_vault_routes_are_for_the_signed_in_person_only(client):  # no
     assert vault.backend().reveal("work", "rut") == VALUE
     assert (await client.delete("/api/boxes/work/vault/rut")).status == 200
     assert (await client.delete("/api/boxes/work/vault/rut")).status == 404
+
+
+@pytest.mark.asyncio
+async def test_secret_requests_are_for_the_panel_and_storing_answers_them(client):  # noqa: F811
+    await do_setup(client, boxes=({"name": "work"}, {"name": "shop"}))
+    vault.request_secret("work", "rut", "https://app.example.com", "RUT of the company")
+    vault.request_secret("shop", "pw", "https://shop.example.com")
+    state = await (await client.get("/api/state")).json()
+    assert [(r["box"], r["name"], r["site"]) for r in state["secret_requests"]] == [
+        ("work", "rut", "https://app.example.com"), ("shop", "pw", "https://shop.example.com")]
+    listed = await (await client.get("/api/boxes/work/vault")).json()
+    assert [r["name"] for r in listed["requests"]] == ["rut"] and listed["requests"][0]["note"] == "RUT of the company"
+    async with ClientSession(base_url=str(client.make_url("/")), cookie_jar=CookieJar(unsafe=True)) as anon:
+        agent_state = await (await anon.get("/api/state", headers=bearer())).json()
+        assert "secret_requests" not in agent_state, "agents do not read the person's to-do list"
+        assert (await anon.delete("/api/boxes/shop/secret-requests/pw", headers=bearer())).status == 401
+        assert (await anon.get("/api/boxes/work/vault", headers=bearer())).status == 401
+    assert (await client.delete("/api/boxes/shop/secret-requests/pw", headers={"Origin": "http://evil.example"})).status == 403
+    assert (await client.delete("/api/boxes/shop/secret-requests/pw")).status == 200
+    assert (await client.delete("/api/boxes/shop/secret-requests/pw")).status == 404
+    r = await client.put("/api/boxes/work/vault/rut", json={"value": VALUE, "sites": ["https://app.example.com"]})
+    assert r.status == 200 and VALUE not in await r.text()
+    assert (await (await client.get("/api/state")).json())["secret_requests"] == []
+
+
+@pytest.mark.asyncio
+async def test_the_panel_serves_the_secrets_screen_and_its_link(client):  # noqa: F811
+    await do_setup(client, boxes=({"name": "work"},))
+    page = await client.get("/?secrets=work&name=rut&site=https%3A%2F%2Fapp.example.com")
+    assert page.status == 200 and "app.js" in await page.text(), "the link lands on the panel, which asks to sign in"
+    script = await client.get("/vault.js")
+    assert script.status == 200
+    code = await script.text()
+    assert "putSecret" in code and "innerHTML" not in code
+    app_js = await (await client.get("/app.js")).text()
+    assert "secretLink" in app_js and "replaceState" in app_js
+    api_js = await (await client.get("/api.js")).text()
+    assert "/vault/" in api_js and "/secret-requests/" in api_js
 
 
 @pytest.mark.asyncio

@@ -22,6 +22,29 @@ box_fill_secret {box: "work", name: "rut", target: "e12"}
 → Filled rut into input "RUT" (e12). You never see the value: in snapshots it shows as [secret:rut].
 ```
 
+La forma más simple de guardar uno es el panel: cada tarjeta de box tiene un botón **Secretos** (el ícono de la
+llave) con la lista, un formulario para agregar o reemplazar un valor, y borrar. El valor va en un campo de
+contraseña, se envía una vez y no se vuelve a mostrar, ni ahí ni en ningún lado.
+
+## Cuando el agente necesita un secreto que no has guardado
+
+El agente nunca te pide que pegues una contraseña en el chat. Llama a `box_request_secret` y te da un enlace:
+
+```
+box_request_secret {box: "work", name: "clave-tienda", site: "https://tienda.example.com",
+                    note: "Cuenta de administrador de la tienda"}
+→ Give the person this link: http://trumanbox.localhost:6900/?secrets=work&name=clave-tienda&site=https%3A%2F%2Ftienda.example.com
+```
+
+El enlace abre el panel (inicias sesión si lo pide) con el formulario lleno: box, nombre y sitio. Escribes el
+valor y presionas **Guardar secreto**; después el agente lo encuentra con `box_secrets` y lo completa con
+`box_fill_secret`. El enlace no lleva ningún valor y no sirve sin la contraseña del panel. Las solicitudes
+abiertas también aparecen en la tarjeta de la box (**Un agente pide un secreto**) y arriba en su pantalla de
+Secretos, donde puedes descartarlas; guardar ese secreto responde la solicitud. `box_request_secret` también
+sirve para reemplazar un valor guardado que resultó estar malo. Las solicitudes duran 7 días, 20 como máximo.
+
+Si igual pegas un valor en el chat, ya llegó al proveedor del modelo: cámbialo en el sitio.
+
 ## Con qué puedes contar
 
 - **Solo tú escribes secretos.** Con `trumanbox secret set` o `trumanbox secret link` dentro del contenedor, o
@@ -91,13 +114,68 @@ Tenlo claro antes de guardar nada:
 | Dónde | Cómo |
 |---|---|
 | CLI | `trumanbox secret set <box> <nombre> (--site ORIGEN ... \| --any-site) [--stdin]`, `trumanbox secret link <box> <nombre> (--site ... \| --any-site) --from "COMANDO" [...]` (abajo), `trumanbox secret list [box] [--json]`, `trumanbox secret rm <box> <nombre>`. `set` lee el valor de la entrada estándar (se quita el salto de línea final) o, en una terminal, lo pide dos veces sin mostrarlo. Guardar un nombre de nuevo lo reemplaza |
-| API (solo sesión del panel) | `GET /api/boxes/<box>/vault`, `PUT /api/boxes/<box>/vault/<nombre>` `{"value": "...", "sites": ["https://..."]}` (o `"any_site": true`), `DELETE /api/boxes/<box>/vault/<nombre>`. Ninguna ruta responde con un valor, y ninguna crea enlaces |
+| Panel | **Secretos** en cada tarjeta de box: lista (nombres, tipo, sitios), agregar, reemplazar un valor, borrar, las solicitudes abiertas de los agentes. Los enlazados se listan; se crean por CLI |
+| CLI | `trumanbox secret passphrase set\|remove`, `trumanbox secret unlock [--auto-lock N]`, `trumanbox secret lock`, `trumanbox secret status [--json]` (abajo) |
+| API (solo sesión del panel) | `GET /api/boxes/<box>/vault` (secretos, `requests` abiertas, estado `vault`), `PUT /api/boxes/<box>/vault/<nombre>` `{"value": "...", "sites": ["https://..."]}` (o `"any_site": true`; 423 si está bloqueado), `DELETE /api/boxes/<box>/vault/<nombre>`, `DELETE /api/boxes/<box>/secret-requests/<nombre>`, `GET\|PATCH /api/vault`, `POST /api/vault/unlock` `{"passphrase", "auto_lock_minutes"?}`, `POST /api/vault/lock`. Ninguna ruta responde con un valor, y ninguna crea enlaces |
 
 Los nombres van en minúsculas, dígitos, puntos, guiones y guiones bajos, hasta 40 caracteres. Una box guarda
 hasta 50 secretos. Borrar una box borra sus secretos; reiniciarla los mantiene, igual que sus notas.
 
 Para llevar los secretos a otra máquina, copia `/data/vault/` con su `key` (o el archivo que indique
-`TRUMANBOX_VAULT_KEY_FILE`). Sin la llave, los valores guardados no se pueden abrir: guárdalos de nuevo.
+`TRUMANBOX_VAULT_KEY_FILE`, o `_key.json` y la frase de paso). Sin la llave, los valores guardados no se pueden
+abrir: guárdalos de nuevo.
+
+## Una frase de paso para los secretos (opcional)
+
+Por defecto, la llave de los secretos es un archivo aleatorio en el volumen de datos (`/data/vault/key`), así que
+se abren solos después de un reinicio: cualquiera con una copia del volumen también puede abrirlos. Para cerrar
+eso, dales a los secretos una frase de paso propia. **No** es la contraseña del panel y nunca se deriva de ella.
+
+```bash
+docker exec -it trumanbox trumanbox secret passphrase set     # la pide dos veces, sin mostrarla; de nuevo para cambiarla
+docker exec -it trumanbox trumanbox secret unlock --auto-lock 60
+docker exec trumanbox trumanbox secret lock
+docker exec trumanbox trumanbox secret status
+docker exec -it trumanbox trumanbox secret passphrase remove  # volver al archivo de llave
+```
+
+- La llave de datos aleatoria sigue siendo la misma: se guarda solo envuelta (cifrada con una llave derivada de la
+  frase con scrypt, o PBKDF2-SHA256 con 600.000 rondas donde no hay scrypt) en `/data/vault/_key.json`, y el
+  archivo `key` se borra. Cambiar la frase la vuelve a envolver; ningún secreto se cifra de nuevo. Con solo el
+  volumen, los valores guardados no se pueden abrir.
+- **Bloqueados después de cada inicio.** La llave de datos vive solo en la memoria del servicio de TrumanBox, desde
+  que desbloqueas (panel o `trumanbox secret unlock`) hasta que bloqueas, salta el bloqueo automático o el
+  servicio se reinicia. Mientras están bloqueados, el panel muestra **Los secretos de las boxes están
+  bloqueados** con un botón **Desbloquear**, no se puede guardar nada, y `box_fill_secret` responde
+  `vault_locked` con un enlace al formulario de desbloqueo del panel para que el agente te lo dé (`/?unlock=1`).
+  Al agente se le indica que nunca pida la frase en el chat.
+- **Bloqueo automático** (`--auto-lock N`, o el formulario de desbloqueo del panel): vuelve a bloquear tras N
+  minutos sin completar ni cambiar ningún secreto. 0 significa solo cuando bloqueas o al reiniciar.
+- **Los secretos enlazados siguen funcionando bloqueados**: sus valores nunca están en el almacén. Su control
+  contra cambios usa una llave aleatoria aparte, guardada en claro en `_key.json`, y su archivo de entorno (con
+  las credenciales de tu gestor, por defecto `/data/vault/env`) no queda cubierto por la frase: déjalo en un
+  archivo montado fuera del volumen si eso importa.
+- **El enmascarado mientras están bloqueados** oculta los valores que el servicio conoció mientras estuvieron
+  abiertos desde su último inicio. Después de un reinicio, hasta que desbloquees, una página que muestre por su
+  cuenta un valor guardado no se enmascara.
+- Con frase de paso, `trumanbox secret set` le entrega el valor al servicio (que tiene la llave), así que el
+  almacén debe estar desbloqueado. `rm`, `list` y `link` funcionan bloqueados. Si olvidas la frase, los valores
+  guardados se pierden: borra `/data/vault/_key.json` y los archivos de las boxes, y guárdalos de nuevo.
+
+## Acciones delicadas: ves cuándo se usa un secreto
+
+Cada vez que un agente completa un secreto de la box, TrumanBox registra una **acción delicada** para esa box, y
+otra cuando el agente envía el formulario justo después (un clic, Enter o un envío al escribir dentro de 2
+minutos, en la misma sesión): la hora, el nombre del secreto, el origen de la página y qué sesión de agente lo
+hizo. Nunca un valor.
+
+- El **visor** de la box muestra cada una nueva como un aviso sobre la pantalla por unos segundos: *Acción
+  delicada: Claude Code llenó claveunica-clave en https://accounts.claveunica.gob.cl*.
+- El **panel** muestra la última en la tarjeta de la box durante 30 minutos, e **Historial** lista las recientes
+  (`GET /api/boxes/<box>/events`, solo con sesión del panel).
+- No se bloquea nada: lo permitiste al guardar el secreto para ese sitio.
+- Se guardan las últimas 200 por box en `/data/events/<box>.json`; borrar la box las borra.
+- No se detectan los valores que completa el gestor de contraseñas del propio navegador.
 
 ## Secretos enlazados: trae tu propio gestor (experimental)
 

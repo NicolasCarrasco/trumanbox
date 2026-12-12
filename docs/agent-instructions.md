@@ -40,9 +40,12 @@ argument. Use the box that matches the account:
 - You work in your own windows and only see tabs you opened. Other sessions may share the box.
 - Prefer `browser_*`. Use `screen_*` (real mouse and keyboard) when the page cannot be driven through
   the DOM: native dialogs, file pickers, canvas, browser UI.
-- Sign-in pages and verification steps are part of the work. If you are stuck, or need a secret only I
-  have (a password, a code sent to my phone), call `box_view`, give me the viewer link, say what you
-  need and wait: I sign in there, on the same screen.
+- Sign-in pages and verification steps are part of the work. If you are stuck, or need something only
+  I can do (a code sent to my phone, a sign-in), call `box_view`, give me the viewer link, say what you
+  need and wait: I do it there, on the same screen.
+- Never ask me to type or paste a password, ID number or code into the chat. Check `box_secrets`; if
+  the one you need is stored, fill it with `box_fill_secret`. If not, call `box_request_secret` and give
+  me the link it returns: I store the value in the TrumanBox panel and you fill it by name.
 - If a tool fails or hangs: `box_revive`, then `browser_snapshot` before repeating any action.
 - Pick the box by its `sites` and `seen_sites` (`boxes_list`), and read its notes (`box_notes` in
   `box_info`) before you start. After a handoff or a discovery, save one short line with `box_note`
@@ -67,8 +70,8 @@ argument. Use the box that matches the account:
   box's **Settings**).
 - **The autonomy line** describes the setting; it does not set it. The setting lives in the panel, per box, and
   the agent reads it from `boxes_list` or `box_info`. It is an instruction the agent follows, not a lock TrumanBox enforces.
-- **Do not put passwords or the agent token here.** Passwords go into the box by hand, through the viewer. The
-  token goes into the MCP client's configuration ([Connect your agent](connect-your-agent.md)).
+- **Do not put passwords or the agent token here.** Passwords go into the box by hand, through the viewer, or
+  into the box's secrets in the panel ([Box secrets](secrets.md)), which agents fill by name. The token goes into the MCP client's configuration ([Connect your agent](connect-your-agent.md)).
 
 ## Where the built-in instructions come from
 
