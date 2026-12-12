@@ -7,11 +7,17 @@ name = "trumanbox"
 dynamic = ["version"]
 description = "Give every AI agent its own computer: real Chromium boxes over MCP, with a web viewer and RDP for people."
 license = { text = "Apache-2.0" }
+authors = [{ name = "Nicolás Carrasco" }]
 requires-python = ">=3.11"
 dependencies = ["aiohttp>=3.9,<4"]
 
 [project.optional-dependencies]
 test = ["pytest>=8", "pytest-asyncio>=0.24"]
+
+[project.urls]
+Homepage = "https://nicolascarrasco.github.io/trumanbox/"
+Source = "https://github.com/NicolasCarrasco/trumanbox"
+Author = "https://nicocarrasco.dev"
 
 [project.scripts]
 trumanbox = "trumanbox.cli:main"

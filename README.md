@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="site/assets/mascot.svg" alt="TrumanBox mascot: a robot at its computer" width="180">
+  <img src="site/assets/readme-header.png" alt="TrumanBox: a big robot peeks into a box where a small robot works at its own computer" width="560">
 </p>
 
 <h1 align="center">TrumanBox</h1>
@@ -15,16 +15,18 @@ and you step in only when a site asks for a code. Open source.</p>
   <img alt="Runs on Chromium" src="https://img.shields.io/badge/runs%20on-Chromium-4285F4">
 </p>
 
+<p align="center"><sub>by <a href="https://nicocarrasco.dev">Nicolás Carrasco</a> · Santiago, Chile</sub></p>
+
 <p align="center">
   <a href="README.es.md">Español</a> ·
   <a href="docs/quickstart.md">Quick start</a> ·
   <a href="docs/README.md">Docs</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
-  <a href="https://nicolascarrasco.github.io/trumanbox/">Website</a>
+  <a href="https://nicocarrasco.dev/en/trumanbox/">Website</a>
 </p>
 
-<p align="center"><a href="https://nicolascarrasco.github.io/trumanbox/demo/"><img src="site/assets/og.png" alt="TrumanBox: give every AI agent its own computer" width="820"></a></p>
-<p align="center"><sub><a href="https://nicolascarrasco.github.io/trumanbox/demo/">Watch the 40-second animated walkthrough</a> · <a href="https://nicolascarrasco.github.io/trumanbox/demo/?lang=es">en español</a></sub></p>
+<p align="center"><a href="https://nicocarrasco.dev/trumanbox/demo/"><img src="site/assets/og.png" alt="TrumanBox: give every AI agent its own computer" width="820"></a></p>
+<p align="center"><sub><a href="https://nicocarrasco.dev/trumanbox/demo/">Watch the 40-second animated walkthrough</a> · <a href="https://nicocarrasco.dev/trumanbox/demo/?lang=es">en español</a></sub></p>
 
 A **box** is a small, real computer on your own machine: a screen, a real keyboard and mouse, a real Chromium,
 saved logins and a downloads folder. Agents drive it over [MCP](https://modelcontextprotocol.io). You watch the
@@ -35,6 +37,13 @@ one's logins apart, puts idle ones to sleep and wakes them on demand. It is an a
 each box is a Linux user with its own display and Chromium, inside a single container.
 
 TrumanBox brings no agent of its own. It plugs into the one you already use, such as Claude Code or Codex.
+
+## The idea
+
+<p align="center"><img src="site/assets/truman-boxes.gif" alt="A robot works inside its own box, a person watches from outside, and someone peeks in from an even bigger box" width="560"></p>
+
+Every agent lives in its own box: its own screen, its own logins, its own world. You watch from outside and
+step in when it raises its hand. And who knows who is watching your box.
 
 ## Who it is for
 

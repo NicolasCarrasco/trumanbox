@@ -78,6 +78,9 @@ def pages():
             other_prefix = "" if other == site["languages"][0] else other + "/"
             rel = prefix + slug
             root = "../" * rel.count("/")
+            if site.get("moved_to"):
+                out[SITE / rel / "index.html"] = moved(site["moved_to"][lang], site["moved_anchor"][page], lang)
+                continue
             src = SRC / lang / f"{page}.html"
             raw = read(src)
             m = META.match(raw)
@@ -110,11 +113,22 @@ def pages():
     return out
 
 
+def moved(base, anchor, lang):
+    """A stub that sends visitors and crawlers to the page's new home (GitHub Pages cannot send a 301;
+    an instant meta refresh is what search engines treat as a permanent redirect)."""
+    t = html.escape(base + anchor)
+    return (f'<!DOCTYPE html>\n<html lang="{lang}">\n<head>\n<meta charset="utf-8">\n'
+            f'<title>TrumanBox</title>\n<link rel="canonical" href="{html.escape(base)}">\n'
+            f'<meta http-equiv="refresh" content="0; url={t}">\n'
+            f'<script>location.replace({json.dumps(base)} + (location.hash || {json.dumps(anchor)}));</script>\n'
+            f'</head>\n<body>\n<p>TrumanBox moved to <a href="{t}">{html.escape(base)}</a>.</p>\n</body>\n</html>\n')
+
+
 def sitemap(site):
     """One <url> per page and language, each listing its translations, plus the demo."""
     langs = site["languages"]
     rows = []
-    for page in site["pages"]:
+    for page in ([] if site.get("moved_to") else site["pages"]):
         slug = "" if page == "home" else page + "/"
         urls = {l: site["site_url"] + "/" + ("" if l == langs[0] else l + "/") + slug for l in langs}
         alts = "".join(f'\n    <xhtml:link rel="alternate" hreflang="{l}" href="{u}"/>' for l, u in urls.items())

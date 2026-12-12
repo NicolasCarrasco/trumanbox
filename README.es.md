@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="site/assets/mascot.svg" alt="La mascota de TrumanBox: un robot frente a su computador" width="180">
+  <img src="site/assets/readme-header.png" alt="TrumanBox: un robot grande se asoma a una caja donde un robot chico trabaja en su propio computador" width="560">
 </p>
 
 <h1 align="center">TrumanBox</h1>
@@ -15,16 +15,18 @@ y tú entras solo cuando un sitio pide un código. De código abierto.</p>
   <img alt="Funciona con Chromium" src="https://img.shields.io/badge/runs%20on-Chromium-4285F4">
 </p>
 
+<p align="center"><sub>por <a href="https://nicocarrasco.dev">Nicolás Carrasco</a> · Santiago, Chile</sub></p>
+
 <p align="center">
   <a href="README.md">English</a> ·
   <a href="docs/es/quickstart.md">Inicio rápido</a> ·
   <a href="docs/es/README.md">Documentación</a> ·
   <a href="docs/ARCHITECTURE.md">Arquitectura</a> ·
-  <a href="https://nicolascarrasco.github.io/trumanbox/">Sitio web</a>
+  <a href="https://nicocarrasco.dev/trumanbox/">Sitio web</a>
 </p>
 
-<p align="center"><a href="https://nicolascarrasco.github.io/trumanbox/demo/"><img src="site/assets/og.png" alt="TrumanBox: dale a cada agente de IA su propio computador" width="820"></a></p>
-<p align="center"><sub><a href="https://nicolascarrasco.github.io/trumanbox/demo/?lang=es">Mira el recorrido animado de 40 segundos</a> · <a href="https://nicolascarrasco.github.io/trumanbox/demo/">in English</a></sub></p>
+<p align="center"><a href="https://nicocarrasco.dev/trumanbox/demo/"><img src="site/assets/og.png" alt="TrumanBox: dale a cada agente de IA su propio computador" width="820"></a></p>
+<p align="center"><sub><a href="https://nicocarrasco.dev/trumanbox/demo/?lang=es">Mira el recorrido animado de 40 segundos</a> · <a href="https://nicocarrasco.dev/trumanbox/demo/">in English</a></sub></p>
 
 Una **box** es un computador pequeño y real en tu propia máquina: una pantalla, teclado y mouse de verdad, un
 Chromium de verdad, sesiones guardadas y una carpeta de descargas. Los agentes lo manejan por
@@ -37,6 +39,13 @@ una analogía, no son máquinas virtuales: cada box es un usuario Linux con su p
 dentro de un solo contenedor.
 
 TrumanBox no trae un agente propio. Se suma al que ya usas, como Claude Code o Codex.
+
+## La idea
+
+<p align="center"><img src="site/assets/truman-boxes.gif" alt="Un robot trabaja dentro de su propia caja, una persona mira desde afuera y alguien se asoma desde una caja aún más grande" width="560"></p>
+
+Cada agente vive en su propia caja: su pantalla, sus sesiones, su mundo. Tú miras desde afuera y entras cuando
+levanta la mano. Y quién sabe quién está mirando tu caja.
 
 ## Para quién es
 

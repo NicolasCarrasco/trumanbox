@@ -33,11 +33,10 @@ TrumanBox brings no agent of its own. It plugs into the one you already use: Cla
 
 ## Site
 
-- [Home](https://nicolascarrasco.github.io/trumanbox/)
-- [How it works](https://nicolascarrasco.github.io/trumanbox/how-it-works/)
-- [Use cases](https://nicolascarrasco.github.io/trumanbox/use-cases/)
-- [Install](https://nicolascarrasco.github.io/trumanbox/install/)
-- [En español](https://nicolascarrasco.github.io/trumanbox/es/)
+- [Project page](https://nicocarrasco.dev/en/trumanbox/)
+- [En español](https://nicocarrasco.dev/trumanbox/)
+- [Animated walkthrough](https://nicocarrasco.dev/trumanbox/demo/)
+- [Author: Nicolás Carrasco](https://nicocarrasco.dev/)
 
 ## Optional
 
