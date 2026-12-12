@@ -260,6 +260,7 @@ set in every box, filtered so a session only sees its own tabs, plus tools of it
 | `boxes_list` | Every box: name, purpose, autonomy, state (running, asleep, stopped), memory, who is using it, viewer link, RDP address. Never wakes a box |
 | `box_create`, `box_update`, `box_sleep`, `box_wake` | Create a box and use it in the same session, change its purpose or settings, stop or start its browser. There is no tool to delete a box or read a password: that stays in the panel |
 | `box_info` | The box's name, purpose and autonomy setting, where downloads and output go, the viewer link, the RDP address, who else is using it |
+| `box_secrets`, `box_fill_secret` | [Box secrets](docs/secrets.md): the names of the values you stored for a box, and filling one into a field by name. The agent never sees the value: every tool result is scrubbed of it |
 | `box_view` | Hand over to a person: brings the agent's window to the front, holds the screen and returns the viewer link and RDP address |
 | `box_focus`, `box_exclusive` | Hold or give back the screen; in rare cases, lock the box for one session |
 | `box_revive` | Check the screen and the browser and restart only what is down, keeping the profile |

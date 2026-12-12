@@ -32,7 +32,7 @@ from aiohttp import web
 
 from .. import config, onboarding
 from ..secrets import GLOBAL, Grant
-from . import tools
+from . import scrub, tools
 from .session import Gateway, HubSession, Session
 from .windows import BoxError
 
@@ -148,7 +148,11 @@ class _OneBox:
         self.title = f"trumanbox box {box.name}"
 
     def instructions(self) -> str:
-        return tools.instructions(self.box)
+        return self.scrubber().text(tools.instructions(self.box))
+
+    def scrubber(self) -> scrub.Scrubber:
+        """Takes stored secret values out of everything this endpoint answers (trumanbox.mcp.scrub)."""
+        return scrub.for_scope(self.grant.boxes)
 
     def open(self, client: str, identity: tuple) -> Session:
         s = self.gateway.open(self.box, client, identity=_identity(self.grant, identity))
@@ -190,7 +194,11 @@ class _Hub:
         self.gateway, self.grant = gateway, grant
 
     def instructions(self) -> str:
-        return tools.hub_instructions(tools.scoped(config.load(), self.grant.boxes), scope=self.grant.boxes)
+        return self.scrubber().text(
+            tools.hub_instructions(tools.scoped(config.load(), self.grant.boxes), scope=self.grant.boxes))
+
+    def scrubber(self) -> scrub.Scrubber:
+        return scrub.for_scope(self.grant.boxes)
 
     def _bind(self, hub: HubSession) -> HubSession:
         hub.grant_id, hub.scope = self.grant.id, self.grant.boxes
@@ -428,6 +436,15 @@ async def _call_tool(request: web.Request, end: "_Hub | _OneBox", session: Any, 
             result = tools.error(BoxError("cancelled", f"{name} was cancelled by the client.", tool=name))
         else:
             result = task.result()
+        # Every tool result leaves through here: no stored secret value goes back to the model.
+        try:
+            scrubber = end.scrubber()
+            result = scrubber.result(result)
+            scrub.keep_found(scrubber)
+        except Exception:  # noqa: BLE001 - if the values cannot be checked, the result does not go out
+            log.exception("could not scrub the result of %s", name)
+            result = tools.error(BoxError("scrub_failed", f"TrumanBox could not check the result of {name} for "
+                                                          f"stored secrets, so it is withheld.", tool=name))
         return {"jsonrpc": "2.0", "id": id_, "result": {**result, **extra}}
 
     if "text/event-stream" not in request.headers.get("Accept", ""):

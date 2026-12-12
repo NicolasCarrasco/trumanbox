@@ -33,6 +33,9 @@ boxes se rechaza.
 - leer la contraseña de administración, la contraseña RDP de una box ni el token de agente. Ninguna
   herramienta MCP las devuelve, y las rutas HTTP que sí las entregan solo responden al panel con sesión
   iniciada, no al token de agente;
+- guardar, cambiar ni leer el valor de un [secreto de la box](secrets.md). Lo completa por nombre, y cada
+  resultado de herramienta se limpia de valores guardados antes de que el agente lo vea (salvo las capturas:
+  son píxeles);
 - llegar al perfil de otra box desde dentro de una box. Cada box corre como su propio usuario de Linux y su
   perfil es privado de ese usuario.
 
@@ -55,9 +58,13 @@ El control firme no es un ajuste: es en qué box inicias sesión en qué cuentas
 - **Las llaves de todo, en otro lado.** Tu correo principal (con él se recuperan todas las demás contraseñas),
   tu gestor de contraseñas y tu banco conviene dejarlos fuera de las boxes, o en una box que solo se use en
   tareas que tú miras.
-- **No guardes contraseñas en el navegador de la box.** Inicias sesión una vez y la cookie de sesión te
-  mantiene dentro. Las contraseñas guardadas en Chromium serían una cosa más que un agente, o una copia del
-  disco, podría usar.
+- **No guardes contraseñas en el gestor de contraseñas del navegador de la box.** Inicias sesión una vez y
+  la cookie de sesión te mantiene dentro. Las contraseñas guardadas en Chromium serían una cosa más que un
+  agente, o una copia del disco, podría usar, y el agente podría leerlas de vuelta desde la página.
+- **Para un dato que un agente debe escribir por ti** (un RUT, la contraseña de un portal donde inicia
+  sesión), usa un [secreto de la box](secrets.md): lo guardas una vez, el agente lo completa por nombre sin
+  verlo, y solo se completa en los sitios que permitas. Lee antes [lo que no hace](secrets.md#lo-que-no-hace):
+  las capturas muestran los campos comunes tal cual, y un agente decidido a sacar un valor de la página puede.
 
 ## Inyección de instrucciones desde correos y páginas
 

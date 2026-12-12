@@ -8,6 +8,23 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 
+- **Box secrets: the agent fills a value by name and never sees it.** You store a value per box (an ID number,
+  a password) with `trumanbox secret set <box> <name> --site https://...` (or an explicit `--any-site`), which reads it from standard input
+  or a hidden prompt, or with the panel session's `PUT /api/boxes/<box>/vault/<name>`; agents cannot store,
+  change or read one (no MCP tool, and the routes refuse the agent token). The new `box_fill_secret {name,
+  target}` types it key by key into a field at natural pace and answers which field it filled, never the value;
+  it refuses (`site_not_allowed`) a page outside the secret's sites. `box_secrets`, `box_info` and `boxes_list`
+  show names and sites only. Every tool result, on both endpoints, is scrubbed of stored values and simple
+  variants (URL-encoded, escaped, base64, with or without dots and dashes) as `[secret:<name>]`, and the
+  values of the page's password fields as `[password]`. Values are encrypted at rest in `/data/vault/`, out of
+  the box user's reach. Files the browser tools write are scrubbed before they reach the box's `output/`, and
+  no page snapshot is saved after every action any more. Screenshots are not scrubbed: see
+  [docs/secrets.md](docs/secrets.md), which also covers using the Bitwarden extension through the viewer.
+- **Linked secrets (experimental): bring your own vault.** `trumanbox secret link <box> <name> --site ...
+  --from "op read op://..."` stores only a command; TrumanBox runs it when an agent fills the secret (no shell,
+  15 s, credentials from an env file only the service reads) and keeps the value in memory, never on disk.
+  Recipes for 1Password, Bitwarden (`bw`, `bws` with `--json-field`), KeePassXC, pass/gopass and HashiCorp
+  Vault, and how to add their CLIs in a derived image, in [docs/secrets.md](docs/secrets.md).
 - **Box memory: agents know which box holds which account.** Each box keeps `sites` (the domains it is signed
   in to or meant for) and `notes` for agents, in `boxes/<name>/memory.json`. The person edits them in the
   panel's box settings, with `PATCH /api/boxes/<box>` or `trumanbox memory <box>`; agents add a dated line or a

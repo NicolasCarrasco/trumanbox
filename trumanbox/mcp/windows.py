@@ -19,6 +19,7 @@ It also carries a minimal CDP client (aiohttp websocket) used to close and raise
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import itertools
 import json
 import os
@@ -389,3 +390,101 @@ async def raise_window(port: int, target_id: str | None) -> bool:
         return True
     except BoxError:
         return False
+
+
+# ---------------------------------------------------------------------- box secrets: typing and password fields
+
+_PASSWORD_VALUES_JS = """(() => {
+  const out = [];
+  const walk = (root, depth) => {
+    if (depth > 4) return;
+    try {
+      for (const el of root.querySelectorAll('input[type=password]')) if (el.value) out.push(el.value);
+      for (const host of root.querySelectorAll('*')) if (host.shadowRoot) walk(host.shadowRoot, depth + 1);
+      for (const f of root.querySelectorAll('iframe, frame')) {
+        try { if (f.contentDocument) walk(f.contentDocument, depth + 1); } catch (e) {}
+      }
+    } catch (e) {}
+  };
+  walk(document, 0);
+  return out;
+})()"""
+
+
+async def password_values(port: int, target_id: str) -> list[str]:
+    """The values of the password fields of a tab (its document, open shadow roots and same-origin frames),
+    so they can be taken out of what an agent reads. They never leave TrumanBox."""
+    async with Cdp(port, timeout=3) as cdp:
+        sid = (await cdp.call("Target.attachToTarget", {"targetId": target_id, "flatten": True}))["sessionId"]
+        try:
+            r = await cdp.call("Runtime.evaluate", {"expression": _PASSWORD_VALUES_JS, "returnByValue": True},
+                               session_id=sid)
+        finally:
+            with contextlib.suppress(BoxError):
+                await cdp.call("Target.detachFromTarget", {"sessionId": sid})
+    value = (r.get("result") or {}).get("value")
+    return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+
+
+_ACTIVE_JS = """((nonce, take) => {
+  let a = document.activeElement;
+  while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+  if (a && a.__trumanboxFill === nonce) {
+    if (!take) return {state: 'ok'};
+    delete a.__trumanboxFill;
+    return {state: 'ok', value: ('value' in a) ? String(a.value) : String(a.innerText || '')};
+  }
+  if (a && (a.tagName === 'IFRAME' || a.tagName === 'FRAME')) return {state: 'frame'};
+  return {state: 'lost'};
+})(%s, %s)"""
+
+# Windows virtual key codes and DOM codes of the characters a page's key handlers most often look at.
+_KEYS = {"-": (189, "Minus"), ".": (190, "Period"), " ": (32, "Space"), "/": (191, "Slash"),
+         "_": (189, "Minus"), "@": (50, "Digit2"), ",": (188, "Comma")}
+
+
+def _key(ch: str) -> dict:
+    if ch.isascii() and ch.isdigit():
+        vk, code = ord(ch), f"Digit{ch}"
+    elif ch.isascii() and ch.isalpha():
+        vk, code = ord(ch.upper()), f"Key{ch.upper()}"
+    elif ch in _KEYS:
+        vk, code = _KEYS[ch]
+    else:
+        return {"key": ch}
+    return {"key": ch, "code": code, "windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk}
+
+
+async def type_into_focused(port: int, target_id: str, nonce: str, text: str, delay_ms: int = 0) -> dict:
+    """Type ``text`` key by key into the element of tab ``target_id`` that was focused and marked with
+    ``nonce``. Returns ``{"state": "ok" | "frame", "value": what the field holds afterwards (None when the
+    field is inside a frame)}``. Raises BoxError ``fill_lost_focus`` when the field is no longer focused:
+    nothing is typed then. The text and the value are for the caller only: never log or return them."""
+    async with Cdp(port, timeout=10) as cdp:
+        sid = (await cdp.call("Target.attachToTarget", {"targetId": target_id, "flatten": True}))["sessionId"]
+        try:
+            with contextlib.suppress(BoxError):  # the page believes it has focus even if its window is behind
+                await cdp.call("Emulation.setFocusEmulationEnabled", {"enabled": True}, session_id=sid)
+            probe = _ACTIVE_JS % (json.dumps(nonce), "false")
+            state = ((await cdp.call("Runtime.evaluate", {"expression": probe, "returnByValue": True},
+                                     session_id=sid)).get("result") or {}).get("value") or {}
+            if state.get("state") not in ("ok", "frame"):
+                raise BoxError("fill_lost_focus", "The field lost the keyboard focus before typing began (the "
+                                                  "page moved it). Nothing was typed. Look with browser_snapshot "
+                                                  "and try again.")
+            for ch in text:
+                key = _key(ch)
+                await cdp.call("Input.dispatchKeyEvent", {"type": "keyDown", "text": ch, "unmodifiedText": ch, **key},
+                               session_id=sid)
+                await cdp.call("Input.dispatchKeyEvent", {"type": "keyUp", **key}, session_id=sid)
+                if delay_ms:
+                    await asyncio.sleep(delay_ms / 1000)
+            if state.get("state") == "frame":
+                return {"state": "frame", "value": None}
+            done = ((await cdp.call("Runtime.evaluate", {"expression": _ACTIVE_JS % (json.dumps(nonce), "true"),
+                                                         "returnByValue": True}, session_id=sid))
+                    .get("result") or {}).get("value") or {}
+            return {"state": done.get("state", "lost"), "value": done.get("value")}
+        finally:
+            with contextlib.suppress(BoxError):
+                await cdp.call("Target.detachFromTarget", {"sessionId": sid})

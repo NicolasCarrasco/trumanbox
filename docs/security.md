@@ -29,6 +29,8 @@ It **cannot**, through TrumanBox:
   `trumanbox rm`, which need the admin password or shell access to the container;
 - read the admin password, a box's RDP password or the agent token. No MCP tool returns them, and the HTTP
   routes that do answer only to the signed-in panel, not to the agent token;
+- store, change or read the value of a [box secret](secrets.md). It fills one by name, and every tool result
+  is scrubbed of stored values before the agent sees it (screenshots excepted: they are pixels);
 - reach another box's profile from inside a box. Each box runs as its own Linux user and its profile is
   private to that user.
 
@@ -50,8 +52,13 @@ The firm control is not a setting: it is which accounts you sign in to in which 
   more. A box that reads invoices from a supplier portal does not need your main email.
 - **Keep the keys to everything somewhere else.** Your main email (it resets every other password), your
   password manager and your bank are best left out of boxes, or kept in a box used only for tasks you watch.
-- **Do not save passwords in the box's browser.** You sign in once and the session cookie keeps you signed
-  in. Passwords saved in Chromium would only be one more thing an agent, or a copy of the disk, could use.
+- **Do not save passwords in the box's browser's own password manager.** You sign in once and the session
+  cookie keeps you signed in. Passwords saved in Chromium would only be one more thing an agent, or a copy of
+  the disk, could use, and the agent could read them back from the page.
+- **For a value an agent must type for you** (an ID number, the password of a portal it signs in to), use a
+  [box secret](secrets.md): you store it once, the agent fills it by name and never sees it, and it only fills
+  on the sites you allow. Read [what it does not do](secrets.md#what-it-does-not-do) first: screenshots show
+  ordinary fields as they are, and an agent set on extracting a value from the page can.
 
 ## Prompt injection from mail and web pages
 

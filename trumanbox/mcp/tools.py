@@ -17,13 +17,16 @@ import json
 import logging
 import os
 import re
+import secrets as _random
+import shutil
 import struct
 import time
+from pathlib import Path
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from .. import __version__, config, logins, memory
-from . import pace, windows
+from .. import __version__, config, logins, memory, vault
+from . import pace, scrub, windows
 from .windows import SCREEN_FOCUS_SECONDS, SCREEN_GRACE_SECONDS, BoxError
 
 if TYPE_CHECKING:
@@ -76,7 +79,26 @@ def instructions(box: config.Box) -> str:
     """The server instructions a client reads on connecting, for this box's autonomy setting."""
     autonomy = box.autonomy if box.autonomy in AUTONOMY_RULES else "ask"
     return (_INSTRUCTIONS.format(autonomy=autonomy, rule=AUTONOMY_RULES[autonomy])
-            + "\n" + _box_memory_rules(box) + "\n\n" + pace.section([box], single=True))
+            + "\n" + _box_memory_rules(box) + _secrets_rule([box]) + "\n\n"
+            + pace.section([box], single=True))
+
+
+# ---------------------------------------------------------------------- box secrets: instructions
+
+_SECRETS_RULE = ("- Box secrets: values the person stored for a box (an ID number, a password) that you fill in "
+                 "by name with box_fill_secret, without ever seeing them. box_info lists their names and sites. "
+                 "Never ask the person to paste a stored secret into the chat; where a value appears in a result "
+                 "you see [secret:<name>] or [password] instead.")
+
+
+def _secrets_rule(boxes: list[config.Box]) -> str:
+    """The line about box secrets, only when some box the reader reaches has any (with their names)."""
+    stored = []
+    for b in boxes:
+        listed = vault.names(b.name)
+        if listed:
+            stored.append(f"{b.name}: {', '.join(x['name'] for x in listed)}")
+    return "\n" + _SECRETS_RULE + " Stored now: " + "; ".join(stored) + "." if stored else ""
 
 
 # ---------------------------------------------------------------------- box memory and tabs: instructions
@@ -212,6 +234,25 @@ OWN_TOOLS.append(_tool(
                                                   "mail.google.com. Added to the box's sites."},
         "replace": {"type": "boolean", "default": False,
                     "description": "Rewrite all the notes with note instead of adding a line."}}}))
+OWN_TOOLS.append(_tool(
+    "box_secrets",
+    "List the secrets the person stored for this box: their names and the sites where each may be filled in "
+    "(empty sites: any https page). Never their values: you fill one with box_fill_secret. Only the person "
+    "adds or changes secrets (TrumanBox panel or `trumanbox secret set`).", _NO_ARGS, read_only=True))
+OWN_TOOLS.append(_tool(
+    "box_fill_secret",
+    "Type a stored box secret into a field of your current page, by name: you never see or send the value. "
+    "target is the field's ref from browser_snapshot (or a unique CSS selector). The field is focused, what "
+    "it held is replaced, and the value is typed key by key (at natural pace, at a person's speed). Refused "
+    "with code site_not_allowed when the page is not one of the secret's sites. The answer says which field "
+    "was filled and whether it holds the value now; in later snapshots the value shows as [secret:<name>]. "
+    "It does not submit: click the form's button, or browser_press_key Enter.",
+    {"type": "object", "additionalProperties": False, "required": ["name", "target"], "properties": {
+        "name": {"type": "string", "description": "The secret's name, as box_secrets or box_info list it."},
+        "target": {"type": "string", "description": "The field: its ref from the page snapshot (e.g. e12), or a "
+                                                    "unique CSS selector."},
+        "element": {"type": "string", "description": "Human-readable description of the field, e.g. \"RUT\"."},
+        "pace": pace.PACE_ARG}}))
 OWN_NAMES = {t["name"] for t in OWN_TOOLS}
 
 
@@ -278,7 +319,7 @@ async def call(session: "Session", name: str, args: dict | None) -> dict:
 # Tools that only read or change TrumanBox's own bookkeeping: they are answered without a browser, so
 # they leave a sleeping box asleep. Everything else (browser_*, screen_*, box_view, box_focus,
 # box_revive) needs the browser and wakes it.
-NO_WAKE = {"box_info", "box_release", "box_exclusive", "box_note"}
+NO_WAKE = {"box_info", "box_release", "box_exclusive", "box_note", "box_secrets"}
 
 
 async def _wake(session: "Session", name: str) -> None:
@@ -303,13 +344,21 @@ async def _run(session: "Session", name: str, args: dict) -> dict:
     try:
         if name in OWN_NAMES:
             return await _HANDLERS[name](session, args)
-        if name in pace.PACED_TOOLS:
-            await _pace(session, name, args)
-            try:
-                return _after_browser(session, name, args, await session.call_browser(name, args))
-            finally:
-                session.gateway.pacer(session.box).done()
-        return _after_browser(session, name, args, await session.call_browser(name, args))
+        started = time.time()
+        try:
+            if name in pace.PACED_TOOLS:
+                await _pace(session, name, args)
+                try:
+                    result = await session.call_browser(name, args)
+                finally:
+                    session.gateway.pacer(session.box).done()
+            else:
+                result = await session.call_browser(name, args)
+        finally:
+            published = await _publish_outputs(session, started)
+        result = _relink(result, published)
+        await _scrub_named_files(session, result, started)
+        return _after_browser(session, name, args, await _mask_password_fields(session, name, result))
     except BoxError as e:
         return error(e)
     except asyncio.CancelledError:
@@ -371,6 +420,7 @@ async def describe(gateway: "Gateway", cfg: config.Config, box: config.Box, sess
         "seen_sites": memory.seen_sites(mem),
         "logins": logins.report(mem),
         "logins_checked": logins.checked_at(mem),
+        "secrets": vault.names(box.name),
         "autonomy": box.autonomy,
         "autonomy_rule": autonomy_rule(box),
         "pace": pace.effective(box.pace),
@@ -388,7 +438,8 @@ async def describe(gateway: "Gateway", cfg: config.Config, box: config.Box, sess
         "viewer_url": viewer_url(cfg, box),
         "rdp_address": f"{cfg.public_host}:{cfg.public_rdp_base + box.index}",
         "notes": "Paths are on the machine that runs TrumanBox. All sessions of this box share its "
-                 "logins. The person opens viewer_url (or RDP) to see and control this screen. "
+                 "logins. The person opens viewer_url (or RDP) to see and control this screen. secrets are "
+                 "values the person stored for this box: fill them by name with box_fill_secret. "
                  "The person can change the autonomy setting in the TrumanBox panel. You may switch the "
                  "pace yourself (box_update, or pace on a single call): natural for signed-in, sensitive "
                  "or touchy sites, fast for local pages, docs and bulk reading of public pages."
@@ -455,6 +506,8 @@ def note_box(box: config.Box, args: dict) -> dict:
         raise BoxError("invalid_arguments", "note and site are texts; replace is true or false.")
     if replace_all and note is None:
         raise BoxError("invalid_arguments", "replace needs note: the new text of the whole notes.")
+    if note and scrub.Scrubber(vault.values(box.name)).found(note):
+        raise BoxError("note_refused", "Not saved: the note contains the value of one of this box's secrets.")
     try:
         mem = memory.add_note(box, note, replace=replace_all, site=site)
     except memory.NoteRefused as e:
@@ -556,7 +609,139 @@ async def _screen_scroll(s: "Session", args: dict) -> dict:
     return ok({"scrolled": direction, "amount": amount})
 
 
+# ---------------------------------------------------------------------- box secrets
+
+def secrets_of(box: config.Box) -> dict:
+    """What ``box_secrets`` answers: names and sites, never values."""
+    listed = vault.names(box.name)
+    return {"box": box.name, "secrets": listed,
+            "message": ("Fill one with box_fill_secret {name, target}. You never see the values; only the person "
+                        "adds or changes them." if listed else
+                        "This box has no stored secrets. The person adds them in the TrumanBox panel or with "
+                        "`trumanbox secret set`; never ask them to paste one into the chat.")}
+
+
+async def _box_secrets(s: "Session", args: dict) -> dict:
+    return ok(secrets_of(s.box))
+
+
+_FILL_PROBE = """(el) => {
+  const nonce = %s;
+  const tag = el.tagName.toLowerCase();
+  const type = (el.getAttribute('type') || '').toLowerCase();
+  const textual = tag === 'textarea' || (tag === 'input' && !['hidden', 'checkbox', 'radio', 'submit', 'button',
+    'image', 'file', 'range', 'color', 'reset'].includes(type));
+  const say = (o) => 'TBFILL' + JSON.stringify(Object.assign({tag, type}, o));
+  if (!textual && !el.isContentEditable) return say({ok: false, why: 'not_a_field'});
+  if (el.disabled || el.readOnly) return say({ok: false, why: 'read_only'});
+  const label = (el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].innerText)
+    || el.getAttribute('placeholder') || el.getAttribute('name') || el.id || '').trim().slice(0, 60);
+  el.scrollIntoView({block: 'center', inline: 'nearest'});
+  el.focus();
+  if (textual) { try { el.select(); } catch (e) {} }
+  else { const r = document.createRange(); r.selectNodeContents(el); const sel = getSelection();
+    sel.removeAllRanges(); sel.addRange(r); }
+  el.__trumanboxFill = nonce;
+  return say({ok: true, origin: location.origin, label, focused: document.activeElement === el
+    || (el.getRootNode() && el.getRootNode().activeElement === el)});
+}"""
+_FILL_ANSWER = re.compile(r'"TBFILL(?:[^"\\]|\\.)*"')
+
+
+def _probe_answer(result: dict) -> dict | None:
+    for c in _texts(result):
+        m = _FILL_ANSWER.search(c.get("text", ""))
+        if m:
+            try:
+                return json.loads(json.loads(m.group(0))[len("TBFILL"):])
+            except ValueError:
+                return None
+    return None
+
+
+def _same_value(a: str, b: str) -> bool:
+    """The field holds the secret, maybe reformatted by the page (dots, dashes, case)."""
+    def norm(v: str) -> str:
+        return "".join(ch for ch in v if ch.isalnum()).lower()
+    return a == b or (bool(norm(a)) and norm(a) == norm(b))
+
+
+async def _box_fill_secret(s: "Session", args: dict) -> dict:
+    name, target = _need(args, "name", str).strip().lower(), _need(args, "target", str).strip()
+    listed = {x["name"]: x for x in vault.names(s.box.name)}
+    if name not in listed:
+        raise BoxError("unknown_secret", f"Box '{s.box.name}' has no secret named '{name}'. "
+                       + (f"Its secrets: {', '.join(sorted(listed))}." if listed else
+                          "It has none: the person adds them in the TrumanBox panel or with `trumanbox secret set`."),
+                       secrets=sorted(listed))
+    sites, any_site = listed[name]["sites"], bool(listed[name].get("any_site"))
+    asked = args.get("pace")
+    if asked is not None and asked not in config.PACES:
+        raise BoxError("invalid_arguments", 'pace is "natural" or "fast".')
+    s.state.check_exclusive(s.id)
+    await s.show_pointer("browser_type", {"target": target})  # for whoever watches: the pointer goes there
+    nonce = _random.token_hex(8)
+    probe = await s.call_browser("browser_evaluate", {
+        "target": target, "element": str(args.get("element") or f"field for secret {name}"),
+        "function": _FILL_PROBE % json.dumps(nonce)})
+    if probe.get("isError"):
+        text = " ".join(c.get("text", "") for c in _texts(probe)).strip()
+        raise BoxError("fill_failed", f"Could not reach the field {target}: {text[:400]}", secret=name)
+    found = _probe_answer(probe)
+    if found is None:
+        raise BoxError("fill_failed", f"Could not reach the field {target}. Take a browser_snapshot and use the "
+                                      f"field's ref.", secret=name)
+    if not found.get("ok"):
+        what = f"{found.get('tag')}" + (f" type={found.get('type')}" if found.get("type") else "")
+        if found.get("why") == "read_only":
+            raise BoxError("not_a_field", f"{target} ({what}) is disabled or read-only: nothing was typed.")
+        raise BoxError("not_a_field", f"{target} ({what}) is not a text field: nothing was typed. Point at the "
+                                      f"input itself (its ref in browser_snapshot).")
+    origin = str(found.get("origin") or "")
+    if not vault.site_allows(sites, origin, any_site):
+        allowed = ", ".join(sites) if sites else "any https page" if any_site else "no site (the person set none)"
+        log.warning("%s: secret %s refused on %s (session %s)", s.box.name, name, origin, s.id)
+        where = origin if origin not in ("", "null") else "a page with no origin of its own (data: or sandboxed)"
+        raise BoxError("site_not_allowed", f"Secret '{name}' may only be filled on {allowed}; this field is on "
+                                           f"{where}. Nothing was typed.",
+                       secret=name, sites=sites, origin=origin)
+    tab = s.filter.front_target()
+    if not tab:
+        raise BoxError("fill_failed", "This session has no page open: navigate first.", secret=name)
+    try:
+        value = await vault.reveal_for_fill(s.box.name, name)
+    except vault.VaultUnavailable as e:  # the message never holds the command's output
+        log.warning("%s: linked secret %s unavailable: %s", s.box.name, name, e)
+        raise BoxError("vault_unavailable", f"Secret '{name}' is linked to the person's own vault, and getting it "
+                                            f"failed: {e}. Nothing was typed. Tell the person.", secret=name) from None
+    except vault.VaultError as e:
+        raise BoxError("secret_unavailable", f"Secret '{name}' cannot be opened: {e}.", secret=name) from None
+    box = config.load().boxes.get(s.box.name, s.box)
+    pacer = s.gateway.pacer(s.box)
+    try:
+        delay = (await pacer.before("box_fill_secret", pace.effective(box.pace, asked), chars=len(value))
+                 )["type_delay_ms"] or 0
+        typed = await windows.type_into_focused(s.box.cdp_port, tab, nonce, value, delay_ms=delay)
+    finally:
+        pacer.done()
+    field = f"{found.get('tag')}" + (f"[type={found['type']}]" if found.get("type") else "") \
+        + (f" \"{found['label']}\"" if found.get("label") else "") + f" ({target})"
+    holds = None if typed.get("value") is None else _same_value(typed["value"], value)
+    del value, typed  # the value is not kept a moment longer than needed
+    log.info("%s: secret %s filled into %s by session %s", s.box.name, name, target, s.id)
+    data = {"filled": name, "field": field, "origin": origin, "holds_value": holds}
+    if holds is False:
+        data["message"] = (f"Typed {name} into {field}, but the field holds something else now (the page may limit "
+                           f"or change what is typed). Look with browser_snapshot: where the value is, it shows as "
+                           f"[secret:{name}].")
+    else:
+        data["message"] = (f"Filled {name} into {field}. You never see the value: in snapshots it shows as "
+                           f"[secret:{name}]. Nothing was submitted.")
+    return ok(data)
+
+
 _HANDLERS = {
+    "box_secrets": _box_secrets, "box_fill_secret": _box_fill_secret,
     "box_info": _box_info, "box_release": _box_release, "box_view": _box_view,
     "box_focus": _box_focus, "box_exclusive": _box_exclusive, "box_revive": _box_revive,
     "screen_capture": _screen_capture, "screen_click": _screen_click, "screen_type": _screen_type,
@@ -593,6 +778,142 @@ def _owner_hint(session: "Session", url: str) -> str | None:
         return None
     return (f"Note from TrumanBox: {host} belongs to box {' / '.join(owners)} (its sites), not to "
             f"'{session.box.name}'. If you need the signed-in account, use box \"{owners[0]}\" instead.")
+
+
+# ---------------------------------------------------------------------- files Playwright writes
+
+_TEXT_PROBE = 8192
+_SCRUB_FILE_MAX = 64 * 1024 * 1024
+_ABS_PATH = re.compile(r"(/[^\s()\[\]'\"`<>]+)")
+
+
+def _is_text(data: bytes) -> bool:
+    head = data[:_TEXT_PROBE]
+    if b"\0" in head:
+        return False
+    try:
+        head.decode("utf-8")
+    except UnicodeDecodeError as e:
+        return e.start > len(head) - 4  # a character cut at the end of the probe
+    return True
+
+
+def _head(path: Path) -> bytes:
+    with path.open("rb") as f:
+        return f.read(_TEXT_PROBE)
+
+
+def _scrub_file(path: Path, scrubber: "scrub.Scrubber") -> bool:
+    """Scrub a text file in place. True when it is text (scrubbed or clean); False for binary or too big."""
+    try:
+        if path.stat().st_size > _SCRUB_FILE_MAX:
+            return False
+        data = path.read_bytes()
+    except OSError:
+        return False
+    if not _is_text(data):
+        return False
+    text = data.decode("utf-8", "replace")
+    clean = scrubber.text(text)
+    if clean != text:
+        tmp = path.with_name(path.name + ".tbscrub")
+        tmp.write_text(clean)
+        os.replace(tmp, path)
+    return True
+
+
+async def _file_scrubber(session: "Session") -> "scrub.Scrubber":
+    items = scrub.items_for_scope(None)
+    tab = session.filter.front_target()
+    if tab:
+        with contextlib.suppress(Exception):
+            items += [(scrub.PASSWORD_LABEL, v) for v in await windows.password_values(session.box.cdp_port, tab)]
+    return scrub.Scrubber(items)
+
+
+async def _publish_outputs(session: "Session", since: float) -> dict[str, str]:
+    """Files Playwright wrote during a call land in the session's private spool. Move them to the box's output
+    folder, text files scrubbed of secrets first; console logs stay in the spool (scrubbed too) and go with the
+    session. Returns {spool path: published path}. Never fails the call."""
+    spool = getattr(session, "spool", None)
+    if spool is None or not spool.is_dir():
+        return {}
+    moved: dict[str, str] = {}
+    try:
+        files = [f for f in spool.rglob("*") if f.is_file() and not f.name.endswith(".tbscrub")]
+        if not files:
+            return {}
+        scrubber = await _file_scrubber(session)
+        out = session.box.output_dir
+        for f in files:
+            if f.name.startswith("console-"):
+                _scrub_file(f, scrubber)  # Playwright appends to it: it stays private, scrubbed
+                continue
+            if not _scrub_file(f, scrubber) and _is_text(_head(f)):
+                continue  # text too big to scrub: never published
+            dest = out / f.relative_to(spool)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(f), str(dest))
+            moved[str(f)] = str(dest)
+    except Exception:  # noqa: BLE001 - publishing is housekeeping; the spool is private either way
+        log.exception("%s: publishing Playwright output failed", session.box.name)
+    return moved
+
+
+def _relink(result: dict, moved: dict[str, str]) -> dict:
+    """Point the file links of a result at where the files were published."""
+    if not moved or not isinstance(result, dict):
+        return result
+    for c in _texts(result):
+        text = c.get("text", "")
+        for old, new in moved.items():
+            text = text.replace(old, new)
+        c["text"] = text
+    return result
+
+
+async def _scrub_named_files(session: "Session", result: dict, since: float) -> None:
+    """A tool given an explicit file name writes outside the spool (relative names go to the box's folder). Scrub
+    the text files a result links to that were written during the call."""
+    if not isinstance(result, dict):
+        return
+    paths = {m for c in _texts(result) for m in _ABS_PATH.findall(c.get("text", ""))}
+    box_dir = session.box.dir.resolve()
+    scrubber = None
+    for raw in paths:
+        p = Path(raw.split("#", 1)[0])
+        try:
+            if not p.is_file() or p.stat().st_mtime < since - 1 or box_dir not in p.resolve().parents:
+                continue
+        except OSError:
+            continue
+        scrubber = scrubber or await _file_scrubber(session)
+        _scrub_file(p, scrubber)
+
+
+_TEXTBOX_VALUE = re.compile(r"textbox[^\n]*\]: \S")
+# Tools whose answer may carry a field's value even without a snapshot.
+_VALUE_TOOLS = frozenset({"browser_evaluate", "browser_run_code_unsafe", "browser_console_messages",
+                          "browser_network_request", "browser_network_requests"})
+
+
+async def _mask_password_fields(session: "Session", name: str, result: dict) -> dict:
+    """Take the values of the page's password fields out of a browser_* result (they show in snapshots
+    as the textbox's value). Asks the page only when the result could hold one. Never fails the call."""
+    if not isinstance(result, dict):
+        return result
+    text = "".join(c.get("text", "") for c in _texts(result))
+    if not text or (name not in _VALUE_TOOLS and not _TEXTBOX_VALUE.search(text)):
+        return result
+    tab = session.filter.front_target()
+    if not tab:
+        return result
+    try:
+        found = await windows.password_values(session.box.cdp_port, tab)
+    except Exception as e:  # noqa: BLE001 - the result still goes out; the stored secrets are scrubbed anyway
+        log.info("%s: could not read password fields after %s: %s", session.box.name, name, e)
+        return result
+    return scrub.passwords(found).result(result) if found else result
 
 
 def _after_browser(session: "Session", name: str, args: dict, result: dict) -> dict:
@@ -695,7 +1016,8 @@ def hub_instructions(cfg: config.Config, scope: frozenset | None = None) -> str:
             f"{b.name} ({b.purpose or 'no purpose set'}, autonomy {b.autonomy}{_memory_listing(b)})"
             for b in boxes) + ". "
             if boxes else "None of the boxes this connection's token was made for exists right now. ")
-        return _HUB_INSTRUCTIONS.format(boxes=_MEMORY_RULES_HUB + listing + _SCOPED_NOTE) + "\n\n" + pace.section(boxes)
+        return (_HUB_INSTRUCTIONS.format(boxes=_MEMORY_RULES_HUB + listing + _SCOPED_NOTE)
+                + _secrets_rule(boxes) + "\n\n" + pace.section(boxes))
     if not boxes:
         listing = ("There are no boxes yet: call box_create (name, purpose) to make the first one. Until then "
                    "only the management tools are listed; the browser_* and screen_* tools appear when a box "
@@ -704,7 +1026,7 @@ def hub_instructions(cfg: config.Config, scope: frozenset | None = None) -> str:
         listing = _MEMORY_RULES_HUB + "Boxes right now (boxes_list has the current state): " + "; ".join(
             f"{b.name} ({b.purpose or 'no purpose set'}, autonomy {b.autonomy}{_memory_listing(b)})"
             for b in boxes) + "."
-    return _HUB_INSTRUCTIONS.format(boxes=listing) + "\n\n" + pace.section(boxes)
+    return _HUB_INSTRUCTIONS.format(boxes=listing) + _secrets_rule(boxes) + "\n\n" + pace.section(boxes)
 
 
 _BOX_ARG = {"type": "string", "description": "Name of the box to act in, as listed by boxes_list."}
@@ -838,6 +1160,8 @@ async def hub_call(hub: "HubSession", name: str, args: dict | None) -> dict:
             return ok(await describe(hub.gateway, cfg, box, None))  # asking opens no session in the box
         if name == "box_note":
             return note_box(box, args)  # nor does writing a note
+        if name == "box_secrets":
+            return ok(secrets_of(box))  # nor does listing the names of its secrets
         return await call(hub.session(box), name, args)
     except BoxError as e:
         return error(e)
@@ -870,6 +1194,7 @@ async def _listed(hub: "HubSession", cfg: config.Config, box: config.Box) -> dic
         "seen_sites": [s["site"] for s in memory.seen_sites(mem, 5)],
         "note": memory.summary(mem["notes"]),
         "logins": logins.report(mem),
+        "secrets": [x["name"] for x in vault.names(box.name)],
         "autonomy": box.autonomy,
         "autonomy_rule": autonomy_rule(box),
         "pace": pace.effective(box.pace),
