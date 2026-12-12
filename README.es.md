@@ -15,6 +15,8 @@ y tú entras solo cuando un sitio pide un código. De código abierto.</p>
   <img alt="Funciona con Chromium" src="https://img.shields.io/badge/runs%20on-Chromium-4285F4">
 </p>
 
+<p align="center"><sub>por <a href="https://nicocarrasco.dev">Nicolás Carrasco</a> · Santiago, Chile</sub></p>
+
 <p align="center">
   <a href="README.md">English</a> ·
   <a href="docs/es/quickstart.md">Inicio rápido</a> ·

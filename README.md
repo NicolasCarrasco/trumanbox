@@ -15,6 +15,8 @@ and you step in only when a site asks for a code. Open source.</p>
   <img alt="Runs on Chromium" src="https://img.shields.io/badge/runs%20on-Chromium-4285F4">
 </p>
 
+<p align="center"><sub>by <a href="https://nicocarrasco.dev">Nicolás Carrasco</a> · Santiago, Chile</sub></p>
+
 <p align="center">
   <a href="README.es.md">Español</a> ·
   <a href="docs/quickstart.md">Quick start</a> ·
