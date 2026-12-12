@@ -145,6 +145,16 @@ cada box siguen siendo el límite firme. Ver [Un token por agente](security.md#u
 TrumanBox no intenta esconderse. Es un Chromium sin modificar, en una pantalla común, con tu sesión de siempre, manejado
 por el protocolo de DevTools. Los términos de cada sitio valen para ti, hagas clic tú o tu agente.
 
+## ¿Los sitios van a bloquear a mi agente?
+
+A veces, y nada garantiza que no. Lo que ayuda: una box es un navegador de verdad, con tu sesión y tu propia
+IP, y por defecto navega al ritmo de una persona ([Ritmo natural](boxes.md#ritmo-natural)): unos segundos
+entre páginas, un momento antes de cada clic, el tiempo de escribir. Muchas veces esa es la diferencia entre un
+script que recibe un 403 y una box que lee la misma página. Si un sitio igual pone reparos (una página de
+"tráfico inusual", un captcha que vuelve, un 403 o 429), al agente se le indica detenerse y pedirte ayuda con
+el enlace del visor en vez de reintentar. TrumanBox no trae trucos para no ser detectado ni resolvedores de
+captchas.
+
 ## ¿Qué hace con robots.txt?
 
 Nada especial. Una box es un navegador común: abre lo que el agente le pide, igual que si tú escribieras la

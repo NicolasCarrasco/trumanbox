@@ -1259,8 +1259,9 @@ async def _paste(box: Box, text: str) -> None:
         await owner.wait()
 
 
-async def screen_type(box: Box, text: str) -> None:
-    """Type text into whatever has the keyboard focus. Any Unicode text.
+async def screen_type(box: Box, text: str, delay_ms: int | None = None) -> None:
+    """Type text into whatever has the keyboard focus. Any Unicode text. ``delay_ms`` is the pause
+    between keys (the box's pace, trumanbox/mcp/pace.py); None is the fast default.
 
     Enter and Tab are always real key presses, and so is a stretch of plain ASCII. A stretch (between
     Enters and Tabs) with any other character in it is pasted through the clipboard instead:
@@ -1272,8 +1273,9 @@ async def screen_type(box: Box, text: str) -> None:
     await _focus_something(box)
     for part in _TYPE_SPLIT.findall(text.replace("\r\n", "\n").replace("\r", "\n")):
         if part.isascii() and all(c in "\n\t" or " " <= c for c in part):
-            await _xdo(box, "type", "--clearmodifiers", "--delay", "12", "--file", "-", data=part.encode(),
-                       timeout=30 + len(part) * 0.1)
+            delay = 12 if delay_ms is None else max(0, int(delay_ms))
+            await _xdo(box, "type", "--clearmodifiers", "--delay", str(delay), "--file", "-", data=part.encode(),
+                       timeout=30 + len(part) * (0.1 + delay / 1000))
         else:
             await _paste(box, part)
 

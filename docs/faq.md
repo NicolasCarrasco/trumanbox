@@ -140,6 +140,15 @@ start. The accounts you put in each box are still the firm limit. See
 TrumanBox does not try to hide. It is an unmodified Chromium, on a regular screen, with your regular session,
 driven through the DevTools protocol. Each site's terms apply to you whether you click or your agent does.
 
+## Will sites block my agent?
+
+Sometimes, and nothing guarantees they won't. What helps: a box is a real browser, with your own session and
+your own IP address, and by default it browses at a person's pace ([Pace](boxes.md#pace)): a few seconds
+between page loads, a moment before clicks, typing time. That is often the difference between a script that
+gets a 403 and a box that reads the same page. When a site still pushes back (an "unusual traffic" page, a
+captcha that keeps coming back, a 403 or 429), the agent is told to stop and ask you through the viewer link
+instead of retrying. TrumanBox ships no anti-detection tricks and no captcha solvers.
+
 ## What does it do with robots.txt?
 
 Nothing special. A box is a regular browser: it opens what the agent asks for, as it would if you typed the

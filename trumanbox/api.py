@@ -334,6 +334,7 @@ async def _box_state(cfg: Config, box: Box) -> dict:
         "idle_sleep_minutes": cfg.idle_sleep(box),
         "idle_sleep_default": box.idle_sleep_minutes is None,
         "show_pointer": box.show_pointer,
+        "pace": box.pace,
         "memory_mb": memory,
         "freed_mb": info.get("freed_mb") if asleep else None,
         "status": {**status, "up": status["display"] and status["browser"], "stopped": not runtime.wanted(box),
@@ -352,7 +353,8 @@ def _add_box(cfg: Config, item: dict) -> Box:
     try:
         if box.index > MAX_BOXES:
             raise ValueError(f"this installation is limited to {MAX_BOXES} boxes")
-        settings = {key: item[key] for key in ("autonomy", "idle_sleep_minutes", "show_pointer") if key in item}
+        settings = {key: item[key] for key in ("autonomy", "idle_sleep_minutes", "show_pointer", "pace")
+                    if key in item}
         if settings:
             box = config.update_box(cfg, box.name, **settings)
     except ValueError:
@@ -572,8 +574,8 @@ async def start_new(boxes: list[Box]) -> None:
 
 
 async def change_box(name: str, changes: dict) -> tuple[Config, Box]:
-    """Change ``purpose``, ``autonomy`` or ``idle_sleep_minutes`` of a box. ``KeyError`` when there is
-    no such box, ``ValueError`` for a value that is not valid."""
+    """Change ``purpose``, ``autonomy``, ``idle_sleep_minutes``, ``show_pointer`` or ``pace`` of a box.
+    ``KeyError`` when there is no such box, ``ValueError`` for a value that is not valid."""
     async with _config_lock:
         cfg = config.load()
         if name not in cfg.boxes:
@@ -617,11 +619,11 @@ async def create_box(request: web.Request) -> web.Response:
 
 async def update_box(request: web.Request) -> web.Response:
     """``PATCH``: change ``purpose``, ``autonomy`` ("ask" or "full"), ``idle_sleep_minutes`` (a number;
-    0 never sleeps; null goes back to the installation's default) or ``show_pointer`` (true or false).
-    Only the keys sent change."""
+    0 never sleeps; null goes back to the installation's default), ``show_pointer`` (true or false) or
+    ``pace`` ("natural" or "fast"). Only the keys sent change."""
     _need(request, mutate=True)
     body = await _body(request)
-    allowed = {"purpose", "autonomy", "idle_sleep_minutes", "show_pointer"}
+    allowed = {"purpose", "autonomy", "idle_sleep_minutes", "show_pointer", "pace"}
     unknown = sorted(set(body) - allowed)
     if unknown or not body:
         return _error(400, f"send any of {', '.join(sorted(allowed))}"

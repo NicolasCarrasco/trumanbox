@@ -526,3 +526,30 @@ async def test_two_sessions_of_the_single_endpoint_do_not_see_each_other(browser
     finally:
         assert await a.delete() == 200 and await b.delete() == 200
     assert not rig.gateway.list_sessions(BOX)
+
+
+async def test_the_pace_argument_never_reaches_playwright(browser_rig, monkeypatch):
+    """A natural-pace box, real Playwright: the per-call ``pace`` is taken out, and the pauses happen."""
+    import time
+    monkeypatch.delenv("TRUMANBOX_PACE", raising=False)
+    a = await browser_rig.client("agent-a")
+    listed = {t["name"]: t for t in (await a.post("tools/list"))[1]["result"]["tools"]}
+    for name in ("browser_navigate", "browser_click", "browser_type"):
+        assert "pace" in listed[name]["inputSchema"]["properties"], name
+    first = await a.tool("browser_navigate", {"url": page("P"), "pace": "natural"})
+    assert not first["isError"], first["text"]
+    started = time.monotonic()  # the gap counts from the first one's start, so this measures at least gap - load
+    first = await a.tool("browser_navigate", {"url": page("P2")})
+    assert not first["isError"], first["text"]
+    again = await a.tool("browser_navigate", {"url": page("Q")})  # right after: the box's natural gap
+    assert not again["isError"], again["text"]
+    assert time.monotonic() - started >= 1.4  # P2 to Q: at least one whole gap
+    snap = (await a.tool("browser_snapshot"))["text"]
+    found = __import__("re").search(r'"add Q"[^\n]*\[ref=(\w+)\]', snap)  # after a navigation refs read f1e2
+    assert found, snap
+    button = found.group(1)
+    clicked = await a.tool("browser_click", {"target": button, "element": "add Q", "pace": "fast"})
+    assert not clicked["isError"], clicked["text"]
+    assert (await a.tool("browser_click", {"target": button, "pace": "slow"}))["code"] == "invalid_arguments"
+    assert (await a.tool("screen_type", {"text": "x", "pace": "natural"}))["code"] in (None, "focus_held")
+    assert browser_rig.runtime.type_delays[-1] is not None and browser_rig.runtime.type_delays[-1] >= 30

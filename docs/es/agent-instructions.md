@@ -49,6 +49,11 @@ argument. Use the box that matches the account:
 - Follow the autonomy setting of the box you are acting in (`boxes_list` and `box_info` return it).
   `ask`: before you send, pay, publish or delete anything, say exactly what you are about to do and
   wait for my yes. `full`: carry the task through and report.
+- Browse at a person's pace: read a page before clicking, a few seconds between page loads on one
+  site, no parallel hammering of one site. Boxes pace themselves (`natural`); switch a box or a single
+  call to `fast` for local pages, docs and bulk reading of public pages. If a site pushes back
+  ("unusual traffic", a 403 or 429, a captcha that keeps coming back), stop and ask me with `box_view`
+  instead of retrying.
 ```
 
 ## Qué cambiar y qué dejar

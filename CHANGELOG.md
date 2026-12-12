@@ -25,6 +25,17 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Changed
 
+- **Boxes browse at a person's pace by default** (`pace: natural`). Before a page load, a click or typing,
+  TrumanBox now leaves the pause a person would: a navigation starts at least 1.5 to 4 s after the previous one
+  on the same box, a click waits 150 to 600 ms after the box's previous action, and typing takes 30 to 120 ms
+  per character (at most 5 s per call; `screen_type` really types key by key at that speed). A pause that has
+  already passed costs nothing, so an agent that takes its time between steps rarely waits. Agents are told to
+  read before clicking, not to hammer one site, and to stop and ask you through `box_view` instead of retrying
+  when a site pushes back; `box_info` and `boxes_list` report `pace`. Agents may switch it themselves: per box
+  with `box_update {pace}`, or per call with a `pace` argument on `browser_navigate`, `browser_navigate_back`,
+  `browser_click`, `browser_type`, `screen_click` and `screen_type`. **To keep the old speed:** set the box to
+  **Fast** in the panel (**Settings**), `PATCH /api/boxes/<box>` with `{"pace": "fast"}`, or turn pacing off for
+  every box with `-e TRUMANBOX_PACE=fast`.
 - Deleting a box takes it out of every box token, so a box made later with the same name is not reached by an
   old token.
 - Running the installer again keeps an image built on this machine (for example a variant with another

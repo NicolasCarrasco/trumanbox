@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import config
-from . import windows
+from . import pace as _pace, windows
 from .cdp_filter import CdpFilter, FilterHub
 from .windows import BoxError, BoxState
 
@@ -647,6 +647,7 @@ class Gateway:
         self.by_id: dict[str, Session] = {}     # public id -> session
         self.by_handle: dict[tuple[str, str], Session] = {}
         self.states: dict[str, BoxState] = {}
+        self.pacers: dict[str, "_pace.Pacer"] = {}  # box name -> its natural pace (pace.py)
         self.hub = FilterHub()
         self.catalog = Catalog()
         self.idle_seconds: float | None = None  # None: cfg.session_idle_minutes
@@ -688,6 +689,12 @@ class Gateway:
         if st is None or st.dir != box.state_dir:
             st = self.states[box.name] = BoxState(box.name, box.state_dir, lambda sid: sid in self.by_id)
         return st
+
+    def pacer(self, box: config.Box) -> "_pace.Pacer":
+        p = self.pacers.get(box.name)
+        if p is None:
+            p = self.pacers[box.name] = _pace.Pacer()
+        return p
 
     async def close_orphans(self, box: config.Box) -> None:
         """Close windows whose session no longer exists (at most once a minute per box)."""

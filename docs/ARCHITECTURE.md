@@ -215,6 +215,14 @@ say exactly what you are about to do and wait for their yes ...` versus `... ful
 fresh on each call. An agent that ignores its instructions is not stopped by this setting; a box is only as
 safe as the accounts logged in to it.
 
+## Pace
+
+Each box has `pace`: `"natural"` (default) or `"fast"`, set in the panel, with `PATCH /api/boxes/<box>`, or
+by an agent with `box_update` (which, unlike autonomy, it may change on its own), and per call with the `pace`
+argument of the navigate, click and type tools. At `natural` the gateway pauses before those tools as a person
+would (`trumanbox/mcp/pace.py`, numbers in [MCP.md](MCP.md#natural-pace)); `TRUMANBOX_PACE=fast` turns it off
+for every box. Saved in `config.toml` only when it is `"fast"`.
+
 ## Python package
 
 ```
@@ -554,11 +562,11 @@ required `box` argument:
 | Tool | What |
 |---|---|
 | `boxes_list` | The running `version`, and every box: name, purpose, autonomy, state (`running`, `asleep`, `stopped`, `down`), memory, who is using it, viewer URL, RDP address. Wakes nothing |
-| `box_create` | `{name, purpose?, autonomy?}` a new box, asleep until its first use, usable in the same session |
-| `box_update` | `{box, purpose?, autonomy?, idle_sleep_minutes?}` |
+| `box_create` | `{name, purpose?, autonomy?, pace?}` a new box, asleep until its first use, usable in the same session |
+| `box_update` | `{box, purpose?, autonomy?, pace?, idle_sleep_minutes?}` |
 | `box_sleep`, `box_wake` | `{box}` stop or start the box's browser; logins and open pages are kept |
 | `browser_*` | Everything `@playwright/mcp` exposes, filtered so a session only sees its own tabs |
-| `box_info` | Box name, purpose, autonomy, paths, viewer URL, RDP address, state, who else is using it. Never wakes the box |
+| `box_info` | Box name, purpose, autonomy, pace, paths, viewer URL, RDP address, state, who else is using it. Never wakes the box |
 | `box_release` | Close this session's windows in that box; without `box`, in every box it used |
 | `box_view` | Bring a person in: give them the viewer link and hold the screen focus |
 | `box_focus` | `{action: "acquire" \| "release"}` bring this session's window to the front |

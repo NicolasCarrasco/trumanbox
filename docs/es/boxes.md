@@ -56,6 +56,31 @@ siguiente `box_info`. El ajuste es una instrucción que el agente lee, no un can
 no inspecciona ni bloquea clics. El control firme es en qué box inicias sesión con qué cuentas. Dale a una box
 las cuentas que le darías a un colega nuevo, y nada más.
 
+## Ritmo natural
+
+Una box navega por defecto al ritmo de una persona (**Natural**), así los sitios la tratan como a alguien
+trabajando, y cuando un sitio pone reparos el agente se detiene y te pregunta en vez de reintentar.
+
+- **Lo que se le dice al agente.** Las instrucciones del servidor MCP traen una sección "Pace": leer la página
+  antes de hacer clic, dejar unos segundos entre páginas del mismo sitio, no abrir muchas páginas de un sitio a
+  la vez, y ante una página de "tráfico inusual" o acceso denegado, un 403 o 429, un captcha que vuelve o un
+  inicio de sesión que antes no estaba, detenerse, llamar a `box_view` y esperarte en vez de reintentar.
+  `box_info` y `boxes_list` informan el `pace` de la box.
+- **Lo que hace TrumanBox.** En `natural`, antes de cada acción: una navegación empieza al menos 1,5 a 4 s
+  (al azar) después de la anterior en la misma box; un clic espera 150 a 600 ms desde la acción anterior;
+  `browser_type` tarda lo que tardaría escribir (30 a 120 ms por carácter) y `screen_type` escribe tecla a
+  tecla con esa pausa. Escribir toma como máximo 5 s por llamada. Una pausa que ya pasó no cuesta nada: un
+  agente que se toma unos segundos por paso, como suelen hacerlo los modelos, casi nunca espera. En `fast` no
+  hay pausas.
+
+El agente puede cambiarlo sobre la marcha: para toda la box con `box_update` (a diferencia de la autonomía,
+este ajuste lo puede cambiar por su cuenta) o para una sola acción con el argumento `pace` de
+`browser_navigate`, `browser_click`, `browser_type`, `screen_click` o `screen_type`. Se le indica usar
+`natural` en sitios con sesión iniciada, cuentas delicadas y sitios que pusieron reparos, y `fast` para sus
+páginas locales, documentación y lectura masiva de páginas públicas. Tú lo cambias en **Ajustes**, en la
+tarjeta de la box. `TRUMANBOX_PACE=fast` lo apaga en todas. Es cortesía, no disfraz: las pausas cambian cada
+cuánto actúa la box, no lo que el navegador es ni lo que dice de sí mismo.
+
 ## Detener, iniciar, revivir
 
 Panel: **Detener**, **Iniciar** y **Revivir** en la tarjeta de la box.
@@ -199,6 +224,7 @@ Se definen con `-e` en `docker run` (o en `environment:` con Compose):
 | `TRUMANBOX_SCREEN` | `1600x1000` | Tamaño de la pantalla de todas las boxes |
 | `TRUMANBOX_IDLE_SLEEP_MINUTES` | `30` | Minutos sin uso antes de que una box se duerma; `0` apaga el dormir |
 | `TRUMANBOX_BROWSER` | `chromium` | `chrome`, o una ruta absoluta, para usar otro navegador que agregaste a la imagen |
+| `TRUMANBOX_PACE` | vacío | `fast` apaga el ritmo natural en todas las boxes (ver [Ritmo natural](#ritmo-natural)) |
 | `TZ` | UTC | Zona horaria dentro de las boxes, por ejemplo `America/Santiago` |
 | `TRUMANBOX_PUBLIC_HOST` | `localhost` | Nombre con que personas y agentes llegan a este equipo; aparece en enlaces y comandos |
 | `TRUMANBOX_PUBLIC_PORT` | `6900` | Puerto del panel en el equipo, si lo publicas en otro |
