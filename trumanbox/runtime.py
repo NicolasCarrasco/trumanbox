@@ -1259,6 +1259,20 @@ async def _paste(box: Box, text: str) -> None:
         await owner.wait()
 
 
+async def clear_clipboard(box: Box) -> None:
+    """Empty the box's clipboard and primary selection (xclip keeps serving an empty one in the background
+    until something else is copied)."""
+    env, ids = _env(box), _as_user(box)
+    for selection in ("clipboard", "primary"):
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "xclip", "-selection", selection, "-i", "/dev/null", env=env, stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, **ids)
+        except FileNotFoundError as exc:
+            raise BoxError("emptying the clipboard needs the xclip program") from exc
+        await asyncio.wait_for(proc.wait(), 5)
+
+
 async def screen_type(box: Box, text: str, delay_ms: int | None = None) -> None:
     """Type text into whatever has the keyboard focus. Any Unicode text. ``delay_ms`` is the pause
     between keys (the box's pace, trumanbox/mcp/pace.py); None is the fast default.
