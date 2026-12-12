@@ -8,6 +8,7 @@ Páginas cortas, pensadas para hacer cosas. Parte por arriba y detente cuando tu
 | [Instalar con tu agente](../install-with-your-agent.md) | La página que sigue tu agente cuando pegas el prompt de instalación. Escrita para el agente, en inglés; tú también puedes leerla |
 | [Conecta tu agente](connect-your-agent.md) | La configuración para Claude Code y Codex CLI, el bloque genérico y lo que viene |
 | [Instrucciones para tu agente](agent-instructions.md) | Por qué no necesitas ninguna, y un bloque opcional para `AGENTS.md` o `CLAUDE.md` |
+| [Casos de uso](use-cases.md) | Lo que un agente puede hacer con una box, caso por caso, cada uno probado y medido |
 | [Iniciar sesión en los sitios](logging-in.md) | Entrar a tus cuentas dentro de una box, y qué queda guardado |
 | [Secretos de la box](secrets.md) | Datos que un agente completa por nombre sin verlos: un RUT, una contraseña. Enlazados a 1Password, Bitwarden, pass y otros |
 | [RDP](rdp.md) | Abrir la pantalla de una box con un cliente de escritorio remoto |

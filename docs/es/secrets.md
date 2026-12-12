@@ -103,6 +103,10 @@ Tenlo claro antes de guardar nada:
   carácter, puede obtenerlo de la página: el valor está en la página una vez escrito. Dentro de una box el
   agente actúa como tú, así que dale a cada box solo los secretos que su trabajo necesita, y limita a sus
   sitios los que importan.
+- **Un secreto enlazado se oculta desde que su comando corrió.** TrumanBox corre el comando de los secretos
+  enlazados de una box cuando un agente empieza a usarla (y de nuevo cada 10 minutos), así que los resultados
+  salen limpios también antes del primer llenado. Si el comando falla en ese momento, una página que ya muestra
+  el valor no se limpia hasta que un llenado funcione.
 - **No se guardan valores de menos de 4 caracteres**: no se pueden distinguir del texto común.
 - **Los campos de contraseña dentro de frames de otro origen, y los que pasaron a "mostrar contraseña",** no se
   reconocen como campos de contraseña. Los secretos guardados se limpian igual dondequiera que aparezcan.
