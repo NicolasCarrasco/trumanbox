@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import WSMsgType, web
 
-from . import __version__, config, logins, memory, onboarding, runtime, secrets, vault
+from . import __version__, alerts, config, logins, memory, onboarding, runtime, secrets, vault
 from .config import Config, Box
 
 log = logging.getLogger("trumanbox.api")
@@ -45,6 +45,7 @@ VIEWERS: web.AppKey[weakref.WeakSet] = web.AppKey("trumanbox_viewers", weakref.W
 
 _config_lock = asyncio.Lock()
 _login_failures: list[float] = []
+_unlock_failures: list[float] = []
 _shots: dict[tuple[str, int], tuple[float, bytes]] = {}
 ws_box: "weakref.WeakKeyDictionary[web.WebSocketResponse, str]" = weakref.WeakKeyDictionary()  # open viewers
 
@@ -348,6 +349,7 @@ async def _box_state(cfg: Config, box: Box) -> dict:
                    "asleep": asleep, "fresh": asleep and info.get("why") == "new"},
         "sessions": open_sessions,
         "focus": _focus(box),
+        "alerts": alerts.recent(box.name, 5),  # sensitive actions (alerts.py): names and sites, never values
     }
 
 
@@ -547,6 +549,10 @@ async def state(request: web.Request) -> web.Response:
                   "public_rdp_base": cfg.public_rdp_base, "idle_sleep_minutes": cfg.idle_sleep_minutes,
                   "memory_mb": round(sum(used), 1) if used else None,
                   "memory": {**runtime.container_memory(), "pressure_percent": cfg.memory_pressure_percent},
+                  # what agents asked the person to store (box_request_secret): for the panel only
+                  **({"secret_requests": [r for r in vault.requests() if r.get("box") in cfg.boxes],
+                      "vault": vault.status()}
+                     if has_cookie(request) else {}),
                   "boxes": list(boxes)})
 
 
@@ -667,6 +673,7 @@ async def delete_box(request: web.Request) -> web.Response:
         secrets.forget_box(box.name)
         with contextlib.suppress(vault.VaultError, OSError):
             vault.backend().forget_box(box.name)  # a box made later with the same name starts with none
+        alerts.forget(box.name)
     return _json({"ok": True, "purged": purge})
 
 
@@ -793,13 +800,15 @@ async def box_secrets_route(request: web.Request) -> web.Response:
 # ---------------------------------------------------------------- box secrets (the vault)
 #
 # Only the person, signed in to the panel (cookie), lists and writes them. The agent token is refused even
-# for the list: agents have box_info and box_secrets. No route ever answers with a value.
+# for the list: agents have box_info and box_secrets. No route ever answers with a value. Agents ask for a
+# secret they need with box_request_secret: it lists here as a request, and storing it answers it.
 
 async def list_vault(request: web.Request) -> web.Response:
     _need(request)
     box = _box(request, config.load())
     try:
-        return _json({"box": box.name, "backend": vault.backend().name, "secrets": vault.backend().list(box.name)})
+        return _json({"box": box.name, "backend": vault.backend().name, "secrets": vault.backend().list(box.name),
+                      "requests": vault.requests(box.name), "vault": vault.status()})
     except vault.VaultError as exc:
         return _error(500, str(exc))
 
@@ -824,6 +833,8 @@ async def put_vault(request: web.Request) -> web.Response:
         return _error(400, "sites is a list of origins, such as [\"https://app.example.com\"]")
     try:
         saved = vault.backend().put(box.name, request.match_info["name"], value, sites, any_site=any_site)
+    except vault.VaultLocked as exc:
+        return _error(423, str(exc), locked=True)
     except vault.VaultError as exc:
         return _error(400, str(exc))
     log.info("%s: secret %s stored (sites: %s)", box.name, saved["name"],
@@ -841,6 +852,85 @@ async def delete_vault(request: web.Request) -> web.Response:
     if not gone:
         return _error(404, "no such secret")
     log.info("%s: secret %s removed", box.name, request.match_info["name"])
+    return _json({"ok": True})
+
+
+# The optional vault passphrase (vault.py, "optional passphrase"). It is not the panel's admin password: the
+# person signs in to the panel and then unlocks the secrets with their own passphrase. A wrong passphrase is
+# 403, never 401 (the panel reads 401 as "signed out").
+
+async def vault_status(request: web.Request) -> web.Response:
+    _need(request)
+    return _json(vault.status())
+
+
+async def vault_unlock(request: web.Request) -> web.Response:
+    """``POST /api/vault/unlock`` ``{passphrase, auto_lock_minutes?}``."""
+    _need(request, mutate=True)
+    now = time.time()
+    _unlock_failures[:] = [t for t in _unlock_failures if now - t < 300]
+    if len(_unlock_failures) >= 10:
+        return _error(429, "too many wrong passphrases; wait a few minutes")
+    body = await _body(request)
+    passphrase, minutes = body.get("passphrase"), body.get("auto_lock_minutes")
+    if not isinstance(passphrase, str) or not passphrase:
+        return _error(400, "send the passphrase")
+    try:
+        await asyncio.get_running_loop().run_in_executor(None, vault.unlock, passphrase)
+    except vault.VaultError as exc:
+        if str(exc) == "wrong passphrase":
+            _unlock_failures.append(now)
+            await asyncio.sleep(0.5)
+            return _error(403, "wrong passphrase")
+        return _error(409, str(exc))
+    if minutes is not None:
+        try:
+            vault.set_auto_lock(minutes)
+        except vault.VaultError as exc:
+            return _error(400, str(exc), **vault.status())
+    log.info("box secrets unlocked")
+    return _json({"ok": True, **vault.status()})
+
+
+async def vault_lock(request: web.Request) -> web.Response:
+    _need(request, mutate=True)
+    vault.lock()
+    log.info("box secrets locked")
+    return _json({"ok": True, **vault.status()})
+
+
+async def vault_settings(request: web.Request) -> web.Response:
+    """``PATCH /api/vault`` ``{auto_lock_minutes}``: 0 never locks on its own."""
+    _need(request, mutate=True)
+    body = await _body(request)
+    try:
+        return _json({"ok": True, **vault.set_auto_lock(body.get("auto_lock_minutes"))})
+    except vault.VaultError as exc:
+        return _error(400, str(exc))
+
+
+async def box_events(request: web.Request) -> web.Response:
+    """``GET /api/boxes/<box>/events?limit=50``: the box's sensitive actions, newest first (panel only)."""
+    _need(request)
+    box = _box(request, config.load())
+    try:
+        limit = max(1, min(alerts.KEEP, int(request.query.get("limit", "50"))))
+    except ValueError:
+        return _error(400, "limit is a number")
+    return _json({"box": box.name, "events": alerts.recent(box.name, limit)})
+
+
+async def dismiss_secret_request(request: web.Request) -> web.Response:
+    """``DELETE /api/boxes/<box>/secret-requests/<name>``: the person turns down an agent's request."""
+    _need(request, mutate=True)
+    box = _box(request, config.load())
+    try:
+        gone = vault.drop_request(box.name, request.match_info["name"])
+    except OSError as exc:
+        return _error(500, str(exc))
+    if not gone:
+        return _error(404, "no such request")
+    log.info("%s: request for secret %s dismissed", box.name, request.match_info["name"])
     return _json({"ok": True})
 
 
@@ -1033,8 +1123,14 @@ def setup(app: web.Application) -> None:
         web.get(f"/api/boxes/{box}/screenshot.png", screenshot),
         web.get(f"/api/boxes/{box}/secrets", box_secrets_route),
         web.get(f"/api/boxes/{box}/vault", list_vault),
+        web.get(f"/api/boxes/{box}/events", box_events),
+        web.get("/api/vault", vault_status),
+        web.patch("/api/vault", vault_settings),
+        web.post("/api/vault/unlock", vault_unlock),
+        web.post("/api/vault/lock", vault_lock),
         web.put(f"/api/boxes/{box}/vault/{{name:[a-z0-9][a-z0-9_.-]{{0,39}}}}", put_vault),
         web.delete(f"/api/boxes/{box}/vault/{{name:[a-z0-9][a-z0-9_.-]{{0,39}}}}", delete_vault),
+        web.delete(f"/api/boxes/{box}/secret-requests/{{name:[a-z0-9][a-z0-9_.-]{{0,39}}}}", dismiss_secret_request),
         web.get(f"/api/boxes/{box}/vnc", vnc_websocket),
         web.get(f"/viewer/{box}", viewer_page),
         web.get("/novnc/{path:.+}", novnc_file),

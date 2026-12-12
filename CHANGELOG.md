@@ -20,6 +20,25 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   the box user's reach. Files the browser tools write are scrubbed before they reach the box's `output/`, and
   no page snapshot is saved after every action any more. Screenshots are not scrubbed: see
   [docs/secrets.md](docs/secrets.md), which also covers using the Bitwarden extension through the viewer.
+- **Box secrets in the panel, and agents ask for them with a link.** Each box card has **Secrets**: the list
+  (names, kind, sites; never values), a form to add or replace a value in a password field, and delete; linked
+  secrets are listed. The new MCP tool `box_request_secret {name, site, note?}` is how an agent asks for a
+  password or ID number it needs: it answers with a panel link (`/?secrets=<box>&name=...&site=...`, behind the
+  panel's login, no value in it) that opens the form filled in, and tells the agent to give it to the person and
+  never ask for the value in the chat. Open requests show on the box card and the Secrets screen until the secret
+  is stored or dismissed. The server instructions, `box_secrets`, `box_view` and the plugin's skill now tell
+  agents to go through `box_secrets` and `box_request_secret` instead of asking for credentials.
+- **Optional vault passphrase, separate from the panel's password.** `trumanbox secret passphrase set` keeps the
+  random data key only wrapped with a key derived from your passphrase (scrypt, or PBKDF2-SHA256), so a copy of
+  the volume no longer opens the stored values; changing it re-wraps the key. The vault is then locked after
+  every start: unlock it in the panel (with an optional auto-lock after N minutes unused) or with `trumanbox
+  secret unlock`; `trumanbox secret lock` and `status` too. While locked, `box_fill_secret` answers
+  `vault_locked` with the panel's unlock link for the person; linked secrets keep working. See
+  [docs/secrets.md](docs/secrets.md).
+- **Sensitive actions you can see.** Each time an agent fills a box secret, and when it sends the form right
+  after, the box records an event (time, secret name, site, agent session; never the value; last 200 in
+  `/data/events/`). The box's viewer shows it as a banner over the screen, and the panel shows the latest on
+  the card with a **History** list. Nothing is blocked.
 - **Linked secrets (experimental): bring your own vault.** `trumanbox secret link <box> <name> --site ...
   --from "op read op://..."` stores only a command; TrumanBox runs it when an agent fills the secret (no shell,
   15 s, credentials from an env file only the service reads) and keeps the value in memory, never on disk.

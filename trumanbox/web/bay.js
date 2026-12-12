@@ -4,6 +4,7 @@ import { api, ApiError, NAME_RE, isWorking } from "./api.js";
 import { t } from "./i18n.js";
 import { h, append, clear, icon, spinner, toast, openDialog, field, ago, mascot, formatMemory, segmented } from "./ui.js";
 import { openConnectSheet, clientTabs } from "./connect.js";
+import { openVaultDialog, openUnlockDialog, openEventsDialog, alertText } from "./vault.js";
 
 const STATE_EVERY_MS = 3000;
 const SHOT_EVERY_MS = 2000;
@@ -11,6 +12,7 @@ const SHOT_MIN = 240;
 const SHOT_MAX = 1600;
 const SWAP_MS = 300;
 const PRESETS = ["work", "personal", "qa"];
+const ALERT_FRESH_MS = 30 * 60 * 1000; // a sensitive action stays on the card this long
 
 export function autonomyOptions() {
   return [
@@ -45,6 +47,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
   const addBtn = h("button", { class: "btn primary", type: "button", onclick: () => openAddDialog() });
   const wallBtn = h("a", { class: "btn outline", href: "#wall" });
   const banner = h("div", { class: "notice error banner", role: "alert", hidden: true });
+  const vaultNote = h("div", { class: "notice banner vault-lock locked", hidden: true });
   const grid = h("div", { class: "grid" });
   const guide = h("section", { class: "guide card", "aria-labelledby": "guide-title", hidden: true });
   const agent = h("section", { class: "agent card", "aria-labelledby": "agent-title" });
@@ -54,6 +57,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
     { class: "bay" },
     h("div", { class: "bay-head" }, h("div", null, count, title, stats), h("div", { class: "bay-actions" }, wallBtn, addBtn)),
     banner,
+    vaultNote,
     guide,
     grid,
     agent,
@@ -219,6 +223,8 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
         : h("p", { class: "sessions-none muted" }, t(asleep ? "card.noSessions.asleep" : "card.noSessions"));
 
       const signIns = box.logins.filter((l) => l.state === "signed_out" || l.state === "expiring");
+      const asks = requestsOf(name);
+      const lastAlert = box.alerts[0] && box.alerts[0].at && Date.now() - box.alerts[0].at < ALERT_FRESH_MS ? box.alerts[0] : null;
       append(clear(info), [
         h("p", { class: "purpose" }, box.purpose || t("card.noPurpose")),
         signIns.length
@@ -227,6 +233,36 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
               { class: "logins-warn small", title: signIns.map((l) => `${l.site}: ${l.why}`).join("\n") },
               icon("alert", 14),
               t("card.logins", { sites: signIns.map((l) => `${l.site} (${t(`login.${l.state}`)})`).join(", ") }),
+            )
+          : null,
+        lastAlert
+          ? h(
+              "p",
+              { class: "alert-line small", role: "status" },
+              icon("alert", 14),
+              h("span", null, h("b", null, t("alert.title")), " ", alertText(lastAlert), " · ", ago(lastAlert.at)),
+              h("button", { class: "link-btn", type: "button", dataset: { act: "alerts" }, onclick: () => openEventsDialog({ box: name, onUnauthed }) }, t("alert.history")),
+            )
+          : box.alerts.length
+            ? h("p", { class: "small" }, h("button", { class: "link-btn muted", type: "button", dataset: { act: "alerts" }, onclick: () => openEventsDialog({ box: name, onUnauthed }) }, t("alert.history.old")))
+            : null,
+        asks.length
+          ? h(
+              "div",
+              { class: "secret-ask" },
+              icon("key", 16),
+              h(
+                "div",
+                null,
+                h("strong", null, t("card.secretAsk", { names: asks.map((r) => r.name).join(", ") })),
+                asks[0].note ? h("p", null, asks[0].note) : null,
+                h(
+                  "button",
+                  { class: "btn human small", type: "button", dataset: { act: "secret-ask" }, onclick: () => openSecrets(name, asks[0]) },
+                  icon("key", 14),
+                  t("card.secretAsk.go"),
+                ),
+              ),
             )
           : null,
         needs
@@ -286,6 +322,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
           h(
             "div",
             { class: "card-actions-end" },
+            act("secrets", "key", t("card.secrets"), { onclick: () => openSecrets(name) }),
             act("settings", "settings", t("card.settings"), { onclick: () => openSettings(name) }),
             stopped ? null : act("stop", "stop", t("card.stop")),
             stopped || asleep ? null : act("revive", "revive", t("card.revive")),
@@ -308,7 +345,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
       el.classList.toggle("needs-person", live && Boolean(focus) && focus.needsPerson);
       el.classList.toggle("is-working", live && box.sessions.some(isWorking));
       paintScreen();
-      const key = JSON.stringify([box, pending[name] || "", box.sessions.map(isWorking), Math.floor(Date.now() / 60000)]);
+      const key = JSON.stringify([box, requestsOf(name), pending[name] || "", box.sessions.map(isWorking), Math.floor(Date.now() / 60000)]);
       if (force || key !== card.key) {
         card.key = key;
         paintInfo();
@@ -444,6 +481,18 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
     wallBtn.hidden = names.length < 2; // one box is watched in its viewer
     wallBtn.title = t("wall.hint");
     clear(wallBtn).append(icon("monitor", 16), t("wall.title"));
+    const locked = Boolean(state.vault && state.vault.passphrase && state.vault.locked);
+    if (locked !== !vaultNote.hidden || force) {
+      vaultNote.hidden = !locked;
+      clear(vaultNote);
+      if (locked) {
+        vaultNote.append(
+          icon("key", 16),
+          h("span", null, t("bay.vaultLocked")),
+          h("button", { class: "btn human small", type: "button", onclick: () => openUnlock() }, t("vault.unlock.go")),
+        );
+      }
+    }
     banner.hidden = online;
     if (!online) clear(banner).append(icon("alert", 16), t("app.unreachable.banner"));
     grid.classList.toggle("stale", !online);
@@ -603,6 +652,23 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
         ),
       ),
     ]);
+  }
+
+  // ----- box secrets -----
+
+  /** What agents asked the person to store in this box (box_request_secret). */
+  function requestsOf(name) {
+    return (state.secretRequests || []).filter((r) => r.box === name);
+  }
+
+  /** The box's secrets; with prefill ({name, site}) the form starts filled in, as an agent's link asks. */
+  function openSecrets(name, prefill = null) {
+    if (!state.boxes.some((b) => b.name === name)) return toast(t("vault.noBox", { box: name }), "error");
+    return openVaultDialog({ box: name, prefill, onUnauthed, onChange: refresh });
+  }
+
+  function openUnlock() {
+    return openUnlockDialog({ status: state.vault, onUnauthed, onUnlocked: refresh });
   }
 
   // ----- actions -----
@@ -988,6 +1054,8 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
   shots();
 
   return {
+    openSecrets,
+    openUnlock,
     rerender() {
       document.querySelectorAll("dialog[open]").forEach((d) => d.close());
       paint(true);

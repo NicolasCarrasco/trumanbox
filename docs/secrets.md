@@ -22,6 +22,29 @@ box_fill_secret {box: "work", name: "rut", target: "e12"}
 → Filled rut into input "RUT" (e12). You never see the value: in snapshots it shows as [secret:rut].
 ```
 
+The simplest way to store one is the panel: each box card has a **Secrets** button (the key icon) with the list,
+a form to add or replace a value, and delete. The value goes in a password field, is sent once and is never shown
+again, there or anywhere.
+
+## When the agent needs a secret you have not stored
+
+The agent never asks you to paste a password into the chat. It calls `box_request_secret` and gives you a link:
+
+```
+box_request_secret {box: "work", name: "shop-password", site: "https://shop.example.com",
+                    note: "Admin account of the shop"}
+→ Give the person this link: http://trumanbox.localhost:6900/?secrets=work&name=shop-password&site=https%3A%2F%2Fshop.example.com
+```
+
+The link opens the panel (you sign in if asked) with the form filled in: box, name and site. You type the value
+and press **Store secret**; the agent then finds it with `box_secrets` and fills it with `box_fill_secret`. The
+link carries no value and is useless without the panel's password. Open requests also show on the box's card
+(**An agent asks for a secret**) and at the top of its Secrets screen, where you can dismiss them; storing that
+secret answers the request. `box_request_secret` also serves to replace a stored value that turned out wrong.
+Requests are kept for 7 days, at most 20.
+
+If you paste a value into the chat anyway, it has already reached the model's provider: change it on the site.
+
 ## What you can rely on
 
 - **Only you write secrets.** With `trumanbox secret set` or `trumanbox secret link` inside the container, or
@@ -85,13 +108,65 @@ Be clear about these before you store anything:
 | Where | How |
 |---|---|
 | CLI | `trumanbox secret set <box> <name> (--site ORIGIN ... \| --any-site) [--stdin]`, `trumanbox secret link <box> <name> (--site ... \| --any-site) --from "COMMAND" [...]` (below), `trumanbox secret list [box] [--json]`, `trumanbox secret rm <box> <name>`. `set` reads the value from standard input (the final newline is dropped) or, on a terminal, asks for it twice without echo. Setting a name again replaces it |
-| API (panel session only) | `GET /api/boxes/<box>/vault`, `PUT /api/boxes/<box>/vault/<name>` `{"value": "...", "sites": ["https://..."]}` (or `"any_site": true`), `DELETE /api/boxes/<box>/vault/<name>`. No route ever answers with a value, and none makes links |
+| Panel | **Secrets** on each box card: list (names, kind, sites), add, replace a value, delete, the agents' open requests. Links are listed, made with the CLI |
+| CLI | `trumanbox secret passphrase set\|remove`, `trumanbox secret unlock [--auto-lock N]`, `trumanbox secret lock`, `trumanbox secret status [--json]` (below) |
+| API (panel session only) | `GET /api/boxes/<box>/vault` (secrets, open `requests`, `vault` status), `PUT /api/boxes/<box>/vault/<name>` `{"value": "...", "sites": ["https://..."]}` (or `"any_site": true`; 423 while locked), `DELETE /api/boxes/<box>/vault/<name>`, `DELETE /api/boxes/<box>/secret-requests/<name>`, `GET\|PATCH /api/vault`, `POST /api/vault/unlock` `{"passphrase", "auto_lock_minutes"?}`, `POST /api/vault/lock`. No route ever answers with a value, and none makes links |
 
 Names are lowercase letters, digits, dots, dashes and underscores, up to 40 characters. A box holds up to 50
 secrets. Deleting a box deletes its secrets; resetting it keeps them, like its notes.
 
 To move secrets to another machine, copy `/data/vault/` with its `key` (or the file named by
-`TRUMANBOX_VAULT_KEY_FILE`). Without the key, the stored values cannot be opened: store them again.
+`TRUMANBOX_VAULT_KEY_FILE`, or `_key.json` and the passphrase). Without the key, the stored values cannot be
+opened: store them again.
+
+## A passphrase for the secrets (optional)
+
+By default the key of the secrets is a random file in the data volume (`/data/vault/key`), so they open on their
+own after a restart: anyone with a copy of the volume can open them too. To close that, give the secrets a
+passphrase of their own. It is **not** the panel's password and is never derived from it.
+
+```bash
+docker exec -it trumanbox trumanbox secret passphrase set     # asks twice, without echo; run again to change it
+docker exec -it trumanbox trumanbox secret unlock --auto-lock 60
+docker exec trumanbox trumanbox secret lock
+docker exec trumanbox trumanbox secret status
+docker exec -it trumanbox trumanbox secret passphrase remove  # back to the key file
+```
+
+- The random data key stays the same: it is stored only wrapped (encrypted with a key derived from the
+  passphrase with scrypt, or PBKDF2-SHA256 with 600,000 rounds where scrypt is missing) in `/data/vault/_key.json`,
+  and the `key` file is deleted. Changing the passphrase wraps it again; no secret is re-encrypted. With only the
+  volume, the stored values cannot be opened.
+- **Locked after every start.** The data key lives only in the TrumanBox service's memory, from the moment you
+  unlock (panel or `trumanbox secret unlock`) until you lock, the auto-lock fires, or the service restarts.
+  While locked, the panel shows **Box secrets are locked** with an **Unlock** button, nothing can be stored, and
+  `box_fill_secret` answers `vault_locked` with a link to the panel's unlock form for the agent to give you
+  (`/?unlock=1`). The agent is told never to ask for the passphrase in the chat.
+- **Auto-lock** (`--auto-lock N`, or the panel's unlock form): locks again after N minutes without a fill or a
+  change. 0 means only when you lock or on restart.
+- **Linked secrets keep working while locked**: their values are never in the vault. Their tamper check uses a
+  separate random key kept in clear in `_key.json`, and their env file (with your vault's credentials, by
+  default `/data/vault/env`) is not covered by the passphrase: keep it on a mounted file outside the volume if
+  that matters.
+- **Scrubbing while locked** hides the values the service learned while it was open since its last start. After a
+  restart, until you unlock, a page that shows a stored value on its own is not scrubbed.
+- With a passphrase, `trumanbox secret set` hands the value to the service (which holds the key), so the vault
+  must be unlocked. `rm`, `list` and `link` work while locked. If you forget the passphrase, the stored values are
+  lost: delete `/data/vault/_key.json` and the box files, and store them again.
+
+## Sensitive actions: you see when a secret is used
+
+Each time an agent fills a box secret, TrumanBox records a **sensitive action** for that box, and another one
+when the agent sends the form right after (a click, Enter or a typed submit within 2 minutes, in the same
+session): the time, the secret's name, the page's origin and which agent session did it. Never a value.
+
+- The box's **viewer** shows each new one as a banner over the screen for a few seconds: *Sensitive action:
+  Claude Code filled claveunica-clave on https://accounts.claveunica.gob.cl*.
+- The **panel** shows the latest on the box's card for 30 minutes, and **History** lists the recent ones
+  (`GET /api/boxes/<box>/events`, panel session only).
+- Nothing is blocked: you allowed it when you stored the secret for that site.
+- The last 200 per box are kept in `/data/events/<box>.json`; deleting the box deletes them.
+- Values the browser's own password manager fills in are not detected.
 
 ## Linked secrets: bring your own vault (experimental)
 

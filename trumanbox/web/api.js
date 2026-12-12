@@ -125,6 +125,7 @@ function normBox(raw) {
     notes: typeof raw.notes === "string" ? raw.notes : null,
     sites: Array.isArray(raw.sites) ? raw.sites.map(String) : null,
     seenSites: (raw.seen_sites || []).map((s) => String(s.site)),
+    alerts: (raw.alerts || []).map(normAlert), // sensitive actions, newest first
     logins: (raw.logins || []).map((l) => ({ site: String(l.site), state: String(l.state), expires: l.expires || null, why: String(l.why || "") })),
   };
 }
@@ -156,8 +157,26 @@ function normState(raw) {
     peopleUrl: typeof raw.people_url === "string" ? raw.people_url : "", // the address shown to people
     passwordGenerated: raw.password_generated === true, // an installer made it up; the person has not chosen yet
     onboarding: normOnboarding(raw.onboarding),
+    secretRequests: (raw.secret_requests || []).map(normRequest), // agents asking the person for a secret
+    vault: normVaultStatus(raw.vault), // null on a daemon without box secrets
     boxes,
   };
+}
+
+/** A sensitive action (a secret filled, a form sent after it): names and sites, never a value. */
+export function normAlert(e) {
+  return { at: toMillis(e.at), kind: e.kind === "submit_after_fill" ? "submit_after_fill" : "secret_filled", secret: String(e.secret || ""), origin: String(e.origin || ""), who: String(e.who || ""), field: String(e.field || "") };
+}
+
+/** The vault passphrase: `{passphrase, locked, autoLockMinutes, locksAt}`, or null when not sent. */
+function normVaultStatus(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  return { passphrase: raw.passphrase === true, locked: raw.locked === true, autoLockMinutes: Number(raw.auto_lock_minutes) || 0, locksAt: toMillis(raw.locks_at) };
+}
+
+/** One request of box_request_secret: what the agent asked to be stored. Never a value. */
+function normRequest(r) {
+  return { box: String(r.box || ""), name: String(r.name || ""), site: String(r.site || ""), note: String(r.note || ""), created: Number(r.created) || 0 };
 }
 
 /** Only string values: `commands` is rendered key by key. */
@@ -243,6 +262,45 @@ export const api = {
   },
   async secrets(name) {
     return normSecrets(await request("GET", `/api/boxes/${enc(name)}/secrets`));
+  },
+  /** Box secrets: names, kinds and sites (never values), and the agents' open requests for this box. */
+  async vault(box) {
+    const res = await request("GET", `/api/boxes/${enc(box)}/vault`);
+    return {
+      secrets: (res.secrets || []).map((x) => ({
+        name: String(x.name),
+        kind: x.kind === "linked" ? "linked" : "stored",
+        sites: Array.isArray(x.sites) ? x.sites.map(String) : [],
+        any_site: x.any_site === true,
+        updated: Number(x.updated) || 0,
+      })),
+      requests: (res.requests || []).map(normRequest),
+      status: normVaultStatus(res.vault),
+    };
+  },
+  /** The box's sensitive actions, newest first. */
+  async events(box, limit = 50) {
+    const res = await request("GET", `/api/boxes/${enc(box)}/events?limit=${Number(limit) || 50}`);
+    return (res.events || []).map(normAlert);
+  },
+  /** Unlock box secrets protected by a passphrase (not the panel password). 403: wrong passphrase. */
+  async unlockVault(passphrase, autoLockMinutes) {
+    const body = { passphrase };
+    if (Number.isInteger(autoLockMinutes)) body.auto_lock_minutes = autoLockMinutes;
+    return normVaultStatus(await request("POST", "/api/vault/unlock", body));
+  },
+  async lockVault() {
+    return normVaultStatus(await request("POST", "/api/vault/lock", {}));
+  },
+  /** Store or replace a secret. The value travels in this body only and is never sent back. */
+  putSecret(box, name, value, sites, anySite) {
+    return request("PUT", `/api/boxes/${enc(box)}/vault/${enc(name)}`, anySite ? { value, any_site: true } : { value, sites });
+  },
+  deleteSecret(box, name) {
+    return request("DELETE", `/api/boxes/${enc(box)}/vault/${enc(name)}`);
+  },
+  dismissSecretRequest(box, name) {
+    return request("DELETE", `/api/boxes/${enc(box)}/secret-requests/${enc(name)}`);
   },
   /**
    * How to connect an agent to the whole installation: the single MCP server and its commands, one per

@@ -1,6 +1,7 @@
 // Entry point of the panel: decides between setup wizard, login and the bay.
 
-import { api, ApiError } from "./api.js";
+import { api, ApiError, NAME_RE } from "./api.js";
+import { SECRET_NAME_RE } from "./vault.js";
 import { t, onLangChange } from "./i18n.js";
 import { h, clear, icon, mark, mascot, prefsControls, spinner, passwordInput, toast, openDialog, field } from "./ui.js";
 import { mountWizard } from "./wizard.js";
@@ -104,6 +105,15 @@ function show(name, mount) {
   paintChrome();
 }
 
+/** An agent's box_request_secret link: /?secrets=<box>&name=<secret>&site=<origin>. Carries no value. */
+function secretLink() {
+  const q = new URLSearchParams(window.location.search);
+  const box = q.get("secrets") || "";
+  if (!NAME_RE.test(box)) return null;
+  const name = (q.get("name") || "").toLowerCase();
+  return { box, name: SECRET_NAME_RE.test(name) ? name : "", site: (q.get("site") || "").slice(0, 300) };
+}
+
 /** Where to go after signing in: only our own viewer pages are accepted. */
 function nextPath() {
   const next = new URLSearchParams(window.location.search).get("next") || "";
@@ -131,6 +141,17 @@ async function boot() {
   show("bay", () => mountBay(main, { state: result.state, onUnauthed: toLogin }));
   const current = typedPassword;
   typedPassword = "";
+  const asked = secretLink();
+  if (new URLSearchParams(window.location.search).get("unlock") === "1") {
+    window.history.replaceState(null, "", "/");
+    view.openUnlock(); // an agent found the box secrets locked (box_fill_secret: vault_locked)
+    return;
+  }
+  if (asked) {
+    window.history.replaceState(null, "", "/"); // a reload, or the next sign-in, does not open it again
+    view.openSecrets(asked.box, asked.name ? { name: asked.name, site: asked.site } : null);
+    return; // the offer to choose a password waits for the next visit
+  }
   // The password was made up by whoever installed TrumanBox: offer, once, to choose one.
   if (result.state.passwordGenerated && !passwordOffered) {
     passwordOffered = true;

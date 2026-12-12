@@ -9,7 +9,7 @@ sessions work, which protocol revisions are served and why. The interfaces and t
 
 `/mcp` exposes five tools that manage the installation (`boxes_list`, `box_create`, `box_update`,
 `box_sleep`, `box_wake`) and every tool of a box (`browser_*`, `screen_*`, `box_info`, `box_note`, `box_secrets`,
-`box_fill_secret`, `box_release`,
+`box_fill_secret`, `box_request_secret`, `box_release`,
 `box_view`, `box_focus`, `box_exclusive`, `box_revive`) with one more required argument, `box`. The gateway
 takes `box` out of the arguments and hands the rest to that box, so inside a box nothing changed.
 
@@ -94,7 +94,19 @@ The person stores values per box ([secrets.md](secrets.md), `trumanbox/vault.py`
 - `box_secrets` (and `secrets` in `box_info` and `boxes_list`) lists names, kinds (`stored`, `linked`) and
   sites (or `any_site`). When a box the client
   reaches has secrets, the `instructions` carry one more line naming them and telling the agent to fill them
-  with `box_fill_secret` and never ask the person to paste one.
+  with `box_fill_secret`. Always, secrets or not, they carry the rule never to ask the person to paste a
+  password or ID number into the chat, and to use `box_request_secret` for one that is not stored. With a vault
+  passphrase and the vault locked, `box_secrets` adds `vault_locked: true` and `unlock_url`.
+- `box_request_secret {name, site, note?}`: records a request (`vault.request_secret`, in
+  `/data/vault/_requests.json`: box, name, origin, note, time; never a value) and answers `{box, name, site, url,
+  already_stored, message}`. `url` is the panel at `people_url` with `?secrets=<box>&name=<name>&site=<origin>`:
+  the form, filled in, behind the panel's login. The message tells the agent to give the person the link and
+  never to ask for the value in the chat. Wakes nothing, opens no session; a box token reaches only its boxes.
+  A note that holds a stored value is refused.
+- Every fill is a **sensitive action** (`trumanbox/alerts.py`): the box's `/data/events/<box>.json` gets
+  `{at, kind: "secret_filled", secret, origin, who, field}`, and `kind: "submit_after_fill"` when the same session
+  clicks, presses Enter or types with `submit` within 2 minutes. The viewer and the panel show them; nothing is
+  blocked.
 - `box_fill_secret {name, target, element?, pace?}`: one `browser_evaluate` through the session's Playwright
   checks that `target` (a ref or a CSS selector) is a text field, focuses it, selects what it holds and returns
   its frame's origin; that origin must pass the secret's sites (`vault.site_allows`). The value is then typed
@@ -249,6 +261,7 @@ stable `code`:
 | `not_allowed` | `box_create` with a box token: a box token cannot create boxes |
 | `note_refused`, `notes_full` | `box_note`: the text looks like a password, code or token; the notes would pass 2000 characters (rewrite them with `replace`) |
 | `unknown_secret`, `site_not_allowed`, `not_a_field`, `fill_failed`, `fill_lost_focus`, `secret_unavailable`, `vault_unavailable` | `box_fill_secret`: no secret by that name (the answer lists them); the field's page is not one of the secret's sites; the target is not a text field or is read-only; the field could not be reached; the page moved the focus before typing; the stored value does not open (key missing or file changed); a linked secret's command failed. Nothing is typed in any of these |
+| `vault_locked` | `box_fill_secret` on a stored secret while the vault has a passphrase and is locked: the message carries `unlock_url` (the panel's unlock form) for the person. Nothing is typed |
 | `scrub_failed` | The result could not be checked for stored secrets, so it was withheld |
 | `invalid_arguments`, `playwright_error`, `playwright_missing`, `too_many_sessions`, `internal_error` | As named |
 

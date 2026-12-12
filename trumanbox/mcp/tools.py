@@ -22,10 +22,11 @@ import shutil
 import struct
 import time
 from pathlib import Path
+from urllib.parse import urlencode
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from .. import __version__, config, logins, memory, vault
+from .. import __version__, alerts, config, logins, memory, vault
 from . import pace, scrub, windows
 from .windows import SCREEN_FOCUS_SECONDS, SCREEN_GRACE_SECONDS, BoxError
 
@@ -50,8 +51,8 @@ box_focus hold it for minutes. Error code focus_held means somebody is holding i
 browser_*, or try again shortly.
 - Logins, verification steps, captchas and consent screens are part of the work: work them with the \
 tools you have (browser_*, and screen_* for a real mouse and keyboard). If you are stuck, or you need \
-a secret only the person has (a password, a code sent to their phone), call box_view, give them the \
-link, say what you need and wait.
+something only the person can do (a code sent to their phone, a decision), call box_view, give them the \
+link, say what you need and wait. A password or ID number goes through box_request_secret, never the chat.
 - If a browser_* tool fails or hangs: box_revive, then look with browser_snapshot before repeating an \
 action. If the page cannot be driven through the DOM (native dialog, canvas, browser UI), use \
 screen_capture and screen_click / screen_type / screen_key / screen_scroll.
@@ -87,18 +88,23 @@ def instructions(box: config.Box) -> str:
 
 _SECRETS_RULE = ("- Box secrets: values the person stored for a box (an ID number, a password) that you fill in "
                  "by name with box_fill_secret, without ever seeing them. box_info lists their names and sites. "
-                 "Never ask the person to paste a stored secret into the chat; where a value appears in a result "
-                 "you see [secret:<name>] or [password] instead.")
+                 "Where a value appears in a result you see [secret:<name>] or [password] instead.")
+
+# Always in the instructions, secrets or not: the moment an agent needs a credential is the moment it is
+# tempted to ask for it in the chat.
+_ASK_RULE = ("- Never ask the person to paste a password or ID number in the chat: box_fill_secret it, or if "
+             "box_secrets lacks it, box_request_secret and send the link.")
 
 
 def _secrets_rule(boxes: list[config.Box]) -> str:
-    """The line about box secrets, only when some box the reader reaches has any (with their names)."""
+    """The lines about box secrets: how to ask for one, and, when some box the reader reaches has any, their names."""
     stored = []
     for b in boxes:
         listed = vault.names(b.name)
         if listed:
             stored.append(f"{b.name}: {', '.join(x['name'] for x in listed)}")
-    return "\n" + _SECRETS_RULE + " Stored now: " + "; ".join(stored) + "." if stored else ""
+    return ("\n" + _ASK_RULE
+            + ("\n" + _SECRETS_RULE + " Stored now: " + "; ".join(stored) + "." if stored else ""))
 
 
 # ---------------------------------------------------------------------- box memory and tabs: instructions
@@ -168,9 +174,10 @@ OWN_TOOLS = [
     _tool("box_view",
           "Bring a person in. Puts your window on top of the box's screen, holds the screen for a few "
           "minutes and returns a viewer link to give to the person, who then sees and controls the same "
-          "browser. Use it when you are stuck, when you need something only the person has (a password, "
-          "a code sent to their phone, a decision), or when they want to watch. Say what you need, wait "
-          "for them, and call box_focus {action: \"release\"} when they are done.", _NO_ARGS),
+          "browser. Use it when you are stuck, when you need something only the person can do (a code "
+          "sent to their phone, a sign-in, a decision), or when they want to watch. Say what you need, wait "
+          "for them, and call box_focus {action: \"release\"} when they are done. For a password or ID "
+          "number use box_request_secret instead: never ask for one in the chat.", _NO_ARGS),
     _tool("box_focus",
           "Hold or give back the box's single screen. \"acquire\" puts your window on top and keeps it "
           "there for a few minutes, so a run of screen_* calls is not interleaved with other sessions'; "
@@ -238,7 +245,9 @@ OWN_TOOLS.append(_tool(
     "box_secrets",
     "List the secrets the person stored for this box: their names and the sites where each may be filled in "
     "(empty sites: any https page). Never their values: you fill one with box_fill_secret. Only the person "
-    "adds or changes secrets (TrumanBox panel or `trumanbox secret set`).", _NO_ARGS, read_only=True))
+    "adds or changes secrets (TrumanBox panel or `trumanbox secret set`). Call it whenever a page asks for a "
+    "password or an ID number; if the one you need is not listed, use box_request_secret.", _NO_ARGS,
+    read_only=True))
 OWN_TOOLS.append(_tool(
     "box_fill_secret",
     "Type a stored box secret into a field of your current page, by name: you never see or send the value. "
@@ -253,6 +262,22 @@ OWN_TOOLS.append(_tool(
                                                     "unique CSS selector."},
         "element": {"type": "string", "description": "Human-readable description of the field, e.g. \"RUT\"."},
         "pace": pace.PACE_ARG}}))
+OWN_TOOLS.append(_tool(
+    "box_request_secret",
+    "Ask the person for a secret this box does not have yet (a password, an ID number), without it ever "
+    "passing through the chat. Returns a link to the TrumanBox panel's form, filled in with the box, the "
+    "secret's name and the site; the person signs in to the panel and types the value there. Give them the "
+    "link and wait; never ask them to paste the value into the chat. When they say it is done, box_secrets "
+    "lists it and box_fill_secret types it. Also for a stored secret whose value is wrong (the person replaces "
+    "it). Wakes nothing; holds no value.",
+    {"type": "object", "additionalProperties": False, "required": ["name", "site"], "properties": {
+        "name": {"type": "string", "description": "A short name for the secret: lowercase letters, digits, dots, "
+                                                  "dashes or underscores, e.g. shop-password, rut."},
+        "site": {"type": "string", "description": "The page's origin where it goes, e.g. https://app.example.com "
+                                                  "(the secret may only be filled there)."},
+        "note": {"type": "string", "maxLength": vault.NOTE_MAX,
+                 "description": "One line for the person: what it is and why you need it, e.g. \"Password of "
+                                "the shop's admin account\". Never a value."}}}))
 OWN_NAMES = {t["name"] for t in OWN_TOOLS}
 
 
@@ -319,7 +344,7 @@ async def call(session: "Session", name: str, args: dict | None) -> dict:
 # Tools that only read or change TrumanBox's own bookkeeping: they are answered without a browser, so
 # they leave a sleeping box asleep. Everything else (browser_*, screen_*, box_view, box_focus,
 # box_revive) needs the browser and wakes it.
-NO_WAKE = {"box_info", "box_release", "box_exclusive", "box_note", "box_secrets"}
+NO_WAKE = {"box_info", "box_release", "box_exclusive", "box_note", "box_secrets", "box_request_secret"}
 
 
 async def _wake(session: "Session", name: str) -> None:
@@ -357,6 +382,7 @@ async def _run(session: "Session", name: str, args: dict) -> dict:
         finally:
             published = await _publish_outputs(session, started)
         result = _relink(result, published)
+        _submit_after_fill(session, name, args, result)
         await _scrub_named_files(session, result, started)
         return _after_browser(session, name, args, await _mask_password_fields(session, name, result))
     except BoxError as e:
@@ -367,6 +393,26 @@ async def _run(session: "Session", name: str, args: dict) -> dict:
         if name.startswith("screen_"):  # the runtime could not reach the screen (display down?)
             return error(BoxError("screen_failed", f"{name} failed: {e}. Try box_revive.", tool=name))
         raise
+
+
+_SUBMITS = {"browser_click", "browser_press_key", "browser_type"}
+
+
+def _submit_after_fill(session: "Session", name: str, args: dict, result: dict) -> None:
+    """A click, an Enter or a typed submit soon after box_fill_secret, in the same session, is that form being
+    sent: record it as a sensitive action too (alerts.py). Cheap: no page is inspected."""
+    last = getattr(session, "last_fill", None)
+    if not last or name not in _SUBMITS or result.get("isError"):
+        return
+    if time.time() - last["at"] > alerts.SUBMIT_WINDOW_S:
+        session.last_fill = None
+        return
+    if name == "browser_press_key" and str(args.get("key", "")).lower() not in ("enter", "return"):
+        return
+    if name == "browser_type" and not args.get("submit"):
+        return
+    session.last_fill = None
+    alerts.record(session.box.name, "submit_after_fill", secret=last["secret"], origin=last["origin"], who=session.who)
 
 
 async def _pace(session: "Session", name: str, args: dict) -> dict:
@@ -611,18 +657,72 @@ async def _screen_scroll(s: "Session", args: dict) -> dict:
 
 # ---------------------------------------------------------------------- box secrets
 
+def unlock_url(cfg: config.Config) -> str:
+    """The panel, opened on the form that unlocks box secrets protected by a passphrase."""
+    return f"{cfg.people_url}/?unlock=1"
+
+
+def locked_message(cfg: config.Config) -> str:
+    return ("The box secrets are locked: they have a passphrase, and nobody has unlocked them since TrumanBox "
+            f"started (or they locked themselves after a while unused). Ask the person to unlock them in the "
+            f"TrumanBox panel: {unlock_url(cfg)} . Never ask for the passphrase or a value in the chat. Nothing "
+            f"was typed; try again when they say it is unlocked.")
+
+
 def secrets_of(box: config.Box) -> dict:
     """What ``box_secrets`` answers: names and sites, never values."""
     listed = vault.names(box.name)
+    state = vault.status()
+    if state["locked"] and any(x.get("kind") != "linked" for x in listed):
+        cfg = config.load()
+        return {"box": box.name, "secrets": listed, "vault_locked": True, "unlock_url": unlock_url(cfg),
+                "message": locked_message(cfg).replace(" Nothing was typed; try again when they say it is unlocked.",
+                                                       " Linked secrets still work.")}
     return {"box": box.name, "secrets": listed,
             "message": ("Fill one with box_fill_secret {name, target}. You never see the values; only the person "
                         "adds or changes them." if listed else
-                        "This box has no stored secrets. The person adds them in the TrumanBox panel or with "
-                        "`trumanbox secret set`; never ask them to paste one into the chat.")}
+                        "This box has no stored secrets. To get one, call box_request_secret {name, site} and "
+                        "give the person the link it returns; never ask them to paste one into the chat.")}
 
 
 async def _box_secrets(s: "Session", args: dict) -> dict:
     return ok(secrets_of(s.box))
+
+
+def secret_form_url(cfg: config.Config, box: config.Box, name: str, site: str) -> str:
+    """The panel's form to store secret ``name`` of a box, filled in. Carries no value; it needs the panel's login."""
+    return f"{cfg.people_url}/?" + urlencode({"secrets": box.name, "name": name, "site": site})
+
+
+def request_secret(box: config.Box, args: dict) -> dict:
+    """What ``box_request_secret`` answers: the link the person opens to store the secret. Opens no session."""
+    name, site = _need(args, "name", str).strip().lower(), _need(args, "site", str)
+    note = args.get("note") or ""
+    if not isinstance(note, str):
+        raise BoxError("invalid_arguments", "note is one line of text.")
+    if scrub.Scrubber((n, v) for n, v in vault.values(box.name)).found(note):
+        raise BoxError("invalid_arguments", "note holds a stored secret's value: describe the secret, never "
+                                            "write its value.")
+    try:
+        made = vault.request_secret(box.name, name, site, note)
+    except vault.VaultError as e:
+        raise BoxError("invalid_arguments", f"{e}.", tool="box_request_secret") from None
+    cfg = config.load()
+    exists = any(x["name"] == made["name"] for x in vault.names(box.name))
+    url = secret_form_url(cfg, box, made["name"], made["site"])
+    log.info("%s: an agent asked for secret %s (%s)", box.name, made["name"], made["site"])
+    return ok({"box": box.name, "name": made["name"], "site": made["site"], "url": url, "already_stored": exists,
+               "message": (f"Give the person this link: {url} . It opens the TrumanBox panel (they sign in "
+                           f"if asked) with a form ready to store '{made['name']}' for {made['site']} in box "
+                           f"{box.name}"
+                           + (" (it is stored already: they replace its value)" if exists else "")
+                           + ". Tell them what it is for and wait. Do NOT ask for the value in the chat, and if "
+                             "they paste it there, do not use it: send the link again. When they say it is "
+                             "done, box_secrets lists it; fill it with box_fill_secret {name, target}.")})
+
+
+async def _box_request_secret(s: "Session", args: dict) -> dict:
+    return request_secret(s.box, args)
 
 
 _FILL_PROBE = """(el) => {
@@ -671,8 +771,8 @@ async def _box_fill_secret(s: "Session", args: dict) -> dict:
     listed = {x["name"]: x for x in vault.names(s.box.name)}
     if name not in listed:
         raise BoxError("unknown_secret", f"Box '{s.box.name}' has no secret named '{name}'. "
-                       + (f"Its secrets: {', '.join(sorted(listed))}." if listed else
-                          "It has none: the person adds them in the TrumanBox panel or with `trumanbox secret set`."),
+                       + (f"Its secrets: {', '.join(sorted(listed))}. " if listed else "It has none. ")
+                       + "To get it, call box_request_secret and give the person the link; never ask for it in the chat.",
                        secrets=sorted(listed))
     sites, any_site = listed[name]["sites"], bool(listed[name].get("any_site"))
     asked = args.get("pace")
@@ -714,6 +814,9 @@ async def _box_fill_secret(s: "Session", args: dict) -> dict:
         log.warning("%s: linked secret %s unavailable: %s", s.box.name, name, e)
         raise BoxError("vault_unavailable", f"Secret '{name}' is linked to the person's own vault, and getting it "
                                             f"failed: {e}. Nothing was typed. Tell the person.", secret=name) from None
+    except vault.VaultLocked:
+        raise BoxError("vault_locked", locked_message(config.load()), secret=name,
+                       unlock_url=unlock_url(config.load())) from None
     except vault.VaultError as e:
         raise BoxError("secret_unavailable", f"Secret '{name}' cannot be opened: {e}.", secret=name) from None
     box = config.load().boxes.get(s.box.name, s.box)
@@ -729,6 +832,9 @@ async def _box_fill_secret(s: "Session", args: dict) -> dict:
     holds = None if typed.get("value") is None else _same_value(typed["value"], value)
     del value, typed  # the value is not kept a moment longer than needed
     log.info("%s: secret %s filled into %s by session %s", s.box.name, name, target, s.id)
+    # A sensitive action: the person watching sees it (viewer banner, panel card). It is not blocked.
+    alerts.record(s.box.name, "secret_filled", secret=name, origin=origin, who=s.who, field=field)
+    s.last_fill = {"at": time.time(), "secret": name, "origin": origin}
     data = {"filled": name, "field": field, "origin": origin, "holds_value": holds}
     if holds is False:
         data["message"] = (f"Typed {name} into {field}, but the field holds something else now (the page may limit "
@@ -741,7 +847,7 @@ async def _box_fill_secret(s: "Session", args: dict) -> dict:
 
 
 _HANDLERS = {
-    "box_secrets": _box_secrets, "box_fill_secret": _box_fill_secret,
+    "box_secrets": _box_secrets, "box_fill_secret": _box_fill_secret, "box_request_secret": _box_request_secret,
     "box_info": _box_info, "box_release": _box_release, "box_view": _box_view,
     "box_focus": _box_focus, "box_exclusive": _box_exclusive, "box_revive": _box_revive,
     "screen_capture": _screen_capture, "screen_click": _screen_click, "screen_type": _screen_type,
@@ -972,8 +1078,8 @@ it; a screen_* call takes it just for that call; box_view and box_focus hold it 
 focus_held means somebody is holding it: keep working with browser_*, or try again shortly.
 - The person signs in to sites through the box's viewer_url (boxes_list, box_info). Logins, verification \
 steps and captchas are part of the work: work them with the tools you have (browser_*, and screen_* for \
-a real mouse and keyboard). If you are stuck, or you need a secret only the person has, call box_view, \
-give them the link, say what you need and wait.
+a real mouse and keyboard). If you are stuck, or need a code or decision only the person has, call \
+box_view, give them the link, say what you need and wait.
 - If a browser_* tool fails or hangs: box_revive, then look with browser_snapshot before repeating an \
 action.
 - A box nobody uses is asleep (so is a new one until its first use): logins and open pages are kept and \
@@ -1162,6 +1268,8 @@ async def hub_call(hub: "HubSession", name: str, args: dict | None) -> dict:
             return note_box(box, args)  # nor does writing a note
         if name == "box_secrets":
             return ok(secrets_of(box))  # nor does listing the names of its secrets
+        if name == "box_request_secret":
+            return request_secret(box, args)  # nor does asking the person for one
         return await call(hub.session(box), name, args)
     except BoxError as e:
         return error(e)
