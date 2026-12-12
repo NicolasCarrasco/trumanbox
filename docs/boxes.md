@@ -91,8 +91,10 @@ Nothing here signs in for you or keeps a session alive: it only tells you, and t
 
 ## Pace
 
-A box browses at a person's pace by default (**Natural**): a few seconds between page loads on the same box, a
-moment before a click, and typing time, so sites treat it like a person working. When an agent already takes
+A box browses at a person's pace by default (**Natural**): a few seconds between page loads of the same site, a
+moment before a click, and typing time, so sites treat it like a person working. Each agent has its own window
+and its own pacing: agents working side by side in one box only share the pause when they load pages of the
+same site, which is what it is for, and the agent that waited is told so. When an agent already takes
 that long between steps, as models usually do, nothing is added. **Fast** adds no pauses. Agents are told to
 use natural on signed-in and sensitive sites and fast for local pages, documentation and bulk reading of public
 pages, and they may switch it themselves, for the box or for one action. Change it in **Settings** on the box's

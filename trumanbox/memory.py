@@ -131,16 +131,17 @@ def clean_sites(values) -> list[str]:
 
 # ---------------------------------------------------------------------- notes
 
-_SECRET_HINTS = [
-    (re.compile(r"(?i)\b(password|passwd|pwd|passcode|contrase[nñ]a|clave|senha|pin)\b\s*(is|es|=|:)\s*"
-                r"\S*[\d!@#$%^&*?]\S*"), "it looks like a password"),
-    (re.compile(r"(?<![\d/.:-])\d{6,8}(?![\d/.:-])"), "it contains a 6 to 8 digit number, like a one-time code"),
-    (re.compile(r"\b(tb|sk|pk|rk|ghp|gho|ghs|github_pat|xox[abpr]|glpat|AKIA)[-_][A-Za-z0-9_-]{8,}"),
-     "it contains what looks like an API key or token"),
+_SECRET_HINTS = [  # in order: the first that matches gives the reason
+    (re.compile(r"(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----"), "it contains a private key"),
+    (re.compile(r"\b(tb|sk|pk|rk|ghp|gho|ghs|ghu|ghr|github_pat|xox[abpr]|glpat|AKIA|AIza|ya29|npm|pypi)[-_.]?"
+                r"[A-Za-z0-9_-]{16,}"), "it contains what looks like an API key or token"),
     (re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"), "it contains what looks like a token (JWT)"),
+    # a password word followed by a value with a digit or a symbol: "password: x1", "pw Hunter2!", "pass=a&3"
+    (re.compile(r"(?i)\b(password|passwd|pwd|pw|pass|passcode|passphrase|contrase[nñ]a|clave|senha|pin)\b"
+                r"\s*(?:is|es|=|:|-)?\s*(?=\S{4,})\S*[\d!@#$%^&*?~+=]\S*"), "it looks like a password"),
+    (re.compile(r"(?<![\d/.:-])\d{6,8}(?![\d/.:-])"), "it contains a 6 to 8 digit number, like a one-time code"),
     (re.compile(r"(?=[A-Za-z0-9+/_-]*\d)(?=[A-Za-z0-9+/_-]*[a-z])(?=[A-Za-z0-9+/_-]*[A-Z])[A-Za-z0-9+/_-]{32,}"),
      "it contains a long random string, like a key or a token"),
-    (re.compile(r"(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----"), "it contains a private key"),
 ]
 
 

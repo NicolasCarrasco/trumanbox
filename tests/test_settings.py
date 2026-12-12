@@ -206,6 +206,11 @@ async def test_panel_reads_and_writes_settings_and_agents_get_401(client):  # no
 
     r = await client.put("/api/settings", json={"set": {"activity.max_days": 0}})
     assert r.status == 400 and settings.get("activity.max_days") == 3, "nothing is written on an error"
+    r = await client.put("/api/settings", json={"set": {"activity.max_days": 4}, "unset": ["no.such.key"]})
+    assert r.status == 400 and settings.get("activity.max_days") == 3, "a bad unset writes nothing either"
+    r = await client.put("/api/settings", json={"set": {"pace": "fast", "activity.max_days": 4}, "box": "work"})
+    assert r.status == 400 and "pace" not in settings.load().boxes.get("work", {}), \
+        "a key that is not per box writes nothing"
     r = await client.put("/api/settings", json={"text": '{"pace": "warp"}'})
     body = await r.json()
     assert r.status == 400 and body["problems"][0]["key"] == "pace"

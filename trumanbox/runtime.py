@@ -1159,7 +1159,7 @@ async def screen_image(box: Box, edge: int | None = None, jpeg: int | None = Non
     (PNG without it). Returns the image and the screen's own size, so clicks can be mapped back."""
     if not await _display_ok(box):
         raise BoxError(f"box {box.name} has no screen up")
-    width, height = _screen_size()
+    width, height = _screen_size(box)
     scale = f" | pamscale -xysize {int(edge)} {int(edge)}" if edge and max(width, height) > int(edge) else ""
     encode = f"pnmtojpeg -quality {int(jpeg)}" if jpeg else "pnmtopng"
     pipeline = f"xwd -root -silent | xwdtopnm 2>/dev/null{scale} | {encode} 2>/dev/null"

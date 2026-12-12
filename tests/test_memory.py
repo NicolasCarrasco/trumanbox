@@ -51,7 +51,8 @@ def test_sites_are_host_names():
 @pytest.mark.parametrize("text", [
     "code 482913 for the bank", "password: hunter2!", "la clave es Gato2024", "token tb_AbCdEfGh12345678",
     "key ghp_abcdefghijklmnop", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig",
-    "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3f"])
+    "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3f", "pw Hunter2-xyz!99", "login tomsmith / pw Hunter2-xyz!99",
+    "pass=Tr0ub4dor&3x", "pwd: s3cret!", "contraseña Gato2024!"])
 def test_notes_refuse_what_looks_like_a_secret(boxes, text):
     with pytest.raises(memory.NoteRefused):
         memory.add_note(boxes["work"], text)
@@ -63,7 +64,8 @@ def test_notes_refuse_what_looks_like_a_secret(boxes, text):
 @pytest.mark.parametrize("text", [
     "Signed in as you@example.com; the bank asks for a code by SMS to the person",
     "password: ask the person, never guess", "Invoices are under Billing > History since 2026-12-01",
-    "Use the second account (ends 4567) for the store"])
+    "Use the second account (ends 4567) for the store", "pass the cookie banner first",
+    "sign in with the password saved in the browser", "the password is in 1Password"])
 def test_ordinary_notes_pass(boxes, text):
     memory.add_note(boxes["work"], text)
     assert text in memory.load(boxes["work"])["notes"]
@@ -261,3 +263,7 @@ def test_the_instructions_carry_the_box_memory(boxes):
     one = tools.instructions(boxes["personal"])
     assert "Sites of this box: mail.google.com, github.com." in one and "Its notes begin: Personal Gmail" in one
     assert "box_note" in tools.instructions(boxes["qa"]) and "Sites of this box" not in tools.instructions(boxes["qa"])
+
+
+def test_a_token_is_refused_as_a_token():
+    assert memory.secret_reason("ghp_" + "a1B2" * 9) == "it contains what looks like an API key or token"

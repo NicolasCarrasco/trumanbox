@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from urllib.parse import quote
 
 import pytest
@@ -295,3 +296,36 @@ async def test_a_linked_secret_fills_and_is_scrubbed(secret_box, tmp_path):
     refused = await agent.tool("box_fill_secret", {"name": "fromvault", "target": "#rut"})
     assert refused["code"] == "vault_unavailable" and linked_value not in refused["text"]
     vault.forget_linked(BOX)
+
+
+async def test_a_linked_secret_is_scrubbed_before_its_first_fill(secret_box, tmp_path):
+    rig = secret_box
+    linked_value = "0077665544"
+    env = tmp_path / "vault.env"
+    env.write_text(f"TB_LINKED={linked_value}\n")
+    env.chmod(0o600)
+    vault.forget_linked(BOX)
+    vault._prefetched.pop(BOX, None)
+    vault.backend().link(BOX, "early", ['printf "%s\\n" "$TB_LINKED"'], [ORIGIN], shell=True, env_file=str(env))
+    rig.pages["shows"] = f"<!doctype html><title>shows</title><p>your number: {linked_value}</p>"
+    agent = await rig.client("early")
+    seen = [await agent.tool("browser_navigate", {"url": f"{ORIGIN}/pages/shows"}),
+            await agent.tool("browser_snapshot", {"full": True})]
+    assert "[secret:early]" in seen[-1]["text"], seen[-1]["text"]
+    assert linked_value not in json.dumps(seen)
+    vault.forget_linked(BOX)
+
+
+async def test_a_named_file_stays_in_the_output_folder_and_is_scrubbed(secret_box):
+    rig = secret_box
+    agent = await rig.client("named")
+    escape = Path("/tmp/tb-escape-test.yml")
+    escape.unlink(missing_ok=True)
+    await agent.tool("browser_navigate", {"url": f"{ORIGIN}/pages/form"})
+    await agent.tool("box_fill_secret", {"name": "rut", "target": "#rut"})
+    r = await agent.tool("browser_snapshot", {"filename": str(escape)})
+    assert not escape.exists(), "a file name never leaves the box's output folder"
+    written = rig.box.output_dir / escape.name
+    assert written.is_file() and VALUE not in written.read_text(), r["text"]
+    bad = await agent.tool("browser_snapshot", {"filename": "../.."})
+    assert bad["code"] == "path_not_allowed"

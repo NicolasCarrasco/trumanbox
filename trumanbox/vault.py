@@ -31,6 +31,7 @@ import fcntl
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import time
@@ -587,6 +588,33 @@ def linked_values(box: str) -> list[tuple[str, str]]:
     for key in [k for k, (_, until) in _linked.items() if until <= now]:
         _linked.pop(key, None)
     return [(name, v) for (b, name), (v, _) in _linked.items() if b == box]
+
+
+_prefetched: dict[str, float] = {}  # box -> monotonic time its linked secrets were last fetched ahead
+
+
+async def prefetch_linked(box_name: str) -> None:
+    """Fetch a box's linked secrets ahead, at most once per ``LINK_TTL_S``, so the scrubber knows their values
+    before any page of that box could show one (not only after the first fill). A command that fails is
+    logged and left for the fill to report: the call goes on."""
+    now = time.monotonic()
+    last = _prefetched.get(box_name)
+    if last is not None and now - last < LINK_TTL_S:
+        return
+    _prefetched[box_name] = now
+    try:
+        items = backend().list(box_name)
+    except VaultError:
+        return
+    held = {name for name, _ in linked_values(box_name)}
+    for item in items:
+        if item.get("kind") != "linked" or item.get("name") in held:
+            continue
+        try:
+            await asyncio.to_thread(backend().reveal, box_name, item["name"])
+        except Exception as e:  # noqa: BLE001 - VaultError, VaultUnavailable, anything: never break the call
+            logging.getLogger(__name__).info("%s: linked secret %r not fetched ahead: %s", box_name,
+                                             item.get("name"), e)
 
 
 def still_needed(box: str, name: str) -> None:

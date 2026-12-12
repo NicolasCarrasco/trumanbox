@@ -431,7 +431,7 @@ def cmd_settings(args) -> None:
         print(f"{where} = {json.dumps(value)} in {settings.path()}")
         if settings.env_value(args.key) is not settings._UNSET:
             print(f"note: {spec.env} is set in the environment and wins over the file", file=sys.stderr)
-        if spec.applies != "now":
+        if spec.applies == "restart" or (spec.applies == "new_boxes" and not args.box):
             print("note: " + _APPLIES[spec.applies], file=sys.stderr)
         return
     if what == "unset":

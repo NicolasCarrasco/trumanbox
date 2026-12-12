@@ -19,8 +19,10 @@ import copy
 import math
 import os
 import random
+import re
 import time
 from typing import Awaitable, Callable
+from urllib.parse import urlsplit
 
 from .. import config
 
@@ -50,15 +52,44 @@ def effective(box_pace: str | None, asked: object = None) -> str:
         box_pace if box_pace in config.PACES else DEFAULT)
 
 
+# Second-level labels under which a site is one label further down (bbc.co.uk, gob.cl). Not the whole public
+# suffix list: a site that is grouped too broadly only shares a gap it did not need.
+_SECOND_LEVEL = frozenset({"co", "com", "net", "org", "gov", "gob", "edu", "ac", "or", "ne", "go", "mil", "nic"})
+SHARE_WINDOW_S = 60.0  # another session counts as using a site if it loaded a page of it this recently
+
+
+def site_of(url: object) -> str:
+    """The site a URL belongs to, for pacing: ``https://mail.google.com/x`` -> ``google.com``,
+    ``https://www.bbc.co.uk`` -> ``bbc.co.uk``; an IP address or ``localhost`` stays as it is. ``""`` when
+    the URL has no host (about:blank, data:)."""
+    if not isinstance(url, str):
+        return ""
+    try:
+        host = (urlsplit(url.strip()).hostname or "").rstrip(".").lower()
+    except ValueError:
+        return ""
+    if not host or ":" in host or re.fullmatch(r"[\d.]+", host) or "." not in host:
+        return host
+    labels = host.split(".")
+    keep = 3 if len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in _SECOND_LEVEL else 2
+    return ".".join(labels[-keep:])
+
+
 class Pacer:
-    """The pace of one box, shared by every session in it. Clock, sleep and random are injectable."""
+    """The pace of one box. Clock, sleep and random are injectable.
+
+    Each agent has its own pacing: the gap before a click or typing counts from that session's own previous
+    action (``who``), so agents working side by side in one box never wait for each other. The gap between page
+    loads is kept per site, across the box's sessions: only agents loading pages of the same site share it,
+    which is what the pause is for."""
 
     def __init__(self, clock: Callable[[], float] = time.monotonic,
                  sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
                  uniform: Callable[[float, float], float] = random.uniform):
         self.clock, self.sleep, self.uniform = clock, sleep, uniform
-        self.next_nav = -math.inf      # earliest start of the next navigation (natural pace)
-        self.last_action = -math.inf   # when the box's latest paced action started or ended
+        self.next_nav: dict[str, float] = {}       # site -> earliest start of its next navigation
+        self.last_action: dict[object, float] = {}  # session -> when its latest paced action started or ended
+        self.recent: dict[str, dict[object, float]] = {}  # site -> {session: when it last loaded a page there}
 
     def type_delay_ms(self, chars: int) -> int:
         """Milliseconds per character for ``chars`` characters typed at natural pace."""
@@ -74,19 +105,42 @@ class Pacer:
         await self.sleep(wait)
         return wait
 
-    async def before(self, tool: str, pace: str, chars: int = 0) -> dict:
-        """Wait as the pace asks before ``tool`` runs. Returns ``{"waited_s", "type_delay_ms"}``:
-        ``type_delay_ms`` is the per-character delay ``screen_type`` should use (None: not typing)."""
+    def _users(self, site: str, who: object, now: float) -> int:
+        """Sessions other than ``who`` that loaded a page of ``site`` in the last SHARE_WINDOW_S."""
+        seen = self.recent.get(site, {})
+        return sum(1 for w, t in seen.items() if w != who and now - t < SHARE_WINDOW_S)
+
+    def _forget_old(self, now: float) -> None:
+        for site in [k for k, t in self.next_nav.items() if now - t > SHARE_WINDOW_S]:
+            self.next_nav.pop(site, None)
+        for site, seen in list(self.recent.items()):
+            for w in [w for w, t in seen.items() if now - t > SHARE_WINDOW_S]:
+                seen.pop(w, None)
+            if not seen:
+                self.recent.pop(site, None)
+
+    async def before(self, tool: str, pace: str, chars: int = 0, who: object = None, site: str = "") -> dict:
+        """Wait as the pace asks before ``tool`` runs, for session ``who`` (its window) going to ``site``
+        (navigations). Returns ``{"waited_s", "type_delay_ms", "sharing"}``: ``type_delay_ms`` is the
+        per-character delay ``screen_type`` should use (None: not typing); ``sharing`` is how many other
+        sessions are loading pages of the same site, when this call waited for them (else 0)."""
         natural = pace == "natural"
-        waited, delay = 0.0, None
+        waited, delay, sharing = 0.0, None, 0
         if tool in NAV_TOOLS:
-            start = max(self.clock(), self.next_nav) if natural else self.clock()
-            # Reserve the slot before sleeping, so two sessions navigating at once queue up.
-            self.next_nav = start + self.uniform(*NAV_GAP_S)
+            now = self.clock()
+            self._forget_old(now)
+            key = site or ""
+            start = max(now, self.next_nav.get(key, -math.inf)) if natural else now
+            # Reserve the slot before sleeping, so two sessions loading the same site at once queue up.
+            self.next_nav[key] = start + self.uniform(*NAV_GAP_S)
+            others = self._users(key, who, now) if key else 0
+            self.recent.setdefault(key, {})[who] = start
             if natural:
                 waited = await self._wait(start)
+                if waited > 0 and others:
+                    sharing = others
         elif tool in CLICK_TOOLS and natural:
-            waited = await self._wait(self.last_action + self.uniform(*CLICK_GAP_S))
+            waited = await self._wait(self.last_action.get(who, -math.inf) + self.uniform(*CLICK_GAP_S))
         elif tool in TYPE_TOOLS:
             if natural:
                 # box_fill_secret, like screen_type, types key by key with the delay returned here
@@ -96,19 +150,32 @@ class Pacer:
                     waited = chars * delay / 1000
             else:
                 delay = SCREEN_TYPE_FAST_MS if tool == "screen_type" else None
-        self.last_action = self.clock()
-        return {"waited_s": round(waited, 3), "type_delay_ms": delay}
+        self.last_action[who] = self.clock()
+        return {"waited_s": round(waited, 3), "type_delay_ms": delay, "sharing": sharing}
 
-    def done(self) -> None:
-        """A paced action ended: the gap before a click counts from here."""
-        self.last_action = self.clock()
+    def done(self, who: object = None) -> None:
+        """A paced action of ``who`` ended: the gap before its next click counts from here."""
+        self.last_action[who] = self.clock()
+
+    def forget(self, who: object) -> None:
+        """A session ended."""
+        self.last_action.pop(who, None)
+        for seen in self.recent.values():
+            seen.pop(who, None)
+
+
+def sharing_note(others: int, site: str) -> str:
+    """The line a result carries when it waited for other agents on the same site."""
+    agents = "1 other agent is" if others == 1 else f"{others} other agents are"
+    return (f"Note from TrumanBox: {agents} loading pages of {site} in this box, so page loads there are spaced "
+            f"for all of you. For another account or a long task on {site}, use another box.")
 
 
 # ---------------------------------------------------------------------- what the model reads
 
 PACE_RULES = {
-    "natural": "TrumanBox leaves short pauses, as a person would: a few seconds between page loads on this "
-               "box, a moment before a click, and typing time. They cost nothing when you already took "
+    "natural": "TrumanBox leaves short pauses, as a person would: a few seconds between page loads of the "
+               "same site, a moment before a click, and typing time. They cost nothing when you already took "
                "that long between calls.",
     "fast": "TrumanBox adds no pauses. Keep it for your own local pages, documentation and bulk reading "
             "of public pages; switch back to natural for signed-in or sensitive sites.",
@@ -126,7 +193,7 @@ BOX_PACE_ARG = {"type": "string", "enum": list(config.PACES),
 
 _TOOL_NOTES = {
     "browser_navigate": " Paced: at natural pace a navigation starts at least a few seconds after the "
-                        "previous one on this box. Read a page before moving on.",
+                        "previous one to the same site in this box. Read a page before moving on.",
     "browser_navigate_back": " Paced like browser_navigate.",
     "browser_click": " Paced: at natural pace a click right after another action waits a moment.",
     "browser_type": " Paced: at natural pace it takes about as long as a person typing (at most a few "

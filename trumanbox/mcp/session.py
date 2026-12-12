@@ -318,7 +318,7 @@ class Session:
         self.tabs_warned = 0  # tab count of the last "too many tabs" note (tools._after_browser)
         self.last_snap: dict | None = None  # {"url", "plain"}: the last whole snapshot, for diffs (tools._lean)
         self.site_notes_shown: set = set()  # (site, note) already shown to this session (tools._site_notes)
-        self.screen_scale = 1.0  # screen pixels per pixel of the last screen_capture image
+        self.screen_scale: float | None = None  # screen pixels per pixel of the last screen_capture image
         self.secret = _secrets.token_urlsafe(32)  # the Mcp-Session-Id; never shown to anybody else
         self.id = hashlib.sha256(self.secret.encode()).hexdigest()[:8]  # public id: panel, logs, state
         self.client = client
@@ -814,6 +814,9 @@ class Gateway:
             return await session.close()
         finally:
             self.by_id.pop(session.id, None)
+            p = self.pacers.get(session.box.name)
+            if p is not None:
+                p.forget(session.id)
 
     # ------------------------------------------------------------------ hub sessions (/mcp)
 

@@ -208,7 +208,8 @@ async def test_profile_files_cannot_be_uploaded(browser_rig):
     a = await browser_rig.client("pw-upload")
     box = browser_rig.box
     for path in (box.profile_dir / "Default" / "Login Data", "profile/Default/Cookies",
-                 box.dir / "output" / ".." / "profile" / "Local State", box.state_dir / "home" / "x"):
+                 box.dir / "output" / ".." / "profile" / "Local State", box.state_dir / "home" / "x",
+                 "/etc/passwd", "/tmp/anything.yml", box.dir / "memory.json"):
         r = await a.tool("browser_file_upload", {"paths": [str(path)]})
         assert r["code"] == "path_not_allowed", (path, r["text"])
 

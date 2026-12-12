@@ -20,7 +20,7 @@ import re
 import secrets as _random
 import shutil
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import urlencode
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
@@ -211,8 +211,9 @@ OWN_TOOLS = [
               "full": {"type": "boolean", "default": False, "description": "Full resolution PNG (quality high)."}}},
           read_only=True),
     _tool("screen_click",
-          "Click with the real mouse at pixel (x, y) of your last screen_capture image (TrumanBox scales "
-          "it to the screen; without a capture, screen pixels). "
+          "Click with the real mouse at pixel (x, y) of a screen_capture image: of your last capture, or, "
+          "before any, of the image a capture would give at the box's screenshot quality. TrumanBox maps "
+          "it to the screen. "
           "Works on anything visible, including browser UI and native dialogs. " + _SCREEN_NOTE,
           {"type": "object", "additionalProperties": False, "required": ["x", "y"], "properties": {
               "x": {"type": "integer", "minimum": 0, "description": "Pixels from the left edge of the screen"},
@@ -391,6 +392,12 @@ async def call(session: "Session", name: str, args: dict | None) -> dict:
     session.busy += 1
     try:
         await _wake(session, name)
+        if name not in NO_WAKE:
+            # values of linked secrets known to the scrubber before any page of this box can show one
+            try:
+                await vault.prefetch_linked(session.box.name)
+            except Exception:  # noqa: BLE001 - the fill will say what is wrong with the link
+                log.exception("%s: fetching linked secrets ahead", session.box.name)
         return await _run(session, name, args)
     except BoxError as e:
         return error(e)
@@ -435,18 +442,41 @@ def _check_browser_call(session: "Session", name: str, args: dict) -> None:
     if name == "browser_navigate" and isinstance(args.get("url"), str) and not guard.agent_may_open(args["url"]):
         raise BoxError("page_not_allowed", guard.refusal(args["url"]), tool=name)
     if name == "browser_file_upload":
-        private = [session.box.profile_dir.resolve(), session.box.state_dir.resolve()]
+        # Only the box's downloads and output folders: the profile and state hold its saved passwords and
+        # cookies, and anything else on the machine is not the box's to send.
+        allowed = [session.box.downloads_dir.resolve(), session.box.output_dir.resolve()]
         for raw in args.get("paths") or []:
             try:
                 p = Path(str(raw)).expanduser()
                 p = (p if p.is_absolute() else session.box.dir / p).resolve()
             except (OSError, RuntimeError, ValueError):
-                continue
-            if any(p == d or d in p.parents for d in private):
-                raise BoxError("path_not_allowed", f"{raw} is in the box's browser profile or TrumanBox's own "
-                                                   f"files, which hold its saved passwords and cookies. Upload "
-                                                   f"files from {session.box.downloads_dir} or "
+                p = None
+            if p is None or not any(d in p.parents for d in allowed):
+                raise BoxError("path_not_allowed", f"{raw} is not in the box's downloads or output folder. "
+                                                   f"Upload files from {session.box.downloads_dir} or "
                                                    f"{session.box.output_dir}.", tool=name)
+    _confine_filename(session, name, args)
+
+
+def _confine_filename(session: "Session", name: str, args: dict) -> None:
+    """A ``filename`` an agent gives a browser tool is written in the box's output folder, under its own name
+    only: never elsewhere on the machine, never into the profile. The file is scrubbed after the call."""
+    raw = args.get("filename")
+    if name == "browser_file_upload" or not isinstance(raw, str) or not raw.strip():
+        return
+    base = PurePosixPath(raw.strip().replace("\\", "/")).name
+    if base in ("", ".", "..") or base.startswith("."):
+        raise BoxError("path_not_allowed", f"filename {raw!r} is not a plain file name. Give a name like "
+                                           f"'page.yml'; it is saved in {session.box.output_dir}.", tool=name)
+    # Into the session's private spool when there is one: it is published to the output folder scrubbed, like
+    # every file Playwright writes on its own, so the unscrubbed copy is never where another tool could read it.
+    spool = getattr(session, "spool", None)
+    out = spool if isinstance(spool, Path) else session.box.output_dir
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+    args["filename"] = str(out / base)
 
 
 async def _run(session: "Session", name: str, args: dict) -> dict:
@@ -460,13 +490,14 @@ async def _run(session: "Session", name: str, args: dict) -> dict:
             if shot is not None:
                 return shot
         snap = _snapshot_args(name, args)
+        paced: dict = {}
         try:
             if name in pace.PACED_TOOLS:
-                await _pace(session, name, args)
+                paced = await _pace(session, name, args)
                 try:
                     result = await session.call_browser(name, args)
                 finally:
-                    session.gateway.pacer(session.box).done()
+                    session.gateway.pacer(session.box).done(getattr(session, "id", None))
             else:
                 result = await session.call_browser(name, args)
         finally:
@@ -474,8 +505,14 @@ async def _run(session: "Session", name: str, args: dict) -> dict:
         result = _relink(result, published)
         result = await _lean(session, name, args, snap, result)
         _submit_after_fill(session, name, args, result)
-        await _scrub_named_files(session, result, started)
-        return _after_browser(session, name, args, await _mask_password_fields(session, name, result))
+        await _scrub_named_files(session, result, started, args.get("filename"))
+        result = _after_browser(session, name, args, await _mask_password_fields(session, name, result))
+        _note_page_site(session, name, args, result)
+        if paced.get("sharing") and isinstance(result, dict) and not result.get("isError"):
+            site = pace.site_of(args.get("url")) if name == "browser_navigate" else getattr(session, "page_site", "")
+            if site:
+                _add_text(result, pace.sharing_note(paced["sharing"], site))
+        return result
     except BoxError as e:
         return error(e)
     except asyncio.CancelledError:
@@ -514,8 +551,14 @@ async def _pace(session: "Session", name: str, args: dict) -> dict:
         raise BoxError("invalid_arguments", 'pace is "natural" or "fast".', tool=name)
     box = config.load().boxes.get(session.box.name, session.box)  # the setting as it is now
     text = args.get("text")
+    site = ""
+    if name == "browser_navigate":
+        site = pace.site_of(args.get("url"))
+    elif name == "browser_navigate_back":
+        site = getattr(session, "page_site", "")
     return await session.gateway.pacer(session.box).before(
-        name, pace.effective(box.pace, asked), chars=len(text) if isinstance(text, str) else 0)
+        name, pace.effective(box.pace, asked), chars=len(text) if isinstance(text, str) else 0,
+        who=getattr(session, "id", None), site=site)
 
 
 async def box_state(gateway: "Gateway", box: config.Box) -> str:
@@ -804,20 +847,33 @@ async def _screen_capture(s: "Session", args: dict) -> dict:
     return ok(info, {"type": "image", "data": base64.b64encode(data).decode(), "mimeType": mime})
 
 
+def _expected_screen_scale(s: "Session") -> float:
+    """Screen pixels per image pixel of the capture this session would get now, so a click before any
+    screen_capture means the same as one after. 1.0 when the size cannot be known."""
+    try:
+        from .. import runtime as _runtime
+        box = config.load().boxes.get(s.box.name, s.box)
+        edge, _ = lean.QUALITY[getattr(box, "image_quality", None) or "normal"]
+        width, height = _runtime._screen_size(box)
+        return max(width, height) / edge if edge and max(width, height) > edge else 1.0
+    except Exception:  # noqa: BLE001 - screen pixels, as before
+        return 1.0
+
+
 async def _screen_click(s: "Session", args: dict) -> dict:
     x, y = _need(args, "x", (int, float)), _need(args, "y", (int, float))
     button = args.get("button", "left")
     if button not in ("left", "middle", "right"):
         raise BoxError("invalid_arguments", "button must be left, middle or right.")
     s.state.check_exclusive(s.id)
-    scale = getattr(s, "screen_scale", 1.0) or 1.0
+    scale = getattr(s, "screen_scale", None) or _expected_screen_scale(s)
     sx, sy = round(x * scale), round(y * scale)
     try:
         await _pace(s, "screen_click", args)
         async with _screen(s) as runtime:
             await runtime.screen_click(s.box, sx, sy, button=button, double=bool(args.get("double", False)))
     finally:
-        s.gateway.pacer(s.box).done()
+        s.gateway.pacer(s.box).done(s.id)
     await _after_screen(s)
     data = {"clicked": [int(x), int(y)], "button": button, "double": bool(args.get("double", False))}
     if scale != 1.0:
@@ -833,7 +889,7 @@ async def _screen_type(s: "Session", args: dict) -> dict:
         async with _screen(s) as runtime:
             await runtime.screen_type(s.box, text, delay_ms=delay)
     finally:
-        s.gateway.pacer(s.box).done()
+        s.gateway.pacer(s.box).done(s.id)
     await _after_screen(s)
     return ok({"typed_characters": len(text)})
 
@@ -1030,8 +1086,8 @@ async def _box_fill_secret(s: "Session", args: dict) -> dict:
     box = config.load().boxes.get(s.box.name, s.box)
     pacer = s.gateway.pacer(s.box)
     try:
-        delay = (await pacer.before("box_fill_secret", pace.effective(box.pace, asked), chars=len(value))
-                 )["type_delay_ms"] or 0
+        delay = (await pacer.before("box_fill_secret", pace.effective(box.pace, asked), chars=len(value),
+                                    who=s.id))["type_delay_ms"] or 0
         typed = await windows.type_into_focused(s.box.cdp_port, tab, nonce, value,
                                                 allow=lambda o: vault.site_allows(sites, o, any_site), delay_ms=delay,
                                                 expected_origin=origin)
@@ -1040,7 +1096,7 @@ async def _box_fill_secret(s: "Session", args: dict) -> dict:
             raise refuse(str(e.data.get("origin") or "")) from None
         raise
     finally:
-        pacer.done()
+        pacer.done(s.id)
     origin = str(typed.get("origin") or origin)
     field = f"{found.get('tag')}" + (f"[type={found['type']}]" if found.get("type") else "") \
         + (f" \"{found['label']}\"" if found.get("label") else "") + f" ({target})"
@@ -1128,6 +1184,9 @@ async def _lean(session: "Session", name: str, args: dict, snap: dict | None, re
             await _what_changed(session, result)
     except Exception:  # noqa: BLE001
         log.exception("%s: making %s leaner", session.box.name, name)
+    if name in AFTER_ACTION and not any((c.get("text") or "").strip() for c in _texts(result)):
+        # Playwright said nothing (it does not report typing) and there was no change to show: say it was done
+        _add_text(result, "Done. browser_snapshot {changes: true} shows what changed on the page.")
     return result
 
 
@@ -1162,7 +1221,11 @@ async def _lean_snapshot(session: "Session", snap: dict, result: dict) -> dict:
 async def _what_changed(session: "Session", result: dict) -> None:
     """After an action on a page the agent has a snapshot of, say in a few lines what changed on it."""
     previous = getattr(session, "last_snap", None)
-    if not previous or len(previous["plain"]) > DIFF_PAGE_MAX:
+    if not previous:
+        return
+    if len(previous["plain"]) > DIFF_PAGE_MAX:
+        _add_text(result, "Done. This page is too long to compare after every action: browser_snapshot "
+                          "{changes: true} shows what changed.")
         return
     now = lean.page_url(result)
     if now and not lean.same_page(previous["url"], now):
@@ -1381,12 +1444,14 @@ def _relink(result: dict, moved: dict[str, str]) -> dict:
     return result
 
 
-async def _scrub_named_files(session: "Session", result: dict, since: float) -> None:
-    """A tool given an explicit file name writes outside the spool (relative names go to the box's folder). Scrub
-    the text files a result links to that were written during the call."""
+async def _scrub_named_files(session: "Session", result: dict, since: float, named: object = None) -> None:
+    """A tool given an explicit file name writes outside the spool (``_confine_filename`` puts it in the box's
+    output folder). Scrub that file, and the text files a result links to that were written during the call."""
     if not isinstance(result, dict):
         return
     paths = {m for c in _texts(result) for m in _ABS_PATH.findall(c.get("text", ""))}
+    if isinstance(named, str) and named:
+        paths.add(named)
     box_dir = session.box.dir.resolve()
     scrubber = None
     for raw in paths:
@@ -1441,6 +1506,18 @@ def _site_notes(session: "Session", result: dict, urls: list[str]) -> None:
                 continue
             shown.add(key)
             _add_text(result, f"Site note for {site} (box memory, written by the person or an earlier agent):\n{text}")
+
+
+def _note_page_site(session: "Session", name: str, args: dict, result: dict) -> None:
+    """Remember the site of the page the session is on, for pacing browser_navigate_back. Never fails."""
+    try:
+        url = lean.page_url(result) if isinstance(result, dict) else None
+        if not url and name == "browser_navigate":
+            url = args.get("url")
+        if url:
+            session.page_site = pace.site_of(url)
+    except Exception:  # noqa: BLE001 - only a help for pacing
+        pass
 
 
 def _after_browser(session: "Session", name: str, args: dict, result: dict) -> dict:

@@ -96,6 +96,10 @@ Be clear about these before you store anything:
   character by character, can get it from the page: the value is in the page once it is typed. Inside a box the
   agent acts as you, so give a box only the secrets its job needs, and keep the ones that matter limited to
   their sites.
+- **A linked secret is scrubbed once its command has run.** TrumanBox runs the command of a box's linked
+  secrets when an agent first uses that box (again every 10 minutes), so results are scrubbed before the first
+  fill too. If the command fails then, a page that already shows the value is not scrubbed until a fill
+  succeeds.
 - **Values shorter than 4 characters cannot be stored**: they cannot be told apart from ordinary text.
 - **Password fields in cross-origin frames, and fields switched to "show password",** are not recognised as
   password fields. Stored secrets are still scrubbed wherever they appear.
@@ -173,7 +177,7 @@ session): the time, the secret's name, the page's origin and which agent session
 ## Linked secrets: bring your own vault (experimental)
 
 A linked secret stores no value, only a command that prints it from the vault you already use. When an agent
-fills it, the TrumanBox service runs the command (as its own user, never as the box's user, and never because
+fills it, or first uses the box, the TrumanBox service runs the command (as its own user, never as the box's user, and never because
 of anything an agent sends other than the secret's name), types what it printed, and keeps the value in memory
 only: for 10 minutes after it was filled or last seen in a result, so later snapshots are still scrubbed
 (`TRUMANBOX_VAULT_LINK_TTL_S`). It is never written to disk.

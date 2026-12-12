@@ -161,7 +161,10 @@ class _OneBox:
 
     def find(self, secret: str | None) -> Session | None:
         s = self.gateway.find(secret, self.box.name)
-        return s if s is not None and getattr(s, "grant_id", GLOBAL.id) == self.grant.id else None
+        if s is None or getattr(s, "grant_id", GLOBAL.id) != self.grant.id:
+            return None
+        s.scope = self.grant.boxes  # what the token reaches now, not when the session opened
+        return s
 
     def for_handle(self, handle: str, client: str) -> Session:
         s = self.gateway.for_handle(self.box, _handle_key(self.grant, handle), client)
@@ -201,7 +204,11 @@ class _Hub:
         return scrub.for_scope(self.grant.boxes)
 
     def _bind(self, hub: HubSession) -> HubSession:
+        """Tie the session to the token, with the boxes it reaches as of this request: a box taken out of a
+        box token (deleted, maybe made again with the same name) stops being reachable from open sessions."""
         hub.grant_id, hub.scope = self.grant.id, self.grant.boxes
+        for inner in getattr(hub, "inner", {}).values():
+            inner.scope = self.grant.boxes
         return hub
 
     def open(self, client: str, identity: tuple) -> HubSession:
@@ -209,7 +216,9 @@ class _Hub:
 
     def find(self, secret: str | None) -> HubSession | None:
         h = self.gateway.find_hub(secret)
-        return h if h is not None and getattr(h, "grant_id", GLOBAL.id) == self.grant.id else None
+        if h is None or getattr(h, "grant_id", GLOBAL.id) != self.grant.id:
+            return None
+        return self._bind(h)
 
     def for_handle(self, handle: str, client: str) -> HubSession:
         return self._bind(self.gateway.hub_for_handle(_handle_key(self.grant, handle), client))
@@ -452,7 +461,8 @@ async def _call_tool(request: web.Request, end: "_Hub | _OneBox", session: Any, 
             cost = lean.estimate(result)
             result = {**result, "_meta": {**(result.get("_meta") or {}), "trumanbox/tokens": cost}}
             box = end.box.name if isinstance(end, _OneBox) else (args or {}).get("box") if isinstance(args, dict) else None
-            tally.record(box, name, cost["total"])
+            if isinstance(box, str) and box in config.load().boxes and end.grant.allows(box):
+                tally.record(box, name, cost["total"])  # only real boxes the token reaches
         except Exception:  # noqa: BLE001 - counting is a help
             log.exception("could not count the tokens of %s", name)
         return {"jsonrpc": "2.0", "id": id_, "result": {**result, **extra}}
@@ -503,7 +513,10 @@ def _recorder(end: "_Hub | _OneBox", session: Any, name: str, args: Any):
                 box = None  # whatever the agent typed as a box name is kept only when it names a box
             # Compact results no longer name the page: the session's last known origin in that box stands in.
             seen = session.__dict__.setdefault("activity_origins", {}) if hasattr(session, "__dict__") else {}
-            line = activity.record(box=box, session=getattr(session, "id", None), client=getattr(session, "client", ""),
+            # On /mcp the client's session in that box is the one alerts and the panel name: log that same id.
+            inner = getattr(session, "inner", {}).get(box) if box else None
+            sid = getattr(inner, "id", None) or getattr(session, "id", None)
+            line = activity.record(box=box, session=sid, client=getattr(session, "client", ""),
                                    tool=name, args=args, result=result, ms=ms, code=code, last_origin=seen.get(box))
             if line and line.get("origin") and code is None and len(seen) < 64:
                 seen[box] = line["origin"]

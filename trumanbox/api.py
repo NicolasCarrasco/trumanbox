@@ -976,11 +976,16 @@ async def put_settings(request: web.Request) -> web.Response:
             gone = body.get("unset") or []
             if not isinstance(changes, dict) or not isinstance(gone, list) or not (changes or gone):
                 return _error(400, "send text, or set (an object) and/or unset (a list of keys)")
-            for key in changes:  # every value is checked before anything is written
+            for key in changes:  # every value and key is checked before anything is written
                 spec = settings.BY_KEY.get(key)
                 if spec is None:
                     raise settings.Invalid(f"unknown setting {key}")
+                if box is not None and not spec.per_box:
+                    raise settings.Invalid(f"{key} cannot be set per box")
                 settings.check(spec, changes[key])
+            for key in gone:
+                if str(key) not in settings.BY_KEY:
+                    raise settings.Invalid(f"unknown setting {key}")
             for key, value in changes.items():
                 settings.set_value(key, value, box)
             for key in gone:

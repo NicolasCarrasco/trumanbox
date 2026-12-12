@@ -159,9 +159,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 - **Boxes browse at a person's pace by default** (`pace: natural`). Before a page load, a click or typing,
   TrumanBox now leaves the pause a person would: a navigation starts at least 1.5 to 4 s after the previous one
-  on the same box, a click waits 150 to 600 ms after the box's previous action, and typing takes 30 to 120 ms
-  per character (at most 5 s per call; `screen_type` really types key by key at that speed). A pause that has
-  already passed costs nothing, so an agent that takes its time between steps rarely waits. Agents are told to
+  to the same site in that box, a click waits 150 to 600 ms after the same agent's previous action, and typing
+  takes 30 to 120 ms per character (at most 5 s per call; `screen_type` really types key by key at that speed).
+  Each agent has its own window and its own pacing: agents in one box only share the pause between page loads
+  when they are on the same site, and one that waited for others is told how many agents use that site there
+  and to use another box for another account or a long task. A pause that has already passed costs nothing,
+  so an agent that takes its time between steps rarely waits. Agents are told to
   read before clicking, not to hammer one site, and to stop and ask you through `box_view` instead of retrying
   when a site pushes back; `box_info` and `boxes_list` report `pace`. Agents may switch it themselves: per box
   with `box_update {pace}`, or per call with a `pace` argument on `browser_navigate`, `browser_navigate_back`,
@@ -175,6 +178,25 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Fixed
 
+- `browser_snapshot`, `browser_take_screenshot` and the other tools that take a `filename` write that file in
+  the box's `output` folder under its own name, scrubbed like every other file; a path elsewhere on the machine
+  is no longer followed. `browser_file_upload` takes files from the box's `downloads` and `output` folders only.
+- A box token's reach is checked again on every request of an open MCP session, so a box taken out of the
+  token (deleted, perhaps made again with the same name) stops being reachable from sessions already open.
+- A linked secret is fetched when an agent first uses the box (then every 10 minutes), so a page that shows
+  its value is scrubbed before the first fill too.
+- `screen_click` before any `screen_capture` takes coordinates of the image a capture would give, as after one;
+  it no longer depends on the order of the calls. A box with its own screen size maps clicks correctly.
+- `browser_type` and other actions on a very long page answered with an empty text; they now say they were
+  done and how to see what changed.
+- Box notes refuse short forms of a password (`pw Hunter2!`, `pass=...`) and say "API key or token" for a
+  GitHub or similar token instead of "one-time code".
+- `PUT /api/settings` checks every key it sets or removes before writing anything; a bad key no longer leaves
+  half the change written. `trumanbox settings set --box` no longer prints the note meant for the top level.
+- The activity log and the sensitive-action history name a session with the same id.
+- Token counts on the panel only count boxes that exist and the token reaches.
+- Running the installer again on a stopped container keeps its `--bind` address (it was read from the running
+  container only).
 - A box whose browser could not reopen its last windows (a restored page that took it down) started blank and
   lost its session cookies, the logins without an expiry date, for good. Boxes are now set to "continue where
   you left off", which is what makes Chromium and Google Chrome keep those cookies, and the blank start sets

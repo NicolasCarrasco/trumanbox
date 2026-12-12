@@ -73,7 +73,8 @@ async def test_fast_adds_no_pause_but_counts_for_the_next_natural_navigation():
     for _ in range(3):
         assert (await p.before("browser_navigate", "fast"))["waited_s"] == 0
     assert (await p.before("browser_click", "fast"))["waited_s"] == 0
-    assert (await p.before("browser_type", "fast", chars=200)) == {"waited_s": 0, "type_delay_ms": None}
+    assert (await p.before("browser_type", "fast", chars=200)) == {"waited_s": 0, "type_delay_ms": None,
+                                                                   "sharing": 0}
     assert clock.slept == []
     assert (await p.before("browser_navigate", "natural"))["waited_s"] == pace.NAV_GAP_S[0]
 
@@ -168,13 +169,67 @@ async def test_a_call_takes_its_pace_argument_out_and_follows_the_box_setting():
     args = {"url": "https://example.org", "pace": "fast"}
     await tools._pace(session, "browser_navigate", args)
     assert args == {"url": "https://example.org"}  # Playwright never sees it
-    await tools._pace(session, "browser_navigate", {"url": "x"})  # the box: natural
+    await tools._pace(session, "browser_navigate", {"url": "https://example.org/x"})  # the box: natural
     assert clock.slept == [pace.NAV_GAP_S[0]]
 
     config.update_box(cfg, "work", pace="fast")
     config.save(cfg)
-    await tools._pace(session, "browser_navigate", {"url": "y"})  # the change applies at once
+    await tools._pace(session, "browser_navigate", {"url": "https://example.org/y"})  # applies at once
     assert clock.slept == [pace.NAV_GAP_S[0]]
 
     with pytest.raises(BoxError):
         await tools._pace(session, "browser_click", {"target": "e1", "pace": "slow"})
+
+
+# ---------------------------------------------------------------- each agent its own pacing
+
+def test_the_site_a_url_belongs_to():
+    assert pace.site_of("https://mail.google.com/u/0") == "google.com"
+    assert pace.site_of("https://www.bbc.co.uk/news") == "bbc.co.uk"
+    assert pace.site_of("https://app.gestionaeduca.cl/pagos") == "gestionaeduca.cl"
+    assert pace.site_of("https://tramites.gob.cl/x") == "tramites.gob.cl"
+    assert pace.site_of("http://127.0.0.1:8080/") == "127.0.0.1"
+    assert pace.site_of("about:blank") == "" and pace.site_of(None) == ""
+
+
+@pytest.mark.asyncio
+async def test_agents_on_different_sites_do_not_wait_for_each_other():
+    clock = Clock()
+    p = pacer(clock, draw="high")
+    starts = {}
+
+    async def go(who, site):
+        r = await p.before("browser_navigate", "natural", who=who, site=site)
+        starts[who] = (clock.now, r["sharing"])
+
+    await asyncio.gather(go("a", "one.org"), go("b", "two.org"), go("c", "three.org"), go("d", "four.org"))
+    assert {w: t for w, (t, _) in starts.items()} == {w: 1000.0 for w in "abcd"}
+    assert clock.slept == []
+
+
+@pytest.mark.asyncio
+async def test_agents_on_the_same_site_share_its_gap_and_are_told():
+    clock = Clock()
+    p = pacer(clock, draw="high")
+    first = await p.before("browser_navigate", "natural", who="a", site="shop.org")
+    second = await p.before("browser_navigate", "natural", who="b", site="shop.org")
+    assert first["waited_s"] == 0 and first["sharing"] == 0
+    assert second["waited_s"] == pace.NAV_GAP_S[1] and second["sharing"] == 1
+    assert "1 other agent is loading pages of shop.org" in pace.sharing_note(1, "shop.org")
+    # the same agent again: spaced, but nobody else to mention
+    clock.now += 100
+    p.forget("b")
+    again = await p.before("browser_navigate", "natural", who="a", site="shop.org")
+    assert again["sharing"] == 0
+
+
+@pytest.mark.asyncio
+async def test_one_agents_click_does_not_slow_another_agent():
+    clock = Clock()
+    p = pacer(clock)
+    await p.before("browser_click", "natural", who="a")
+    p.done("a")
+    assert (await p.before("browser_click", "natural", who="b"))["waited_s"] == 0  # b did nothing just now
+    clock.now += 0.05
+    assert (await p.before("browser_click", "natural", who="a"))["waited_s"] == pytest.approx(
+        pace.CLICK_GAP_S[0] - 0.05)

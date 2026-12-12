@@ -154,8 +154,8 @@ back the agent stops and asks you instead of retrying. Two layers, both in `trum
 
 | Tool | Pause |
 |---|---|
-| `browser_navigate`, `browser_navigate_back` | Starts at least 1.5 to 4 s (random each time) after the previous navigation on the same box started. Navigations from several sessions queue up |
-| `browser_click`, `screen_click` | At least 150 to 600 ms after the box's previous paced action ended |
+| `browser_navigate`, `browser_navigate_back` | Starts at least 1.5 to 4 s (random each time) after the previous navigation to the same site in the box started (the site is the host without subdomains: `mail.google.com` counts as `google.com`; back counts as the site of the page the session is on). Sessions loading the same site queue up; sessions on different sites do not wait for each other. One that waited for others gets a line saying how many agents are using that site in the box, and to use another box for another account or a long task |
+| `browser_click`, `screen_click` | At least 150 to 600 ms after the same session's previous paced action ended (each agent's own window: another agent's clicks do not count) |
 | `browser_type` | Waits as long as typing would take, 30 to 120 ms per character, then fills the field as before |
 | `screen_type`, `box_fill_secret` | Types key by key with 30 to 120 ms between keys (`screen_type`: 12 ms at `fast`; `box_fill_secret`: none) |
 
