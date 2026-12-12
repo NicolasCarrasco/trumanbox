@@ -271,7 +271,8 @@ set in every box, filtered so a session only sees its own tabs, plus tools of it
 | `box_info` | The box's name, purpose and autonomy setting, the [settings](docs/settings.md) agents may read, where downloads and output go, the viewer link, the RDP address, who else is using it |
 | `box_secrets`, `box_fill_secret` | [Box secrets](docs/secrets.md): the names of the values you stored for a box, and filling one into a field by name. The agent never sees the value: every tool result is scrubbed of it, and your viewer shows each fill as a sensitive action |
 | `box_request_secret` | Ask you for a secret the box does not have: returns a link to the panel's form, filled in, where you type the value. Passwords never go through the chat |
-| `box_view` | Hand over to a person: brings the agent's window to the front, holds the screen and returns the viewer link and RDP address |
+| `box_view` | Hand over to a person: brings the agent's window to the front, holds the screen and returns the viewer link and RDP address. With `ask` (`approve`, `code`, `takeover`) it also returns a page made for your phone |
+| `box_handoff_status` | Read your answer to a `box_view` request: pending, approved, denied, done or expired. Never a code |
 | `box_focus`, `box_exclusive` | Hold or give back the screen; in rare cases, lock the box for one session |
 | `box_revive` | Check the screen and the browser and restart only what is down, keeping the profile |
 | `box_release` | Close this session's windows when the work is done, in one box or in all of them |

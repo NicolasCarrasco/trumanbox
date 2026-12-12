@@ -254,6 +254,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
 
       const signIns = box.logins.filter((l) => l.state === "signed_out" || l.state === "expiring");
       const asks = requestsOf(name);
+      const handoffs = (state.handoffs || []).filter((r) => r.box === name);
       const lastAlert = box.alerts[0] && box.alerts[0].at && Date.now() - box.alerts[0].at < ALERT_FRESH_MS ? box.alerts[0] : null;
       append(clear(info), [
         h("p", { class: "purpose" }, box.purpose || t("card.noPurpose")),
@@ -279,6 +280,19 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
           : box.alerts.length
             ? h("p", { class: "small" }, h("button", { class: "link-btn muted", type: "button", dataset: { act: "alerts" }, onclick: () => openEventsDialog({ box: name, onUnauthed }) }, t("alert.history.old")))
             : null,
+        handoffs.length
+          ? h(
+              "div",
+              { class: "secret-ask handoff-ask" },
+              icon("hand", 16),
+              h(
+                "div",
+                null,
+                h("strong", null, t("card.handoff", { text: handoffs[0].text || t(`handoff.kind.${handoffs[0].kind}`) })),
+                h("a", { class: "btn human small", href: `/h/${handoffs[0].id}`, dataset: { act: "handoff" } }, icon("hand", 14), t("card.handoff.go")),
+              ),
+            )
+          : null,
         asks.length
           ? h(
               "div",
@@ -379,7 +393,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
       el.classList.toggle("needs-person", live && Boolean(focus) && focus.needsPerson);
       el.classList.toggle("is-working", live && box.sessions.some(isWorking));
       paintScreen();
-      const key = JSON.stringify([box, requestsOf(name), pending[name] || "", box.sessions.map(isWorking), Math.floor(Date.now() / 60000)]);
+      const key = JSON.stringify([box, requestsOf(name), (state.handoffs || []).filter((r) => r.box === name), pending[name] || "", box.sessions.map(isWorking), Math.floor(Date.now() / 60000)]);
       if (force || key !== card.key) {
         card.key = key;
         paintInfo();
@@ -717,6 +731,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
     try {
       state = await api.state();
       online = true;
+      noticeHandoffs(state.handoffs || []);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return onUnauthed();
       online = false;
@@ -724,6 +739,27 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
       refreshing = false;
     }
     if (!destroyed) paint();
+  }
+
+  // A new request from an agent (box_view {ask}): a short vibration and a blinking tab title, so the person
+  // notices it with the panel open in another tab or on a phone in a pocket.
+  let seenHandoffs = null;
+  let blink = 0;
+  const baseTitle = document.title;
+  function noticeHandoffs(list) {
+    const ids = new Set(list.map((r) => r.id));
+    const fresh = seenHandoffs === null ? [] : list.filter((r) => !seenHandoffs.has(r.id));
+    seenHandoffs = ids;
+    window.clearInterval(blink);
+    blink = 0;
+    document.title = baseTitle;
+    if (!list.length) return;
+    if (fresh.length && navigator.vibrate) navigator.vibrate([60, 60, 60]);
+    let on = false;
+    blink = window.setInterval(() => {
+      on = !on;
+      document.title = on ? `● ${t("panel.handoff.title")}` : baseTitle;
+    }, 1200);
   }
 
   function shots() {

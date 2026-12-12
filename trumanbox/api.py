@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import WSMsgType, web
 
-from . import __version__, activity, alerts, config, logins, memory, onboarding, runtime, secrets, settings, vault
+from . import __version__, activity, alerts, config, handoff, logins, memory, onboarding, runtime, secrets, settings, vault
 from .config import Config, Box
 
 log = logging.getLogger("trumanbox.api")
@@ -566,6 +566,8 @@ async def state(request: web.Request) -> web.Response:
                   "memory": {**runtime.container_memory(), "pressure_percent": cfg.memory_pressure_percent},
                   # what agents asked the person to store (box_request_secret): for the panel only
                   **({"secret_requests": [r for r in vault.requests() if r.get("box") in cfg.boxes],
+                      # what agents asked the person to do (box_view {ask}): for the panel only
+                      "handoffs": [handoff.public(r) for r in handoff.pending() if r.get("box") in cfg.boxes],
                       "vault": vault.status()}
                      if has_cookie(request) else {}),
                   "boxes": list(boxes)})
@@ -692,6 +694,7 @@ async def delete_box(request: web.Request) -> web.Response:
         with contextlib.suppress(vault.VaultError, OSError):
             vault.backend().forget_box(box.name)  # a box made later with the same name starts with none
         alerts.forget(box.name)
+        handoff.forget_box(box.name)
     return _json({"ok": True, "purged": purge})
 
 
@@ -1202,6 +1205,87 @@ async def viewer_page(request: web.Request) -> web.StreamResponse:
     return web.Response(text=_FALLBACK_VIEWER, content_type="text/html")
 
 
+# ---------------------------------------------------------------- handoffs: an agent asks the person
+#
+# box_view {ask} records a request (trumanbox.handoff) and gives the agent a link to /h/<id>. Only the person,
+# signed in to the panel (cookie), reads and answers it: an agent token gets 401 here, so an agent cannot
+# approve its own request. A code is typed into the box and never stored or answered back.
+
+def _handoff(request: web.Request) -> tuple[dict, Box]:
+    item = handoff.get(request.match_info["id"])
+    cfg = config.load()
+    box = cfg.boxes.get(item.get("box", "")) if item else None
+    if item is None or box is None:
+        raise web.HTTPNotFound(text=json.dumps({"error": "this request does not exist or its box is gone"}),
+                               content_type="application/json")
+    return item, box
+
+
+async def handoff_page(request: web.Request) -> web.StreamResponse:
+    hid = request.match_info["id"]
+    if not has_cookie(request):
+        raise web.HTTPFound(f"/?next=/h/{hid}")
+    page = WEB_DIR / "handoff.html"
+    if not page.is_file():
+        raise web.HTTPNotFound()
+    return web.FileResponse(page, headers={"Cache-Control": "no-cache"})
+
+
+async def get_handoff(request: web.Request) -> web.Response:
+    _need(request)
+    item, box = _handoff(request)
+    return _json({**handoff.public(item), "who": item.get("who", ""), "purpose": box.purpose,
+                  "viewer": f"/viewer/{box.name}"})
+
+
+async def list_handoffs(request: web.Request) -> web.Response:
+    _need(request)
+    cfg = config.load()
+    return _json({"handoffs": [handoff.public(r) for r in handoff.pending() if r.get("box") in cfg.boxes]})
+
+
+async def answer_handoff(request: web.Request) -> web.Response:
+    """``POST /api/handoff/<id>`` ``{action: approve|deny|done, note?}``."""
+    _need(request, mutate=True)
+    item, _box_ = _handoff(request)
+    body = await _body(request)
+    status = {"approve": "approved", "deny": "denied", "done": "done"}.get(body.get("action"))
+    if status is None:
+        return _error(400, "action is approve, deny or done")
+    note = body.get("note", "")
+    if not isinstance(note, str):
+        return _error(400, "note is a short text")
+    try:
+        item = handoff.answer(item["id"], status, note)
+    except ValueError as exc:
+        return _error(409, str(exc))
+    log.info("%s: handoff %s answered: %s", item["box"], item["id"], item["status"])
+    return _json({"ok": True, **handoff.public(item)})
+
+
+async def handoff_code(request: web.Request) -> web.Response:
+    """``POST /api/handoff/<id>/code`` ``{code, enter?}``: type a one-time code into the box's focused field.
+    The code is never stored or sent back; tool results show ``[code]`` instead of it for a few minutes."""
+    _need(request, mutate=True)
+    item, box = _handoff(request)
+    if item.get("kind") != "code":
+        return _error(400, "this request does not ask for a code")
+    if item.get("status") != "pending":
+        return _error(409, f"this request is already {item.get('status')}")
+    body = await _body(request)
+    try:
+        code = handoff.clean_code(body.get("code"))
+    except ValueError as exc:
+        return _error(400, str(exc))
+    handoff.remember_code(box.name, code)  # before typing: a result read while it types is scrubbed already
+    await runtime.screen_type(box, code)
+    if body.get("enter") is True:
+        await runtime.screen_key(box, "Return")
+    item = handoff.answer(item["id"], "done", body.get("note") if isinstance(body.get("note"), str) else "")
+    log.info("%s: handoff %s: a code was typed", box.name, item["id"])
+    return _json({"ok": True, **handoff.public(item)})
+
+
 # ---------------------------------------------------------------- static files
 
 def _static(base: Path, relative: str) -> web.StreamResponse | None:
@@ -1277,6 +1361,11 @@ def setup(app: web.Application) -> None:
         web.delete("/api/activity", clear_activity),
         web.get(f"/api/boxes/{box}/vnc", vnc_websocket),
         web.get(f"/viewer/{box}", viewer_page),
+        web.get("/api/handoff", list_handoffs),
+        web.get("/api/handoff/{id:[a-z2-9]{10}}", get_handoff),
+        web.post("/api/handoff/{id:[a-z2-9]{10}}", answer_handoff),
+        web.post("/api/handoff/{id:[a-z2-9]{10}}/code", handoff_code),
+        web.get("/h/{id:[a-z2-9]{10}}", handoff_page),
         web.get("/novnc/{path:.+}", novnc_file),
     ])
 

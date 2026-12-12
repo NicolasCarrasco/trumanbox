@@ -161,6 +161,7 @@ function normState(raw) {
     passwordGenerated: raw.password_generated === true, // an installer made it up; the person has not chosen yet
     onboarding: normOnboarding(raw.onboarding),
     secretRequests: (raw.secret_requests || []).map(normRequest), // agents asking the person for a secret
+    handoffs: (raw.handoffs || []).map(normHandoff), // agents asking the person for an approval, a code or a turn
     vault: normVaultStatus(raw.vault), // null on a daemon without box secrets
     locale: raw.locale === "en" || raw.locale === "es" ? raw.locale : "auto", // settings.json "locale"
     boxes,
@@ -168,6 +169,23 @@ function normState(raw) {
 }
 
 /** A sensitive action (a secret filled, a form sent after it): names and sites, never a value. */
+/** A handoff request (trumanbox/handoff.py): what an agent asks the person for, from box_view {ask}. */
+export function normHandoff(r) {
+  return {
+    id: String(r.id || ""),
+    box: String(r.box || ""),
+    kind: ["approve", "code", "takeover"].includes(r.kind) ? r.kind : "takeover",
+    text: String(r.text || ""),
+    site: String(r.site || ""),
+    status: String(r.status || "pending"),
+    note: String(r.note || ""),
+    who: String(r.who || ""),
+    purpose: String(r.purpose || ""),
+    at: toMillis(r.at),
+    answeredAt: toMillis(r.answered_at),
+  };
+}
+
 export function normAlert(e) {
   return { at: toMillis(e.at), kind: e.kind === "submit_after_fill" ? "submit_after_fill" : "secret_filled", secret: String(e.secret || ""), origin: String(e.origin || ""), who: String(e.who || ""), field: String(e.field || "") };
 }
@@ -208,6 +226,18 @@ function normSecrets(raw) {
 }
 
 export const api = {
+  /** One handoff request, for its page (/h/<id>). Panel session only. */
+  async handoff(id) {
+    return normHandoff(await request("GET", `/api/handoff/${enc(id)}`));
+  },
+  /** action: approve | deny | done. */
+  async answerHandoff(id, action, note = "") {
+    return normHandoff(await request("POST", `/api/handoff/${enc(id)}`, { action, note }));
+  },
+  /** Types a one-time code into the box's focused field; the code is never sent back. */
+  async handoffCode(id, code, enter = false) {
+    return normHandoff(await request("POST", `/api/handoff/${enc(id)}/code`, { code, enter }));
+  },
   /** Never throws on 401: returns {authed:false, setupDone} so the caller can route. */
   async boot() {
     try {

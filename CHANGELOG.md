@@ -8,6 +8,17 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 
+- **Answer an agent from your phone.** `box_view` takes an optional `ask`: `approve` (a yes/no `question`),
+  `code` (a one-time code, such as an SMS from your bank) or `takeover` (a step on the screen). The agent gets a
+  short link, `/h/<id>`, behind the panel's login: a page made for a phone with the question, the box and site,
+  a live picture of the screen and large buttons. A code you type there goes straight into the box's focused
+  field (optionally followed by Enter), is never stored, and shows as `[code]` in tool results for 10 minutes.
+  The agent reads the answer with the new `box_handoff_status {id}` (`pending`, `approved`, `denied`, `done`,
+  `expired` after 30 min). Only the panel session answers: an agent token gets `401`, so an agent cannot
+  approve itself. The agent puts the link in its reply to you; open requests also show on the box's card, and
+  the panel's tab blinks and the phone vibrates when one arrives.
+  The viewer gains **Lock** (two fingers stop zooming), a **2×** zoom around the last touch, and in **Select** mode hold-then-move
+  drags in small steps, for sliders and drag and drop. See [docs/handoff.md](docs/handoff.md).
 - **The viewer on a phone.** Touch input of its own instead of noVNC's: a tap is a left click where the finger
   was, holding a finger half a second is a double click (with a ring and a short vibration), one finger scrolls
   the page in the box (or drags, with **Select** in the new bottom bar), pinch zooms the view around the fingers

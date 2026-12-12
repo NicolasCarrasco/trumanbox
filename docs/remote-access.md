@@ -144,10 +144,16 @@ a box. The page fills the screen in portrait and landscape, and a bar at the bot
 | Drag two fingers | Moves the zoomed view |
 | Tap twice with two fingers | Back to fit (the fit button in the top bar does the same) |
 | **Right click** in the bar | The next tap is a right click |
+| **Select**, then hold and move | Press, hold, move and release, in small steps: sliders and drag and drop |
+| **Lock** in the bar | Two fingers stop zooming, so a drag is not taken for a pinch |
+| **2×** in the bar | Twice the fitted size around your last touch; again to fit |
 
 The keyboard button opens your phone's keyboard; what you type goes to the box, accents and `ñ` included (letters outside plain ASCII go through the box's clipboard, so they replace what it held). The
 bar also has Enter, Backspace, Tab and Esc, which some phone keyboards lack. To paste longer text, use **Paste**
 in the top bar.
+
+When an agent asks you for something specific (an approval, a code, a step on the screen), it can send you a
+shorter page made for this: see [Answering an agent from your phone](handoff.md).
 
 ## Connecting agents from another machine
 

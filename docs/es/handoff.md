@@ -1,0 +1,50 @@
+# Responderle a un agente desde el teléfono
+
+A veces un agente necesita algo que solo tienes tú: un sí antes de enviar algo, el código que te acaba de
+mandar el banco por SMS, o tus manos en una pantalla de inicio de sesión. En vez de un enlace largo al visor y
+un "avísame cuando termines", el agente puede pedir justo eso, y tú respondes desde el teléfono en segundos.
+
+## Cómo funciona
+
+1. El agente llama a `box_view` con `ask`:
+   - `approve` y una `question` ("¿Envío la factura al cliente?");
+   - `code` y qué código es ("Código SMS del banco"), después de hacer clic en el campo donde va;
+   - `takeover` y qué hacer ("Inicia sesión con tu cuenta; pide un captcha").
+2. Te deja un enlace corto, `/h/<id>`, en su respuesta, donde sea que estés hablando con él. El enlace está
+   detrás del login del panel.
+3. La página muestra qué pide el agente, en qué box y sitio, y una imagen en vivo de la pantalla de la box.
+   Después:
+   - **approve**: dos botones grandes, **Aprobar** y **Rechazar**, y una nota opcional para el agente;
+   - **code**: un campo que el teléfono llena desde el SMS cuando puede (`one-time-code`). TrumanBox lo escribe
+     en el campo con foco de la box y, si dejas marcada la casilla, presiona Enter;
+   - **takeover**: **Abrir la pantalla** te lleva al visor con el pedido arriba y un botón **Listo**.
+4. El agente lee tu respuesta con `box_handoff_status`: `pending`, `approved`, `denied`, `done` o `expired`
+   (nadie respondió en 30 minutos), más tu nota.
+
+## Lo que el agente nunca ve
+
+Un código que escribes en la página va directo a la box. No se guarda en ningún lado, las respuestas de las
+herramientas del agente no lo incluyen y, durante 10 minutos, cualquier resultado que lo mostraría dice
+`[code]`. Las capturas de pantalla son píxeles y no se limpian, igual que con los
+[secretos de la box](secrets.md).
+
+Solo tú, con sesión en el panel, puedes responder un pedido. Un token de agente recibe `401` en esas rutas, así
+que un agente no puede aprobar su propia pregunta.
+
+## En la pantalla, con el dedo
+
+El visor funciona con toques ([Desde el teléfono](remote-access.md#desde-el-teléfono)). Tres controles de la
+barra de abajo ayudan con los pasos delicados:
+
+| Control | Qué hace |
+| --- | --- |
+| **Seleccionar** (en vez de Desplazar) | Un dedo arrastra como con el botón del mouse apretado. Mantener el dedo medio segundo y después moverlo también arrastra: apretar, mantener, mover, soltar. El movimiento llega a la box en pasos cortos, así que los deslizadores y las listas de arrastrar y soltar siguen al dedo |
+| **Fijar** | Dos dedos dejan de hacer zoom y de mover la vista, para que un segundo dedo cerca de un deslizador no se tome como pellizco |
+| **2×** | Acerca al doble del tamaño ajustado alrededor del último lugar que tocaste; otro toque vuelve a ajustar |
+
+TrumanBox no resuelve captchas ni verificaciones. Te los pone delante, cómodos.
+
+## Con el panel abierto
+
+Un pedido nuevo hace parpadear el título de la pestaña y vibrar el
+teléfono. Los pedidos abiertos también aparecen en la tarjeta de la box.
