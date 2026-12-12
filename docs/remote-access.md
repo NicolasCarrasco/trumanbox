@@ -145,7 +145,7 @@ a box. The page fills the screen in portrait and landscape, and a bar at the bot
 | Tap twice with two fingers | Back to fit (the fit button in the top bar does the same) |
 | **Right click** in the bar | The next tap is a right click |
 
-The keyboard button opens your phone's keyboard; what you type goes to the box, accents and `ñ` included. The
+The keyboard button opens your phone's keyboard; what you type goes to the box, accents and `ñ` included (letters outside plain ASCII go through the box's clipboard, so they replace what it held). The
 bar also has Enter, Backspace, Tab and Esc, which some phone keyboards lack. To paste longer text, use **Paste**
 in the top bar.
 

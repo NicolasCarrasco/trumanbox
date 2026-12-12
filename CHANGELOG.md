@@ -12,9 +12,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   was, holding a finger half a second is a double click (with a ring and a short vibration), one finger scrolls
   the page in the box (or drags, with **Select** in the new bottom bar), pinch zooms the view around the fingers
   and two fingers move it, a two-finger double tap fits it again. **Right click** in the bar makes the next tap a
-  right click. A keyboard button opens the phone's keyboard and types into the box, accents and `ñ` included,
-  next to Enter, Backspace, Tab and Esc keys. The page fills the screen in portrait and landscape without the
-  browser zooming it. Desktop mouse and keyboard are unchanged. See "On a phone" in `docs/remote-access.md`.
+  right click. A keyboard button opens the phone's keyboard and types into the box, accents and `ñ` included
+  (those go through the box's clipboard, as with `screen_type`), next to Enter, Backspace, Tab and Esc keys. The
+  page fills the screen in portrait and landscape without the browser zooming it. Desktop mouse and keyboard are
+  unchanged. See "On a phone" in `docs/remote-access.md`.
 - **Far fewer tokens per task, with the visual still there.** On the same 27 calls over five public pages
   (open, snapshot, click, snapshot again, screenshot) an agent now reads about 39,000 tokens instead of 500,000
   (−92 %; −71 % without one very long Wikipedia article). `browser_snapshot` is compact by default: what is on

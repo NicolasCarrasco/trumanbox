@@ -334,11 +334,8 @@ function openPaste() {
             const rfb = v.rfb;
             window.setTimeout(() => {
               if (v.rfb !== rfb) return;
-              rfb.sendKey(KEY_CONTROL_L, "ControlLeft", true);
-              rfb.sendKey(KEY_V, "KeyV", true);
-              rfb.sendKey(KEY_V, "KeyV", false);
-              rfb.sendKey(KEY_CONTROL_L, "ControlLeft", false);
-            }, 120);
+              pressCtrlV(rfb);
+            }, PASTE_SETTLE_MS);
             close();
             toast(t("viewer.paste.sent"));
           },
@@ -615,12 +612,53 @@ function kbdReset() {
   kbd.setSelectionRange(KEEP.length, KEEP.length);
 }
 
+// Keys and pastes go out in order through one queue. Plain ASCII is typed as keys. Anything else (ñ, á, €)
+// is pasted: the box's X server has no key for it, borrows a spare one, and Chromium does not follow that
+// change, so such letters came out wrong or not at all (runtime.screen_type does the same for agents).
+const keyQueue = [];
+let keyTimer = 0;
+const PASTE_SETTLE_MS = 120; // the box takes the clipboard before Ctrl+V reaches it (as in openPaste)
+
+function pressCtrlV(rfb) {
+  rfb.sendKey(KEY_CONTROL_L, "ControlLeft", true);
+  rfb.sendKey(KEY_V, "KeyV", true);
+  rfb.sendKey(KEY_V, "KeyV", false);
+  rfb.sendKey(KEY_CONTROL_L, "ControlLeft", false);
+}
+
+function pumpKeys() {
+  keyTimer = 0;
+  while (keyQueue.length) {
+    const item = keyQueue.shift();
+    const rfb = v.phase === "connected" ? v.rfb : null;
+    if (!rfb) continue;
+    if (item.paste === undefined) {
+      rfb.sendKey(item.keysym, item.code);
+      continue;
+    }
+    rfb.clipboardPasteFrom(item.paste);
+    keyTimer = window.setTimeout(() => {
+      if (v.rfb === rfb) pressCtrlV(rfb);
+      keyTimer = window.setTimeout(pumpKeys, PASTE_SETTLE_MS / 2);
+    }, PASTE_SETTLE_MS);
+    return;
+  }
+}
+
 function sendKeysym(keysym, code = null) {
-  if (v.rfb && v.phase === "connected") v.rfb.sendKey(keysym, code);
+  keyQueue.push({ keysym, code });
+  if (!keyTimer) pumpKeys();
 }
 
 function typeText(text) {
-  for (const ch of text) sendKeysym(charKeysym(ch));
+  for (const part of text.match(/[\x20-\x7e\n\t]+|[^\x20-\x7e\n\t]+/g) || []) {
+    if (/^[\x20-\x7e\n\t]+$/.test(part)) {
+      for (const ch of part) keyQueue.push({ keysym: charKeysym(ch), code: null });
+    } else {
+      keyQueue.push({ paste: part });
+    }
+  }
+  if (!keyTimer) pumpKeys();
 }
 
 kbd.addEventListener("input", () => {
