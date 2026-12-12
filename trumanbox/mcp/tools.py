@@ -693,8 +693,9 @@ async def _box_fill_secret(s: "Session", args: dict) -> dict:
     if not vault.site_allows(sites, origin):
         allowed = ", ".join(sites) if sites else "any https page"
         log.warning("%s: secret %s refused on %s (session %s)", s.box.name, name, origin, s.id)
+        where = origin if origin not in ("", "null") else "a page with no origin of its own (data: or sandboxed)"
         raise BoxError("site_not_allowed", f"Secret '{name}' may only be filled on {allowed}; this field is on "
-                                           f"{origin or 'a page with no origin'}. Nothing was typed.",
+                                           f"{where}. Nothing was typed.",
                        secret=name, sites=sites, origin=origin)
     tab = s.filter.front_target()
     if not tab:

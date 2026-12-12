@@ -135,8 +135,14 @@ async def test_fill_by_name_and_nothing_leaks_on_any_path(secret_box):
     assert unknown["code"] == "unknown_secret" and "rut" in unknown["text"]
     not_field = await call("box_fill_secret", {"name": "rut", "target": "#go"})
     assert not_field["code"] == "not_a_field"
+    await call("browser_navigate", {"url": "data:text/html,<input id=x>"})
+    opaque = await call("box_fill_secret", {"name": "rut", "target": "#x"})
+    assert opaque["code"] == "site_not_allowed" and "no origin" in opaque["text"]
+    await call("browser_navigate", {"url": f"{ORIGIN}/pages/form"})
     by_selector = await call("box_fill_secret", {"name": "rut", "target": "#rut"})
-    assert by_selector["structuredContent"]["holds_value"] is True, "what the field held is replaced"
+    assert by_selector["structuredContent"]["holds_value"] is True, by_selector["text"]
+    again = await call("box_fill_secret", {"name": "rut", "target": "#rut", "pace": "fast"})
+    assert again["structuredContent"]["holds_value"] is True, "what the field held is replaced, not appended to"
     no_leak(seen)
 
 
