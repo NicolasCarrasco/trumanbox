@@ -21,6 +21,7 @@ y tú entras solo cuando un sitio pide un código. De código abierto.</p>
   <a href="README.md">English</a> ·
   <a href="docs/es/quickstart.md">Inicio rápido</a> ·
   <a href="docs/es/README.md">Documentación</a> ·
+  <a href="docs/es/use-cases.md">Casos de uso</a> ·
   <a href="docs/ARCHITECTURE.md">Arquitectura</a> ·
   <a href="https://nicocarrasco.dev/trumanbox/">Sitio web</a>
 </p>

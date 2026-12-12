@@ -96,6 +96,9 @@ Be clear about these before you store anything:
   character by character, can get it from the page: the value is in the page once it is typed. Inside a box the
   agent acts as you, so give a box only the secrets its job needs, and keep the ones that matter limited to
   their sites.
+- **A linked secret is hidden only once it has been filled.** TrumanBox learns its value when an agent fills
+  it, and forgets it 10 minutes after it was last filled or seen. A page that shows the value before the first
+  fill (some demo login pages print their password) reaches the agent as is.
 - **Values shorter than 4 characters cannot be stored**: they cannot be told apart from ordinary text.
 - **Password fields in cross-origin frames, and fields switched to "show password",** are not recognised as
   password fields. Stored secrets are still scrubbed wherever they appear.

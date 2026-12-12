@@ -21,6 +21,7 @@ and you step in only when a site asks for a code. Open source.</p>
   <a href="README.es.md">Español</a> ·
   <a href="docs/quickstart.md">Quick start</a> ·
   <a href="docs/README.md">Docs</a> ·
+  <a href="docs/use-cases.md">Use cases</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="https://nicocarrasco.dev/en/trumanbox/">Website</a>
 </p>
