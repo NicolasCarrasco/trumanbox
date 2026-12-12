@@ -190,4 +190,9 @@ async def test_box_memory_from_the_command_line(url, fake, capsys):  # noqa: F81
     assert code == 0 and "sites       mail.google.com, github.com" in out and "Personal Gmail and GitHub" in out
     code, out = await run(url, capsys, "memory", "personal", "--notes", "pin: 4821!x")
     assert code == 1 and "never hold passwords" in out
+    code, out = await run(url, capsys, "memory", "personal", "--site-note", "accounts.google.com",
+                          "Pick ana@example.com in the account chooser", "--site-note", "github.com", "Signed in")
+    assert code == 0 and "site note   accounts.google.com: Pick ana@example.com" in out, out
+    code, out = await run(url, capsys, "memory", "personal", "--site-note", "github.com", "", "--json")
+    assert json.loads(out)["site_notes"] == {"accounts.google.com": "Pick ana@example.com in the account chooser"}
     assert (await run(url, capsys, "memory", "nope"))[0] == 1

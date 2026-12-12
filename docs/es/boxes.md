@@ -76,11 +76,18 @@ box guarda una memoria pequeña que todo agente lee:
   Cuando un sitio te necesita, la tarjeta de la box dice **Vuelve a iniciar sesión** y los agentes te avisan
   antes de empezar.
 
+- **Notas por sitio**: una nota corta por sitio que un agente recibe la primera vez que abre ese sitio en una
+  sesión, por ejemplo `accounts.google.com: entra como ana@example.com con la contraseña guardada en el
+  navegador`. Los agentes también las agregan (`box_note` con `scope: "site"`). La misma regla que las notas:
+  nunca una contraseña, un código ni un token. Además se les pide revisar en pantalla que la cuenta elegida es
+  la correcta antes de confirmar un inicio de sesión.
+
 Los sitios y las notas se editan en el panel (**Ajustes** en la tarjeta de la box) o desde la línea de
 comandos:
 
 ```bash
 docker exec trumanbox trumanbox memory personal --sites "mail.google.com, github.com" --notes "Gmail personal"
+docker exec trumanbox trumanbox memory personal --site-note accounts.google.com "Elige ana@example.com"
 docker exec trumanbox trumanbox memory personal          # lo que la box recuerda, y sus sesiones
 ```
 
@@ -111,6 +118,51 @@ este ajuste lo puede cambiar por su cuenta) o para una sola acción con el argum
 páginas locales, documentación y lectura masiva de páginas públicas. Tú lo cambias en **Ajustes**, en la
 tarjeta de la box. `TRUMANBOX_PACE=fast` lo apaga en todas. Es cortesía, no disfraz: las pausas cambian cada
 cuánto actúa la box, no lo que el navegador es ni lo que dice de sí mismo.
+
+## Uso de tokens
+
+Lo que un agente paga por manejar una box son sobre todo los snapshots de la página y las imágenes. TrumanBox
+los mantiene chicos por defecto y deja la versión completa a un argumento de distancia:
+
+- `browser_snapshot` muestra lo que está en pantalla (y un poco más abajo), los títulos del resto de la página
+  como índice, y corta las listas largas tras 10 elementos. `full: true` da la página entera; `changes: true`
+  solo lo que cambió desde el último snapshot del agente. Las refs son las mismas en ambos casos.
+- Tras un clic, escribir o una tecla en una página de la que el agente tiene snapshot, el resultado dice en
+  pocas líneas qué cambió, así que muchas veces no necesita otro snapshot.
+- Las capturas miden 1280 px en el lado largo, en JPEG (**Normal**). `quality: "low"` son 1024 px y `"high"`
+  el PNG a resolución completa. El agente puede capturar un elemento (`target`) o un rectángulo (`region`): más
+  nítido y más barato. `screen_capture` funciona igual, y `screen_click` recibe coordenadas de la imagen que
+  recibió el agente. El valor por defecto de la box está en **Ajustes** (**Capturas para agentes**).
+- La página nunca se redimensiona para esto: la persona que mira ve la misma pantalla.
+
+Medido con las mismas 27 llamadas (abrir, snapshot, clic, otro snapshot y captura en cinco páginas públicas,
+más un `screen_capture`), en tokens como los cuenta un modelo (texto: unos 4 caracteres por token; imágenes:
+ancho x alto / 750 después de que la API las achica):
+
+| Página (públicas, dic. 2026) | Antes | Después | Lo que más cambió |
+|---|---:|---:|---|
+| Artículo de Wikipedia (Chile) | 412.562 | 13.683 | Snapshot 206.109 → 7.028: el artículo mide 100 pantallas |
+| Portada de noticias (BBC) | 31.654 | 7.829 | Snapshots 11.601 → 3.499 y 18.232 → 2.913 |
+| Página de un repositorio en GitHub | 25.549 | 8.760 | Snapshot 20.827 → 4.509 |
+| Formulario de inicio de sesión de GitHub | 2.758 | 2.777 | Ya era chico; el clic ahora además dice qué cambió (+408), así que el segundo snapshot sobra |
+| Portada de Hacker News | 26.445 | 4.857 | Snapshots 11.187 → 1.686 y 13.546 → 1.811 |
+| Una captura (cualquier página) | 1.623 | 1.317 | PNG de 1599x912 → JPEG de 1280x737 (de 30 a 650 KB → de 20 a 135 KB) |
+| Un `screen_capture` | 1.548 | 1.414 | PNG de 1600x1000 → JPEG de 1280x800 |
+| **Las 27 llamadas** | **500.553** | **39.357** | **−92 %** (sin el artículo de Wikipedia: 87.991 → 25.674, −71 %) |
+
+Cómo se eligió el tamaño de las capturas: la misma página a 1024, 1240, 1280 y 1600 px, en color y en
+escala de grises, revisada con OCR en un formulario, una página de inicio de sesión y una tabla ancha. A 1280 px
+el texto se sigue leyendo (93 a 96 % de las palabras que el OCR lee a tamaño completo en la tabla y el inicio de
+sesión; 75 % en el formulario, de pocas palabras y muy chicas) con 19 % menos tokens; a 1024 px cae a 38 % en el
+inicio de sesión. La escala de grises cuesta los
+mismos tokens (cuentan píxeles) y no ahorró bytes. Rediseñar la página a 1280x800 en vez de achicar la imagen
+dio texto más nítido pero más tokens (1.366) y cambia lo que ve la persona, así que TrumanBox achica la imagen.
+Si prefieres texto nítido para los agentes al mismo costo, usa `TRUMANBOX_SCREEN=1280x800`: la pantalla de
+cada box, el visor y el RDP quedan más chicos.
+
+El panel muestra en la tarjeta de cada box una estimación de los tokens que gastaron los agentes ahí hoy y las
+herramientas que más gastaron. Cada resultado lleva además su estimación en `_meta` (`trumanbox/tokens`), que
+los agentes no ven.
 
 ## Detener, iniciar, revivir
 

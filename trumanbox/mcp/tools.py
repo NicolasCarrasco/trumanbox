@@ -19,7 +19,6 @@ import os
 import re
 import secrets as _random
 import shutil
-import struct
 import time
 from pathlib import Path
 from urllib.parse import urlencode
@@ -27,7 +26,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from .. import __version__, alerts, config, logins, memory, vault
-from . import guard, pace, scrub, windows
+from . import guard, lean, pace, scrub, windows
 from .windows import SCREEN_FOCUS_SECONDS, SCREEN_GRACE_SECONDS, BoxError
 
 if TYPE_CHECKING:
@@ -121,15 +120,20 @@ _MEMORY_RULES_ONE = """\
 site ok, expiring, signed_out or unknown, from cookies). After a handoff or a discovery (a code by SMS, a \
 hidden setting), save one short line with box_note, never a password, code or token. If a site you need is \
 signed_out or expiring, tell the person first, with the viewer link.
-""" + _TAB_RULE
+""" + _TAB_RULE + "\n" + "{site_rule}"
 
 _MEMORY_RULES_HUB = """\
-- Which box for a site: open it in the box whose sites or seen_sites (boxes_list) include it, else the one \
-whose purpose fits, or ask. Read box_notes (box_info) before working there; after a handoff or a discovery \
-(a code by SMS, a hidden setting), save one short line with box_note, never a password, code or token. \
-logins says per site ok, expiring, signed_out or unknown (from cookies): if a site you need is signed_out \
-or expiring, tell the person first.
-""" + _TAB_RULE + "\n"
+- Which box for a site: the one whose sites or seen_sites (boxes_list) include it, else whose purpose fits, or \
+ask. Read box_notes (box_info) first; after a handoff or discovery (an SMS code, a hidden setting) save one line \
+with box_note, never a secret. If logins says a site you need is signed_out or expiring, tell the person first.
+- Work in one tab (browser_navigate reuses it); close tabs you are done with.
+{site_rule}
+"""
+
+_SITE_RULE = ("- A site's note reaches you when you open it (box_note scope \"site\" adds one). Before confirming "
+              "an account chooser or sign-in, check on screen that the selected account is the right one.")
+_MEMORY_RULES_ONE = _MEMORY_RULES_ONE.replace("{site_rule}", _SITE_RULE)
+_MEMORY_RULES_HUB = _MEMORY_RULES_HUB.replace("{site_rule}", _SITE_RULE)
 
 
 def _box_memory_rules(box: config.Box) -> str:
@@ -149,6 +153,9 @@ def _memory_listing(box: config.Box) -> str:
 
 
 _NO_ARGS = {"type": "object", "properties": {}, "additionalProperties": False}
+_QUALITY_ARG_SCREEN = {"type": "string", "enum": list(config.QUALITIES),
+                       "description": "\"low\" (1024 px), \"normal\" (1280 px JPEG) or \"high\" (full "
+                                      "resolution PNG). Default: the box's setting."}
 _ACTION = {"type": "object", "additionalProperties": False, "required": ["action"], "properties": {
     "action": {"type": "string", "enum": ["acquire", "release"]}}}
 _SCREEN_NOTE = ("Puts your window on top and takes the screen for this call only; if another session's "
@@ -194,12 +201,18 @@ OWN_TOOLS = [
           "its logins. Safe to call whenever browser_* tools fail or hang. Open pages are lost if the "
           "browser had to restart, so look with browser_snapshot or browser_tabs afterwards.", _NO_ARGS),
     _tool("screen_capture",
-          "Screenshot of the box's whole screen as a PNG image (browser frame, native dialogs, "
-          "everything a person would see), at full resolution: pixel coordinates in the image are the "
-          "coordinates screen_click expects. Prefer browser_snapshot for reading pages; use this when "
-          "the DOM tools cannot see or reach something. " + _SCREEN_NOTE, _NO_ARGS, read_only=True),
+          "Screenshot of the box's whole screen (browser frame, native dialogs, everything a person would "
+          "see), at most 1280 px wide as JPEG by default; full: true (or quality high) for full resolution. "
+          "Pixel coordinates in the image you got are what screen_click expects: TrumanBox maps them to the "
+          "screen. Prefer browser_snapshot for reading pages; use this when the DOM tools cannot see or "
+          "reach something. " + _SCREEN_NOTE,
+          {"type": "object", "additionalProperties": False, "properties": {
+              "quality": _QUALITY_ARG_SCREEN,
+              "full": {"type": "boolean", "default": False, "description": "Full resolution PNG (quality high)."}}},
+          read_only=True),
     _tool("screen_click",
-          "Click with the real mouse at screen pixel (x, y), as measured on a screen_capture image. "
+          "Click with the real mouse at pixel (x, y) of your last screen_capture image (TrumanBox scales "
+          "it to the screen; without a capture, screen pixels). "
           "Works on anything visible, including browser UI and native dialogs. " + _SCREEN_NOTE,
           {"type": "object", "additionalProperties": False, "required": ["x", "y"], "properties": {
               "x": {"type": "integer", "minimum": 0, "description": "Pixels from the left edge of the screen"},
@@ -231,7 +244,8 @@ OWN_TOOLS.append(_tool(
     "Remember something about this box for the sessions that come after you (it persists): one short line "
     "added to the box's notes (dated), and/or a site this box is signed in to. Use it after a handoff or a "
     "discovery: which account is signed in, that a site asks for a code by SMS, where a setting hides, "
-    "what to avoid. box_info and boxes_list show the notes and sites. NEVER write passwords, one-time "
+    "what to avoid. box_info and boxes_list show the notes and sites. With scope \"site\" and a site, the note is "
+    "about that site and reaches whoever opens it. NEVER write passwords, one-time "
     "codes, tokens or keys: a note that looks like one is refused (code note_refused). With replace: true "
     "the note becomes the whole notes (to tidy them when they are full: code notes_full).",
     {"type": "object", "additionalProperties": False, "properties": {
@@ -241,7 +255,12 @@ OWN_TOOLS.append(_tool(
         "site": {"type": "string", "description": "A domain this box is signed in to or meant for, e.g. "
                                                   "mail.google.com. Added to the box's sites."},
         "replace": {"type": "boolean", "default": False,
-                    "description": "Rewrite all the notes with note instead of adding a line."}}}))
+                    "description": "Rewrite all the notes (or, with scope site, that site's note) with note instead "
+                                   "of adding a line. With scope site an empty note removes it."},
+        "scope": {"type": "string", "enum": ["box", "site"], "default": "box",
+                  "description": "\"site\": the note is about site only, and is shown to every agent the first "
+                                 "time it opens that site in this box (e.g. \"sign in with the password saved in "
+                                 "the browser, account ana@example.com\")."}}}))
 OWN_TOOLS.append(_tool(
     "box_secrets",
     "List the secrets the person stored for this box: their names and the sites where each may be filled in "
@@ -281,6 +300,53 @@ OWN_TOOLS.append(_tool(
                                 "the shop's admin account\". Never a value."}}}))
 OWN_NAMES = {t["name"] for t in OWN_TOOLS}
 
+# ---------------------------------------------------------------------- Playwright's tools, as TrumanBox lists them
+
+_QUALITY_ARG = {"type": "string", "enum": list(config.QUALITIES),
+                "description": "Image size: \"low\" (1024 px long edge), \"normal\" (1280 px, JPEG; the box's "
+                               "default unless the person changed it) or \"high\" (full resolution PNG). Tokens grow "
+                               "with the pixels."}
+_LEAN_ARGS = {
+    "browser_snapshot": {
+        "full": {"type": "boolean", "default": False,
+                 "description": "The whole page. By default you get what is on screen now, the headings of the "
+                                "rest, and long lists cut short: far fewer tokens. Refs are the same either way."},
+        "changes": {"type": "boolean", "default": False,
+                    "description": "Only what changed since your last snapshot of this page (a line diff)."}},
+    "browser_take_screenshot": {
+        "quality": _QUALITY_ARG,
+        "region": {"type": "object", "additionalProperties": False, "required": ["x", "y", "width", "height"],
+                   "description": "Only this rectangle of the viewport, in CSS pixels (as in snapshot boxes).",
+                   "properties": {k: {"type": "number", "minimum": 0} for k in ("x", "y", "width", "height")}}},
+}
+_LEAN_NOTES = {
+    "browser_snapshot": " TrumanBox: compact by default (on-screen elements, outline of the rest); full: true for "
+                        "the whole page; changes: true for a diff against your last snapshot.",
+    "browser_take_screenshot": " TrumanBox: a 1280 px JPEG by default (quality: low, normal, high). To see one "
+                               "part, pass target (an element ref) or region: cheaper and sharper.",
+}
+_annotated: tuple[int, list[dict]] | None = None
+
+
+def annotate(playwright_tools: list[dict]) -> list[dict]:
+    """Playwright's tool list as agents see it: the pace argument (pace.annotate) and TrumanBox's token-saving
+    arguments. Cached per list."""
+    global _annotated
+    if _annotated is not None and _annotated[0] == id(playwright_tools):
+        return _annotated[1]
+    out = []
+    for tool in pace.annotate(playwright_tools):
+        if tool.get("name") in _LEAN_ARGS:
+            tool = copy.deepcopy(tool)
+            tool["description"] = (tool.get("description") or "").rstrip() + _LEAN_NOTES[tool["name"]]
+            schema = tool.get("inputSchema")
+            if not isinstance(schema, dict):
+                schema = tool["inputSchema"] = {"type": "object"}
+            schema.setdefault("properties", {}).update(copy.deepcopy(_LEAN_ARGS[tool["name"]]))
+        out.append(tool)
+    _annotated = (id(playwright_tools), out)
+    return out
+
 
 # ---------------------------------------------------------------------- results
 
@@ -303,12 +369,6 @@ def error_code(result: dict) -> str | None:
         return json.loads(result["content"][0]["text"]).get("code")
     except (KeyError, IndexError, ValueError, AttributeError):
         return None
-
-
-def _png_size(png: bytes) -> tuple[int, int] | None:
-    if png[:8] == b"\x89PNG\r\n\x1a\n" and png[12:16] == b"IHDR":
-        return struct.unpack(">II", png[16:24])
-    return None
 
 
 def _need(args: dict, key: str, kind: type | tuple) -> Any:
@@ -395,6 +455,11 @@ async def _run(session: "Session", name: str, args: dict) -> dict:
             return await _HANDLERS[name](session, args)
         _check_browser_call(session, name, args)
         started = time.time()
+        if name == "browser_take_screenshot":
+            shot = await _screenshot(session, args)
+            if shot is not None:
+                return shot
+        snap = _snapshot_args(name, args)
         try:
             if name in pace.PACED_TOOLS:
                 await _pace(session, name, args)
@@ -407,6 +472,7 @@ async def _run(session: "Session", name: str, args: dict) -> dict:
         finally:
             published = await _publish_outputs(session, started)
         result = _relink(result, published)
+        result = await _lean(session, name, args, snap, result)
         _submit_after_fill(session, name, args, result)
         await _scrub_named_files(session, result, started)
         return _after_browser(session, name, args, await _mask_password_fields(session, name, result))
@@ -488,9 +554,11 @@ async def describe(gateway: "Gateway", cfg: config.Config, box: config.Box, sess
         "purpose": box.purpose,
         "box_notes": mem["notes"],  # "notes" (below) is TrumanBox's own explanation of this answer
         "sites": mem["sites"],
+        "site_notes": mem.get("site_notes") or {},
         "seen_sites": memory.seen_sites(mem),
         "logins": logins.report(mem),
         "logins_checked": logins.checked_at(mem),
+        "image_quality": getattr(box, "image_quality", "normal"),
         "secrets": vault.names(box.name),
         "autonomy": box.autonomy,
         "autonomy_rule": autonomy_rule(box),
@@ -570,6 +638,11 @@ async def _box_exclusive(s: "Session", args: dict) -> dict:
 def note_box(box: config.Box, args: dict) -> dict:
     """``box_note`` on a box: validated, saved, answered. Needs no browser and no session."""
     note, site, replace_all = args.get("note"), args.get("site"), args.get("replace", False)
+    scope = args.get("scope", "box")
+    if scope not in ("box", "site"):
+        raise BoxError("invalid_arguments", 'scope is "box" or "site".')
+    if scope == "site":
+        return _note_site(box, note, site, replace_all)
     if note is None and site is None:
         raise BoxError("invalid_arguments", "Send note (one short line), site (a domain), or both.")
     if not isinstance(replace_all, bool) or (note is not None and not isinstance(note, str)) \
@@ -591,6 +664,26 @@ def note_box(box: config.Box, args: dict) -> dict:
              ", ".join(k for k in ("note", "site") if args.get(k) is not None))
     return ok({"box": box.name, "notes": mem["notes"], "sites": mem["sites"],
                "message": "Saved. Every later session of this box sees it (box_info, boxes_list)."})
+
+
+def _note_site(box: config.Box, note: Any, site: Any, replace_all: Any) -> dict:
+    if not isinstance(site, str) or not isinstance(note, str) or not isinstance(replace_all, bool):
+        raise BoxError("invalid_arguments", 'scope "site" needs site (a domain) and note (one short line); '
+                                            "replace is true or false.")
+    if note and scrub.Scrubber(vault.values(box.name)).found(note):
+        raise BoxError("note_refused", "Not saved: the note contains the value of one of this box's secrets.")
+    try:
+        mem = memory.add_site_note(box, site, note, replace=replace_all)
+    except memory.NoteRefused as e:
+        raise BoxError("note_refused", f"Not saved: {e}.") from None
+    except memory.NotesFull as e:
+        raise BoxError("notes_full", f"Not saved: {e}.") from None
+    except ValueError as e:
+        raise BoxError("invalid_arguments", f"Not saved: {e}.") from None
+    host = memory.host_of(site)
+    log.info("%s: site note for %s changed by an agent", box.name, host)
+    return ok({"box": box.name, "site": host, "site_note": mem["site_notes"].get(host, ""),
+               "message": f"Saved. Every agent that opens {host} in this box gets this note once per session."})
 
 
 async def _box_note(s: "Session", args: dict) -> dict:
@@ -682,13 +775,32 @@ async def _after_screen(s: "Session") -> None:
 
 
 async def _screen_capture(s: "Session", args: dict) -> dict:
+    quality = args.get("quality")
+    if quality is not None and quality not in config.QUALITIES:
+        raise BoxError("invalid_arguments", 'quality is "low", "normal" or "high".')
+    if args.get("full") is True:
+        quality = "high"
+    box = config.load().boxes.get(s.box.name, s.box)
+    edge, jpeg = lean.QUALITY[quality or getattr(box, "image_quality", "normal")]
+    screen = None
     async with _screen(s) as runtime:
-        png = await runtime.screenshot(s.box)
-    size = _png_size(png)
-    data: dict = {"bytes": len(png)}
+        image = getattr(runtime, "screen_image", None)
+        if image is not None and (edge or jpeg):
+            data, screen = await image(s.box, edge, jpeg)
+        else:
+            data = await runtime.screenshot(s.box)
+    size = lean.image_size(data)
+    info: dict = {"bytes": len(data)}
+    s.screen_scale = 1.0
     if size:
-        data.update(width=size[0], height=size[1])
-    return ok(data, {"type": "image", "data": base64.b64encode(png).decode(), "mimeType": "image/png"})
+        info.update(width=size[0], height=size[1])
+        if screen and size[0]:
+            s.screen_scale = screen[0] / size[0]
+            if s.screen_scale != 1.0:
+                info.update(screen_width=screen[0], screen_height=screen[1],
+                            note="Scaled down: screen_click takes pixels of this image and maps them to the screen.")
+    mime = "image/jpeg" if data[:2] == b"\xff\xd8" else "image/png"
+    return ok(info, {"type": "image", "data": base64.b64encode(data).decode(), "mimeType": mime})
 
 
 async def _screen_click(s: "Session", args: dict) -> dict:
@@ -697,14 +809,19 @@ async def _screen_click(s: "Session", args: dict) -> dict:
     if button not in ("left", "middle", "right"):
         raise BoxError("invalid_arguments", "button must be left, middle or right.")
     s.state.check_exclusive(s.id)
+    scale = getattr(s, "screen_scale", 1.0) or 1.0
+    sx, sy = round(x * scale), round(y * scale)
     try:
         await _pace(s, "screen_click", args)
         async with _screen(s) as runtime:
-            await runtime.screen_click(s.box, int(x), int(y), button=button, double=bool(args.get("double", False)))
+            await runtime.screen_click(s.box, sx, sy, button=button, double=bool(args.get("double", False)))
     finally:
         s.gateway.pacer(s.box).done()
     await _after_screen(s)
-    return ok({"clicked": [int(x), int(y)], "button": button, "double": bool(args.get("double", False))})
+    data = {"clicked": [int(x), int(y)], "button": button, "double": bool(args.get("double", False))}
+    if scale != 1.0:
+        data["screen_point"] = [sx, sy]
+    return ok(data)
 
 
 async def _screen_type(s: "Session", args: dict) -> dict:
@@ -940,6 +1057,194 @@ _HANDLERS = {
 }
 
 
+# ---------------------------------------------------------------------- fewer tokens (lean.py)
+
+_SNAP_PARTIAL = ("target", "filename", "depth")
+# Actions after which the agent is told what changed on the page, when it has a snapshot of that page.
+AFTER_ACTION = frozenset({"browser_click", "browser_type", "browser_press_key", "browser_select_option",
+                          "browser_fill_form", "browser_hover", "browser_drag", "browser_handle_dialog",
+                          "browser_file_upload", "browser_mouse_click_xy"})
+AFTER_DIFF_MAX = 40          # lines of "what changed" after an action
+DIFF_PAGE_MAX = 300_000      # characters: on a page bigger than this, no snapshot is taken after actions
+
+
+def _snapshot_args(name: str, args: dict) -> dict | None:
+    """For browser_snapshot: take TrumanBox's own arguments out of ``args`` and say what to give back.
+    ``mode``: "full" (Playwright's snapshot as is), "compact" or "changes"; ``whole``: the snapshot covers the
+    whole page (it becomes the base of later diffs)."""
+    if name != "browser_snapshot":
+        return None
+    full, changes = args.pop("full", False), args.pop("changes", False)
+    whole = not any(args.get(k) is not None for k in _SNAP_PARTIAL)
+    if full is True or not whole or args.get("boxes") is True:
+        return {"mode": "full", "whole": whole}
+    args["boxes"] = True  # what places each element on screen or off it
+    return {"mode": "changes" if changes is True else "compact", "whole": True}
+
+
+def _replace_yaml(result: dict, text: str) -> dict:
+    out = copy.deepcopy(result)
+    for c in _texts(out):
+        m = lean._YAML.search(c.get("text", ""))
+        if m:
+            c["text"] = c["text"][:m.start()] + text + c["text"][m.end():]
+            break
+    return out
+
+
+async def _viewport_height(session: "Session") -> float | None:
+    tab = session.filter.front_target()
+    if not tab:
+        return None
+    try:
+        _, viewport = await windows.window_of(session.box.cdp_port, tab)
+        return float(viewport[1])
+    except Exception:  # noqa: BLE001 - without it the snapshot is only cut by lists, never wrong
+        return None
+
+
+async def _lean(session: "Session", name: str, args: dict, snap: dict | None, result: dict) -> dict:
+    """Make a successful result cheaper to read: compact snapshots, diffs, what changed after an action.
+    Never fails the call: on any trouble the result goes out as Playwright gave it."""
+    if not isinstance(result, dict) or result.get("isError"):
+        return result
+    try:
+        if snap is not None:
+            return await _lean_snapshot(session, snap, result)
+        if name in AFTER_ACTION:
+            await _what_changed(session, result)
+    except Exception:  # noqa: BLE001
+        log.exception("%s: making %s leaner", session.box.name, name)
+    return result
+
+
+async def _lean_snapshot(session: "Session", snap: dict, result: dict) -> dict:
+    yaml, url = lean.snapshot_yaml(result), lean.page_url(result)
+    if yaml is None:
+        return result
+    previous = getattr(session, "last_snap", None)
+    plain = lean.plain(yaml)
+    if snap["whole"]:
+        session.last_snap = {"url": url, "plain": plain}
+    if snap["mode"] == "full":
+        return result
+    note = ""
+    if snap["mode"] == "changes":
+        if previous and lean.same_page(previous["url"], url):
+            diff, changed = lean.changes(previous["plain"], plain)
+            if not changed:
+                return _replace_yaml(result, "No changes since your last snapshot of this page.")
+            if diff:
+                return _replace_yaml(result, f"Changes since your last snapshot of this page ({changed} lines; "
+                                             f"- before, + now; refs stay valid):\n```diff\n{diff}\n```")
+            note = f"The page changed too much for a diff ({changed} lines). "
+        else:
+            note = "No earlier snapshot of this page to compare with. "
+    out, _ = lean.compact_result(result, await _viewport_height(session))
+    if note:
+        _add_text(out, note + "This is the compact snapshot.", first=True)
+    return out
+
+
+async def _what_changed(session: "Session", result: dict) -> None:
+    """After an action on a page the agent has a snapshot of, say in a few lines what changed on it."""
+    previous = getattr(session, "last_snap", None)
+    if not previous or len(previous["plain"]) > DIFF_PAGE_MAX:
+        return
+    now = lean.page_url(result)
+    if now and not lean.same_page(previous["url"], now):
+        session.last_snap = None  # another page: Playwright's "Page" lines already say where
+        return
+    snap = await session.call_browser("browser_snapshot", {})
+    yaml, url = lean.snapshot_yaml(snap), lean.page_url(snap)
+    if snap.get("isError") or yaml is None or not lean.same_page(previous["url"], url):
+        session.last_snap = None
+        return
+    plain = lean.plain(yaml)
+    session.last_snap = {"url": url, "plain": plain}
+    diff, changed = lean.changes(previous["plain"], plain, AFTER_DIFF_MAX)
+    if not changed:
+        _add_text(result, "The page shows no change since your last snapshot.")
+    elif diff:
+        _add_text(result, f"What changed on the page ({changed} lines; - before, + now; refs stay valid):\n"
+                          f"```diff\n{diff}\n```")
+    else:
+        _add_text(result, f"The page changed ({changed} lines): browser_snapshot to see it.")
+
+
+_RECT_PROBE = """(el) => {
+  const r0 = el.getBoundingClientRect();
+  if (r0.bottom < 0 || r0.top > innerHeight || r0.right < 0 || r0.left > innerWidth)
+    el.scrollIntoView({block: r0.height > innerHeight ? 'start' : 'center', inline: 'nearest'});
+  const r = el.getBoundingClientRect();
+  return 'TBRECT' + JSON.stringify([r.x, r.y, r.width, r.height]);
+}"""
+_RECT_ANSWER = re.compile(r'"TBRECT(?:[^"\\]|\\.)*"')
+
+
+def _region(value: Any) -> tuple:
+    if not isinstance(value, dict) or any(isinstance(value.get(k), bool) or not isinstance(value.get(k), (int, float))
+                                          for k in ("x", "y", "width", "height")):
+        raise BoxError("invalid_arguments", "region is {x, y, width, height} in CSS pixels of the viewport.")
+    return value["x"], value["y"], value["width"], value["height"]
+
+
+async def _screenshot(s: "Session", args: dict) -> dict | None:
+    """browser_take_screenshot at the box's image quality, scaled and as JPEG, or of one element or region,
+    without resizing the page. None: let Playwright take it as asked (quality high, fullPage, a file name or a
+    type, an element inside a frame, or no page of this session's yet)."""
+    quality, region = args.pop("quality", None), args.pop("region", None)
+    if quality is not None and quality not in config.QUALITIES:
+        raise BoxError("invalid_arguments", 'quality is "low", "normal" or "high".')
+    box = config.load().boxes.get(s.box.name, s.box)
+    quality = quality or getattr(box, "image_quality", "normal")
+    target = args.get("target")
+    if quality == "high" or args.get("fullPage") or args.get("filename") or args.get("type") \
+            or (isinstance(target, str) and target.startswith("f")):
+        if region is not None:
+            raise BoxError("invalid_arguments", "region goes with quality low or normal, without fullPage, "
+                                                "filename or type.")
+        return None
+    clip = _region(region) if region is not None else None
+    tab = s.filter.front_target()
+    if not tab:
+        return None
+    s.state.check_exclusive(s.id)
+    what = "viewport"
+    if isinstance(target, str) and target:
+        probe = await s.call_browser("browser_evaluate", {"target": target, "function": _RECT_PROBE,
+                                                          "element": str(args.get("element") or target)})
+        found = next((m.group(0) for c in _texts(probe) for m in [_RECT_ANSWER.search(c.get("text", ""))] if m), None)
+        if probe.get("isError") or found is None:
+            text = " ".join(c.get("text", "") for c in _texts(probe)).strip()
+            raise BoxError("invalid_arguments", f"Could not find the element {target}: {text[:300]}")
+        clip = tuple(json.loads(json.loads(found)[len("TBRECT"):]))
+        what = f"element {args.get('element') or target}"
+    elif clip is not None:
+        what = "region {:.0f},{:.0f} {:.0f}x{:.0f}".format(*clip)
+    edge, jpeg = lean.QUALITY[quality]
+    try:
+        data, info = await windows.capture(s.box.cdp_port, tab, clip, edge, jpeg)
+    except BoxError as e:
+        if e.code == "invalid_arguments":
+            raise
+        log.info("%s: own screenshot failed (%s); Playwright takes it", s.box.name, e)
+        return None
+    size = lean.image_size(data) or (0, 0)
+    ext = "jpg" if jpeg else "png"
+    out = s.box.output_dir
+    path = out / f"page-{time.strftime('%Y-%m-%dT%H-%M-%S')}-{_random.token_hex(2)}.{ext}"
+    with contextlib.suppress(OSError):
+        out.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    text = (f"- [Screenshot of {what}]({path})\n{size[0]}x{size[1]} {'JPEG' if jpeg else 'PNG'}"
+            + (f", scaled {info['scale']} from {info['css_width']}x{info['css_height']} CSS px" if info["scale"] < 1 else "")
+            + '. quality "high" gives full resolution; target (a ref) or region shows one part, sharper and cheaper.')
+    return {"content": [{"type": "text", "text": text},
+                        {"type": "image", "data": base64.b64encode(data).decode(), "mimeType": f"image/{'jpeg' if jpeg else 'png'}"}],
+            "isError": False}
+
+
 # ---------------------------------------------------------------------- after a browser_* call: tabs, memory
 
 TAB_SOFT_CAP = int(os.environ.get("TRUMANBOX_TAB_SOFT_CAP", "6"))
@@ -1107,6 +1412,24 @@ async def _mask_password_fields(session: "Session", name: str, result: dict) -> 
     return scrub.passwords(found).result(result) if found else result
 
 
+def _site_notes(session: "Session", result: dict, urls: list[str]) -> None:
+    """The first time a session lands on a site with a note in the box's memory, the note goes with the result."""
+    hosts = [h for h in dict.fromkeys(memory.host_of(u) for u in urls if isinstance(u, str)) if h]
+    if not hosts:
+        return
+    mem = memory.load(session.box)
+    if not mem.get("site_notes"):
+        return
+    shown = session.__dict__.setdefault("site_notes_shown", set())
+    for host in hosts:
+        for site, text in memory.site_note_for(mem, host):
+            key = (site, text)
+            if key in shown:
+                continue
+            shown.add(key)
+            _add_text(result, f"Site note for {site} (box memory, written by the person or an earlier agent):\n{text}")
+
+
 def _after_browser(session: "Session", name: str, args: dict, result: dict) -> dict:
     """What TrumanBox adds to a successful browser_* result: the host is remembered for this box
     (seen_sites), a page that belongs to another box is pointed out, browser_tabs says whose tabs it lists,
@@ -1114,9 +1437,12 @@ def _after_browser(session: "Session", name: str, args: dict, result: dict) -> d
     if not isinstance(result, dict) or result.get("isError"):
         return result
     try:
-        for c in _texts(result):
-            for url in _PAGE_URL.findall(c.get("text", "")):
-                memory.record_visit(session.box, url)
+        urls = [url for c in _texts(result) for url in _PAGE_URL.findall(c.get("text", ""))]
+        if name == "browser_navigate" and isinstance(args.get("url"), str):
+            urls.append(args["url"])
+        for url in urls:
+            memory.record_visit(session.box, url)
+        _site_notes(session, result, urls)
         if name == "browser_navigate":
             hint = _owner_hint(session, args.get("url", ""))
             if hint:
@@ -1310,7 +1636,7 @@ def hub_tools(playwright_tools: list[dict], full: bool = True) -> list[dict]:
             if tool["name"] == "box_release":
                 tool["description"] = _HUB_RELEASE
             own.append(tool)
-        _hub_tools = (id(playwright_tools), [*MANAGE_TOOLS, *own, *(with_box(t) for t in pace.annotate(playwright_tools))])
+        _hub_tools = (id(playwright_tools), [*MANAGE_TOOLS, *own, *(with_box(t) for t in annotate(playwright_tools))])
     return _hub_tools[1]
 
 
@@ -1386,6 +1712,7 @@ async def _listed(hub: "HubSession", cfg: config.Config, box: config.Box) -> dic
         "sites": mem["sites"],
         "seen_sites": [s["site"] for s in memory.seen_sites(mem, 5)],
         "note": memory.summary(mem["notes"]),
+        "site_notes": sorted(mem.get("site_notes") or {}),
         "logins": logins.report(mem),
         "secrets": [x["name"] for x in vault.names(box.name)],
         "autonomy": box.autonomy,

@@ -28,6 +28,34 @@ export function paceOptions() {
   ];
 }
 
+export function qualityOptions() {
+  return [
+    { value: "low", label: t("quality.low"), hint: t("quality.low.hint") },
+    { value: "normal", label: t("quality.normal"), hint: t("quality.normal.hint") },
+    { value: "high", label: t("quality.high"), hint: t("quality.high.hint") },
+  ];
+}
+
+/** Site notes as the settings form edits them: one "site: note" per line. */
+function siteNotesText(notes) {
+  return Object.entries(notes || {}).map(([site, text]) => `${site}: ${String(text).split("\n").join(" ")}`).join("\n");
+}
+
+function parseSiteNotes(text) {
+  const out = {};
+  for (const line of text.split("\n")) {
+    const at = line.indexOf(":");
+    if (!line.trim()) continue;
+    if (at < 1) throw new Error(t("settings.siteNotes.invalid", { line: line.trim() }));
+    out[line.slice(0, at).trim()] = line.slice(at + 1).trim();
+  }
+  return out;
+}
+
+function tokensShort(n) {
+  return n >= 1000000 ? `${(n / 1000000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
+}
+
 export function mountBay(main, { state: firstState, onUnauthed }) {
   let state = firstState;
   let online = true;
@@ -227,6 +255,9 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
       const lastAlert = box.alerts[0] && box.alerts[0].at && Date.now() - box.alerts[0].at < ALERT_FRESH_MS ? box.alerts[0] : null;
       append(clear(info), [
         h("p", { class: "purpose" }, box.purpose || t("card.noPurpose")),
+        box.tokens && box.tokens.total
+          ? h("p", { class: "small muted tokens-line", title: t("card.tokens.title") }, t("card.tokens", { n: tokensShort(box.tokens.total), calls: box.tokens.calls, top: box.tokens.top.slice(0, 2).join(", ") }))
+          : null,
         signIns.length
           ? h(
               "p",
@@ -849,6 +880,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
     const purpose = h("input", { id: "set-purpose", class: "input", maxLength: 200, autocomplete: "off", value: box.purpose, placeholder: t("box.purpose.placeholder") });
     const autonomy = segmented({ legend: t("settings.autonomy"), name: "set-autonomy", value: box.autonomy || "ask", options: autonomyOptions() });
     const pace = segmented({ legend: t("settings.pace"), name: "set-pace", value: box.pace || "natural", options: paceOptions() });
+    const quality = box.imageQuality ? segmented({ legend: t("settings.quality"), name: "set-quality", value: box.imageQuality, options: qualityOptions() }) : null;
     // An empty field means "the installation's default"; the box's own number shows only when it has one.
     const ownIdle = box.idleSleepMinutes !== null && !box.idleSleepDefault ? String(box.idleSleepMinutes) : "";
     const fallback = state.idleSleepMinutes ?? (box.idleSleepDefault ? box.idleSleepMinutes : null);
@@ -869,6 +901,8 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
     const memoryOn = box.notes !== null && box.sites !== null;
     const notes = h("textarea", { id: "set-notes", class: "input area", rows: 4, maxLength: 2000, spellcheck: true, value: box.notes || "", placeholder: t("settings.notes.placeholder") });
     const sites = h("input", { id: "set-sites", class: "input mono", autocomplete: "off", value: (box.sites || []).join(", "), placeholder: "mail.google.com, github.com" });
+    const siteNotesBefore = siteNotesText(box.siteNotes);
+    const siteNotes = box.siteNotes ? h("textarea", { id: "set-site-notes", class: "input area mono", rows: 3, spellcheck: false, value: siteNotesBefore, placeholder: t("settings.siteNotes.placeholder") }) : null;
     const error = h("p", { class: "notice error", role: "alert", hidden: true });
     const submit = h("button", { class: "btn primary", type: "submit" }, t("settings.save"));
 
@@ -894,6 +928,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
               if (purpose.value.trim() !== box.purpose) changes.purpose = purpose.value.trim();
               if (autonomy.value !== (box.autonomy || "ask")) changes.autonomy = autonomy.value;
               if (pace.value !== (box.pace || "natural")) changes.pace = pace.value;
+              if (quality && quality.value !== box.imageQuality) changes.image_quality = quality.value;
               const raw = idle.value.trim();
               if (raw !== ownIdle) {
                 const minutes = Number(raw);
@@ -908,6 +943,15 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
                 if (notes.value.trim() !== (box.notes || "")) changes.notes = notes.value.trim();
                 const wanted = sites.value.split(/[\s,]+/).filter(Boolean);
                 if (wanted.join(",") !== (box.sites || []).join(",")) changes.sites = wanted;
+                if (siteNotes && siteNotes.value.trim() !== siteNotesBefore) {
+                  try {
+                    changes.site_notes = parseSiteNotes(siteNotes.value);
+                  } catch (err) {
+                    fail(err.message);
+                    return siteNotes.focus();
+                  }
+                  for (const site of Object.keys(box.siteNotes || {})) if (!(site in changes.site_notes)) changes.site_notes[site] = "";
+                }
               }
               if (!Object.keys(changes).length) return close();
               error.hidden = true;
@@ -931,6 +975,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
           h("div", null, h("label", { class: "label", for: "set-purpose" }, t("box.purpose")), purpose, h("p", { class: "hint" }, t("settings.purpose.hint"))),
           autonomy.el,
           pace.el,
+          quality ? quality.el : null,
           h(
             "div",
             null,
@@ -949,6 +994,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
             : null,
           memoryOn && box.seenSites.length ? h("p", { class: "hint" }, t("settings.seen", { sites: box.seenSites.join(", ") })) : null,
           memoryOn ? h("div", null, h("label", { class: "label", for: "set-notes" }, t("settings.notes")), notes, h("p", { class: "hint" }, t("settings.notes.hint"))) : null,
+          memoryOn && siteNotes ? h("div", null, h("label", { class: "label", for: "set-site-notes" }, t("settings.siteNotes")), siteNotes, h("p", { class: "hint" }, t("settings.siteNotes.hint"))) : null,
           error,
           h(
             "div",

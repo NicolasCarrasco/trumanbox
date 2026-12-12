@@ -32,7 +32,7 @@ from aiohttp import web
 
 from .. import config, onboarding
 from ..secrets import GLOBAL, Grant
-from . import scrub, tools
+from . import lean, scrub, tally, tools
 from .session import Gateway, HubSession, Session
 from .windows import BoxError
 
@@ -172,7 +172,7 @@ class _OneBox:
         await self.gateway.close(session)
 
     async def tools(self, session: Session) -> list[dict]:
-        return [*tools.pace.annotate((await self.gateway.catalog.get())["tools"]), *tools.OWN_TOOLS]
+        return [*tools.annotate((await self.gateway.catalog.get())["tools"]), *tools.OWN_TOOLS]
 
     async def known(self, name: Any) -> bool:
         return isinstance(name, str) and (name in tools.OWN_NAMES or await self.gateway.catalog.tool(name) is not None)
@@ -445,6 +445,15 @@ async def _call_tool(request: web.Request, end: "_Hub | _OneBox", session: Any, 
             log.exception("could not scrub the result of %s", name)
             result = tools.error(BoxError("scrub_failed", f"TrumanBox could not check the result of {name} for "
                                                           f"stored secrets, so it is withheld.", tool=name))
+        # What reading this result costs the model, estimated: in _meta (clients do not show it to the model)
+        # and in the box's daily count (the panel).
+        try:
+            cost = lean.estimate(result)
+            result = {**result, "_meta": {**(result.get("_meta") or {}), "trumanbox/tokens": cost}}
+            box = end.box.name if isinstance(end, _OneBox) else (args or {}).get("box") if isinstance(args, dict) else None
+            tally.record(box, name, cost["total"])
+        except Exception:  # noqa: BLE001 - counting is a help
+            log.exception("could not count the tokens of %s", name)
         return {"jsonrpc": "2.0", "id": id_, "result": {**result, **extra}}
 
     if "text/event-stream" not in request.headers.get("Accept", ""):

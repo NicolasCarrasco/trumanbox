@@ -85,7 +85,10 @@ block of the instructions: pick the box whose `sites` or `seen_sites` include th
 starting, save what it learned with `box_note` (never a secret), tell the person first when a site it needs
 is `signed_out` or `expiring`, and work in one tab. The single server's list of boxes carries each box's sites;
 `/mcp/<box>` adds the box's sites and the first line of its notes. Results of `browser_*` calls may carry one
-more text item from TrumanBox: the box a just-opened site belongs to, and a reminder past 6 tabs.
+more text item from TrumanBox: the box a just-opened site belongs to, a reminder past 6 tabs, and the box's
+note for a site (`site_notes`), the first time the session lands on it (once per session and note). Agents add
+site notes with `box_note {site, note, scope: "site"}` (same secret checks as notes), and are told to check on
+screen that the selected account is the intended one before confirming an account chooser or a sign-in.
 
 ## Box secrets: opaque output
 
@@ -170,6 +173,44 @@ reading of public pages. People set it in the panel (box **Settings**) or with `
 
 This is courtesy, not disguise: the pauses change how often the box acts, not what the browser is or says about
 itself. Nothing guarantees that a site will not block an agent.
+
+## Token use
+
+All in `trumanbox/mcp/lean.py` (text only) and `tools._lean`, `tools._screenshot` (browser side). Measured
+before and after, per page, in [boxes.md](boxes.md#token-use).
+
+- **Compact snapshots.** `browser_snapshot` without `full`, `target`, `depth`, `filename` or `boxes` asks
+  Playwright for the whole snapshot with `boxes: true` and shows: the elements whose box crosses the viewport
+  (plus a quarter of a viewport below; the height comes from `Page.getLayoutMetrics`), the headings outside it
+  as an outline (40 at most), runs of 16 or more siblings of one role cut to 10 with a line that says how to see
+  them (`target` the list's ref), no `[cursor=pointer]`, no boxes, lines cut at 400 characters and link
+  addresses at 100. A first line says how many elements were left out above and below. Because the snapshot
+  underneath is a whole one, every ref stays valid. `full: true` returns Playwright's answer untouched.
+- **Diffs.** Each whole snapshot is kept per session (in memory, without boxes). `changes: true` answers only
+  the changed lines (with the line above each change for context), "No changes", or the compact snapshot when
+  more than 60 lines changed or there is nothing to compare. After `browser_click`, `browser_type`,
+  `browser_press_key`, `browser_select_option`, `browser_fill_form`, `browser_hover`, `browser_drag`,
+  `browser_handle_dialog`, `browser_file_upload` and `browser_mouse_click_xy` on the page of that last snapshot
+  (same address without `#`), TrumanBox takes a new snapshot and adds "What changed on the page" (40 lines at
+  most), "no change", or "the page changed (N lines)". Not on another page, nor on a page whose snapshot passed
+  300,000 characters.
+- **No code in answers.** Playwright runs with `--codegen none`: the "Ran Playwright code" section is gone.
+- **Screenshots.** `browser_take_screenshot` takes `quality` (`low` 1024 px JPEG 60, `normal` 1280 px JPEG 70,
+  `high` as Playwright takes it; default: the box's `image_quality`) and `region` `{x, y, width, height}` in
+  viewport CSS pixels. Below `high`, TrumanBox captures over its own CDP connection (`windows.capture`:
+  `Page.captureScreenshot` with a clip and a scale), so the page is never resized or re-laid out and the person
+  watching sees nothing change. With `target` the element is scrolled into view if it is off screen and clipped
+  (to the viewport). The image is also saved in the box's `output/`. `fullPage`, `filename`, `type`, `high` and
+  elements inside frames go to Playwright, as before.
+- **screen_capture** takes `quality` or `full: true`; below `high` it is scaled with netpbm to fit 1280 (1024)
+  px and encoded as JPEG (`runtime.screen_image`). The session keeps the scale, and `screen_click` maps the
+  coordinates of that image to the screen (`screen_point` in the answer).
+- **Counting.** Every result leaving `http._call_tool` gets `_meta: {"trumanbox/tokens": {text, image, total}}`
+  (text: characters / 4; images: width x height / 750 after fitting 1568 px and 1.15 megapixels, as the Claude
+  API bills), and the total is added to the box's count for the day (`mcp/tally.py`, `<data>/usage.json`,
+  written at most every 30 s), which the state document carries as `tokens` and the panel shows on the card.
+- The scrubber and the password masking still run on everything, after these changes: a diff or a compact
+  snapshot that shows a field's value is masked like a full one.
 
 ## Protocol revisions
 

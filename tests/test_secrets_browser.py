@@ -190,7 +190,7 @@ async def test_files_playwright_writes_never_keep_a_secret(secret_box):
     await agent.tool("browser_click", {"target": "#go", "element": "Seleccionar"})  # logs the value to the console
     await agent.tool("browser_wait_for", {"text": "Selected"})
     named = await agent.tool("browser_snapshot", {"filename": "named-snapshot.yml"})
-    shot = await agent.tool("browser_take_screenshot", {})
+    shot = await agent.tool("browser_take_screenshot", {"quality": "high"})  # Playwright writes it
     console = await agent.tool("browser_console_messages", {})
     assert "[secret:rut]" in console["text"]
     session = rig.session(agent)

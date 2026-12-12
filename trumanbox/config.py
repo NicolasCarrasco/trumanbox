@@ -22,6 +22,7 @@ CDP_BASE = 9200
 RDP_BASE = 3389
 AUTONOMY = ("ask", "full")
 PACES = ("natural", "fast")  # how fast a box's browser is driven: trumanbox/mcp/pace.py
+QUALITIES = ("low", "normal", "high")  # size of the screenshots agents get: trumanbox/mcp/lean.py
 MAX_IDLE_SLEEP_MINUTES = 7 * 24 * 60
 
 # The shape of everything under the data directory has a number, written as ``schema`` in config.toml.
@@ -51,6 +52,7 @@ class Box:
     idle_sleep_minutes: int | None = None  # None: the installation's default; 0: this box never sleeps
     show_pointer: bool = True  # glide the screen's pointer to what the agent's page tools act on
     pace: str = "natural"  # "natural": short pauses before page loads, clicks and typing; "fast": none
+    image_quality: str = "normal"  # screenshots for agents: "low" 1024 px, "normal" 1280 px JPEG, "high" as is
 
     @property
     def display(self) -> str:
@@ -197,7 +199,9 @@ def _parse(raw: dict, environment: bool = True) -> Config:
                               autonomy=autonomy if autonomy in AUTONOMY else "ask",
                               idle_sleep_minutes=None if idle is None else max(0, int(idle)),
                               show_pointer=s.get("show_pointer") is not False,
-                              pace=s.get("pace") if s.get("pace") in PACES else "natural")
+                              pace=s.get("pace") if s.get("pace") in PACES else "natural",
+                              image_quality=s.get("image_quality") if s.get("image_quality") in QUALITIES
+                              else "normal")
     return cfg
 
 
@@ -230,6 +234,8 @@ def save(cfg: Config) -> None:
             lines.append("show_pointer = false")
         if box.pace != "natural":
             lines.append(f"pace = {_q(box.pace)}")
+        if box.image_quality != "normal":
+            lines.append(f"image_quality = {_q(box.image_quality)}")
         lines.append("")
     p = path()
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -257,7 +263,7 @@ _UNSET = object()
 
 
 def update_box(cfg: Config, name: str, *, purpose=_UNSET, autonomy=_UNSET, idle_sleep_minutes=_UNSET,
-               show_pointer=_UNSET, pace=_UNSET) -> Box:
+               show_pointer=_UNSET, pace=_UNSET, image_quality=_UNSET) -> Box:
     """Change a box's settings in ``cfg`` (validated; the caller saves). ``idle_sleep_minutes=None``
     goes back to the installation's default."""
     box = cfg.boxes[name]
@@ -285,5 +291,9 @@ def update_box(cfg: Config, name: str, *, purpose=_UNSET, autonomy=_UNSET, idle_
         if pace not in PACES:
             raise ValueError('pace is "natural" or "fast"')
         changes["pace"] = pace
+    if image_quality is not _UNSET:
+        if image_quality not in QUALITIES:
+            raise ValueError('image_quality is "low", "normal" or "high"')
+        changes["image_quality"] = image_quality
     box = cfg.boxes[name] = replace(box, **changes)
     return box

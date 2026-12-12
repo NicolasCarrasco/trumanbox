@@ -143,6 +143,16 @@ def sessions(name: str) -> list:
         return []
 
 
+def _tokens(name: str) -> dict | None:
+    """What agents spent in tokens on this box today, estimated (``mcp.usage``); None without the gateway."""
+    mcp = _mcp()
+    try:
+        return mcp.usage(name) if mcp is not None and hasattr(mcp, "usage") else None
+    except Exception:  # noqa: BLE001
+        log.exception("mcp.usage(%s) failed", name)
+        return None
+
+
 def _focus(box: Box) -> dict | None:
     """Who holds the screen: ``mcp.focus(box)``, the one shape every client reads."""
     mcp = _mcp()
@@ -343,6 +353,9 @@ async def _box_state(cfg: Config, box: Box) -> dict:
         "idle_sleep_default": box.idle_sleep_minutes is None,
         "show_pointer": box.show_pointer,
         "pace": box.pace,
+        "image_quality": box.image_quality,
+        "site_notes": mem["site_notes"],
+        "tokens": _tokens(box.name),
         "memory_mb": memory_used,
         "freed_mb": info.get("freed_mb") if asleep else None,
         "status": {**status, "up": status["display"] and status["browser"], "stopped": not runtime.wanted(box),
@@ -362,7 +375,7 @@ def _add_box(cfg: Config, item: dict) -> Box:
     try:
         if box.index > MAX_BOXES:
             raise ValueError(f"this installation is limited to {MAX_BOXES} boxes")
-        settings = {key: item[key] for key in ("autonomy", "idle_sleep_minutes", "show_pointer", "pace")
+        settings = {key: item[key] for key in ("autonomy", "idle_sleep_minutes", "show_pointer", "pace", "image_quality")
                     if key in item}
         if settings:
             box = config.update_box(cfg, box.name, **settings)
@@ -588,12 +601,12 @@ async def start_new(boxes: list[Box]) -> None:
     await _start_all(boxes)
 
 
-MEMORY_KEYS = ("notes", "sites")  # kept in the box's memory.json, not in config.toml
+MEMORY_KEYS = ("notes", "sites", "site_notes")  # kept in the box's memory.json, not in config.toml
 
 
 async def change_box(name: str, changes: dict) -> tuple[Config, Box]:
-    """Change ``purpose``, ``autonomy``, ``idle_sleep_minutes``, ``show_pointer``, ``pace``, and the box
-    memory's ``notes`` and ``sites``. ``KeyError`` when there is no such box, ``ValueError`` for a value that
+    """Change ``purpose``, ``autonomy``, ``idle_sleep_minutes``, ``show_pointer``, ``pace``, ``image_quality``,
+    and the box memory's ``notes``, ``sites`` and ``site_notes``. ``KeyError`` when there is no such box, ``ValueError`` for a value that
     is not valid (nothing is written then)."""
     settings = {k: v for k, v in changes.items() if k not in MEMORY_KEYS}
     remembered = {k: v for k, v in changes.items() if k in MEMORY_KEYS}
@@ -606,6 +619,8 @@ async def change_box(name: str, changes: dict) -> tuple[Config, Box]:
                 memory.clean_notes(remembered["notes"])
             if "sites" in remembered:
                 memory.clean_sites(remembered["sites"])
+            if "site_notes" in remembered:
+                memory.clean_site_notes(remembered["site_notes"])
         box = config.update_box(cfg, name, **settings) if settings else cfg.boxes[name]
         if settings:
             config.save(cfg)
@@ -649,10 +664,11 @@ async def create_box(request: web.Request) -> web.Response:
 async def update_box(request: web.Request) -> web.Response:
     """``PATCH``: change ``purpose``, ``autonomy`` ("ask" or "full"), ``idle_sleep_minutes`` (a number;
     0 never sleeps; null goes back to the installation's default), ``show_pointer`` (true or false),
-    ``pace`` ("natural" or "fast"), ``notes`` (text) or ``sites`` (list of domains). Only the keys sent change."""
+    ``pace`` ("natural" or "fast"), ``image_quality`` ("low", "normal" or "high"), ``notes`` (text), ``sites`` (list
+    of domains) or ``site_notes`` ({domain: text}). Only the keys sent change."""
     _need(request, mutate=True)
     body = await _body(request)
-    allowed = {"purpose", "autonomy", "idle_sleep_minutes", "show_pointer", "pace", *MEMORY_KEYS}
+    allowed = {"purpose", "autonomy", "idle_sleep_minutes", "show_pointer", "pace", "image_quality", *MEMORY_KEYS}
     unknown = sorted(set(body) - allowed)
     if unknown or not body:
         return _error(400, f"send any of {', '.join(sorted(allowed))}"

@@ -73,10 +73,16 @@ box keeps a small memory that every agent reads:
   page and without waking a sleeping box. It checks again when the box wakes up and otherwise at most once an
   hour. When a site needs you, the box's card says **Sign in again** and agents tell you before they start.
 
+- **Site notes**: one short note per site that an agent gets the first time it opens that site in a session,
+  for example `accounts.google.com: sign in as ana@example.com with the password saved in the browser`. Agents
+  add them too (`box_note` with `scope: "site"`). Same rule as notes: never a password, code or token. Agents are
+  also told to check on screen that the selected account is the right one before confirming a sign-in.
+
 Edit sites and notes in the panel (**Settings** on the box's card), or from the command line:
 
 ```bash
 docker exec trumanbox trumanbox memory personal --sites "mail.google.com, github.com" --notes "Personal Gmail"
+docker exec trumanbox trumanbox memory personal --site-note accounts.google.com "Pick ana@example.com"
 docker exec trumanbox trumanbox memory personal          # what the box remembers, and its sign-ins
 ```
 
@@ -91,6 +97,48 @@ that long between steps, as models usually do, nothing is added. **Fast** adds n
 use natural on signed-in and sensitive sites and fast for local pages, documentation and bulk reading of public
 pages, and they may switch it themselves, for the box or for one action. Change it in **Settings** on the box's
 card. Details: [MCP.md](MCP.md#natural-pace).
+
+## Token use
+
+What an agent pays to drive a box is mostly page snapshots and images. TrumanBox keeps both small by default
+and leaves the full version one argument away:
+
+- `browser_snapshot` shows what is on screen (plus a little below), the headings of the rest of the page as an
+  outline, and cuts long lists after 10 items. `full: true` gives the whole page; `changes: true` only what
+  changed since the agent's last snapshot. The refs are the same either way.
+- After a click, typing or a key on a page the agent has a snapshot of, the result says in a few lines what
+  changed on it, so it often needs no new snapshot.
+- Screenshots are 1280 px on the long edge, as JPEG (**Normal**). `quality: "low"` is 1024 px, `"high"` the
+  full resolution PNG. An agent can capture one element (`target`) or a rectangle (`region`): sharper and
+  cheaper. `screen_capture` is the same, and `screen_click` takes coordinates on the image the agent got. Set
+  the box's default in **Settings** (**Screenshots for agents**).
+- The page is never resized for this: the person watching sees the same screen.
+
+Measured with the same 27 calls (open, snapshot, click, snapshot again, screenshot on five public pages, and
+one `screen_capture`), in tokens as a model counts them (text about 4 characters per token; images
+width x height / 750 after the API scales them down):
+
+| Page (public, Dec 2026) | Before | After | What changed most |
+|---|---:|---:|---|
+| Wikipedia article (Chile) | 412,562 | 13,683 | Snapshot 206,109 → 7,028: the article is 100 screens long |
+| News homepage (BBC) | 31,654 | 7,829 | Snapshots 11,601 → 3,499 and 18,232 → 2,913 |
+| GitHub repository page | 25,549 | 8,760 | Snapshot 20,827 → 4,509 |
+| GitHub sign-in form | 2,758 | 2,777 | Already small; the click now also says what changed (+408), so the second snapshot is not needed |
+| Hacker News front page | 26,445 | 4,857 | Snapshots 11,187 → 1,686 and 13,546 → 1,811 |
+| One screenshot (any page) | 1,623 | 1,317 | 1599x912 PNG → 1280x737 JPEG (bytes: 30 to 650 KB → 20 to 135 KB) |
+| One `screen_capture` | 1,548 | 1,414 | 1600x1000 PNG → 1280x800 JPEG |
+| **All 27 calls** | **500,553** | **39,357** | **−92 %** (without the Wikipedia article: 87,991 → 25,674, −71 %) |
+
+How the screenshot size was chosen: the same page captured at 1024, 1240, 1280 and 1600 px, in color and in
+grayscale, checked with OCR on a form, a sign-in page and a wide table. At 1280 px the text stays readable
+(93 to 96 % of the words OCR reads at full size on the table and sign-in page; 75 % on the form, which has
+few and tiny words) for 19 % fewer tokens; at 1024 px it drops to 38 % on the sign-in page. Grayscale costs the same tokens (they count pixels) and saved no
+bytes. Re-laying out the page at 1280x800 instead of scaling the image gave sharper text but more tokens
+(1,366) and changes what the person sees, so TrumanBox scales the image. If you prefer crisp text for agents
+at the same cost, set `TRUMANBOX_SCREEN=1280x800`: every box's screen, the viewer and RDP get smaller.
+
+The panel shows on each box's card an estimate of the tokens agents spent there today and the tools that
+spent most. Each tool result also carries its estimate in `_meta` (`trumanbox/tokens`), which agents do not see.
 
 ## Stop, start, revive
 

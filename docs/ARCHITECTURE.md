@@ -104,6 +104,7 @@ purpose = "Work accounts"
 autonomy = "ask"              # or "full"
 idle_sleep_minutes = 120      # optional: this box's own limit; 0 = this box never sleeps (and starts whole)
 show_pointer = false          # optional: written only when the agent's pointer is switched off for this box
+image_quality = "low"         # optional: screenshots for agents, "low", "normal" (default, not written) or "high"
 ```
 
 Every link and command TrumanBox prints starts with `public_scheme://public_host:public_port` (the port is
@@ -230,6 +231,7 @@ Agents start each session blind, so each box remembers, in `boxes/<name>/memory.
 ```json
 {"notes": "Personal Gmail\n- 2026-12-12: the bank asks for a code by SMS",
  "sites": ["mail.google.com", "bank.example.com"],
+ "site_notes": {"accounts.google.com": "Pick ana@example.com in the account chooser"},
  "visits": {"mail.google.com": {"last_used": 1765500000.0}},
  "logins": {"checked": 1765500000.0, "key": "<browser id or cookie file mtime>", "source": "browser",
             "sites": [{"site": "mail.google.com", "signed_in": true, "expires": 1782000000.0, "why": "..."}],
@@ -242,6 +244,11 @@ Agents start each session blind, so each box remembers, in `boxes/<name>/memory.
   one site. Text that looks like a secret is refused (`memory.secret_reason`: a 6-8 digit number, `password:`
   followed by a value with a digit or symbol, API key and JWT shapes, long random strings, private keys).
   Heuristics: they catch slips, they are not a guarantee.
+- **site_notes** (up to 40 sites, 500 characters each, the same checks) are one note per host. The person sets
+  them as `{site: text}` (`PATCH` `site_notes`, `trumanbox memory --site-note SITE TEXT`, the panel's box
+  settings, one `site: note` per line); agents with `box_note` `scope: "site"`. When a session first lands on a
+  host covered by a site note (the host or a parent domain), the `browser_*` result carries it, once per session
+  and note (`tools._site_notes`).
 - **visits** are learned: every successful `browser_*` result is scanned for `- Page URL:` lines and the host
   is remembered with the time (written at most every 10 minutes per host; the 40 most recent are kept).
   `seen_sites` is the visited hosts that had a sign-in at the last check, most recent first, plus the known
@@ -444,6 +451,7 @@ mcp.setup(app, *, runtime=None, secrets=None, manager=None) -> Gateway
                                    # functions that create and change boxes) in tests
 mcp.sessions(box_name)             # list[{"id", "client", "windows", "busy", "last_used", "has_focus"}]
 mcp.focus(box_name)                # {"who", "kind", "reason", "until", "session", "needs_person"} or None
+mcp.usage(box_name)                # {"tokens", "calls", "top"}: tokens agents spent on the box today, estimated
 await mcp.take_focus(box_name, who, minutes)    # a person entered (who: "viewer" or "rdp");
                                                 # minutes <= 0 gives the screen back
 await mcp.box_slept(box_name)      # the box went to sleep: stop its sessions' Playwright processes
@@ -554,6 +562,8 @@ and no boxes. With either credential:
  "boxes": [{
    "name": "work", "purpose": "Work accounts", "index": 1, "rdp_port": 3390,
    "notes": "Company Google account", "sites": ["mail.google.com"],
+   "site_notes": {"accounts.google.com": "Pick the company account"}, "image_quality": "normal",
+   "tokens": {"tokens": 48210, "calls": 63, "top": [{"tool": "browser_snapshot", "tokens": 30120}]},
    "seen_sites": [{"site": "mail.google.com", "last_used": "2026-12-12"}],
    "logins": [{"site": "mail.google.com", "state": "ok", "expires": "2027-06-30 00:13", "why": "sign-in cookie found"}],
    "logins_checked": "2026-12-12 10:40",
@@ -716,9 +726,9 @@ required `box` argument:
 | `box_create` | `{name, purpose?, autonomy?, pace?}` a new box, asleep until its first use, usable in the same session |
 | `box_update` | `{box, purpose?, autonomy?, pace?, idle_sleep_minutes?}` |
 | `box_sleep`, `box_wake` | `{box}` stop or start the box's browser; logins and open pages are kept |
-| `browser_*` | Everything `@playwright/mcp` exposes but `browser_run_code_unsafe`, filtered so a session only sees its own tabs and never the browser's credential pages |
+| `browser_*` | Everything `@playwright/mcp` exposes but `browser_run_code_unsafe`, filtered so a session only sees its own tabs and never the browser's credential pages. `browser_snapshot` is compact unless `full: true` (`changes: true`: a diff); `browser_take_screenshot` adds `quality` and `region` (docs/MCP.md, "Token use") |
 | `box_info` | Box name, purpose, `box_notes`, `sites`, `seen_sites`, `logins`, `logins_checked`, `secrets` (`[{name, sites}]`), autonomy, pace, paths, viewer URL, RDP address, state, who else is using it. Never wakes the box |
-| `box_note` | `{note?, site?, replace?}` add a dated line to the box's notes (or rewrite them) and/or a site. Refuses secrets (`note_refused`), `notes_full` past 2000 characters. Wakes nothing, opens no session |
+| `box_note` | `{note?, site?, replace?, scope?}` add a dated line to the box's notes (or rewrite them) and/or a site; with `scope: "site"`, `note` is about `site` only (`site_notes`, 500 characters per site; an empty note with `replace` removes it). Refuses secrets (`note_refused`), `notes_full` past 2000 characters. Wakes nothing, opens no session |
 | `box_secrets` | Names and sites of the box's secrets, never values. Wakes nothing, opens no session |
 | `box_fill_secret` | `{name, target, element?, pace?}` type a stored secret into a field (ref or CSS selector) key by key, only on the secret's sites → `{filled, field, origin, holds_value}`, never the value. Records a sensitive action; `vault_locked` while a passphrase vault is locked |
 | `box_request_secret` | `{name, site, note?}` ask the person for a secret: → `{url, ...}`, the panel's form filled in. Never a value. Wakes nothing, opens no session |
@@ -727,7 +737,7 @@ required `box` argument:
 | `box_focus` | `{action: "acquire" \| "release"}` bring this session's window to the front |
 | `box_exclusive` | `{action: "acquire" \| "release"}` rare: block other sessions |
 | `box_revive` | Restart whatever is down |
-| `screen_capture`, `screen_click`, `screen_type`, `screen_key`, `screen_scroll` | Real mouse and keyboard on the box screen (works when CDP does not) |
+| `screen_capture`, `screen_click`, `screen_type`, `screen_key`, `screen_scroll` | Real mouse and keyboard on the box screen (works when CDP does not). `screen_capture {quality?, full?}` is 1280 px JPEG by default; `screen_click` takes that image's pixels |
 
 Every tool result is scrubbed of stored secret values before it is sent ("Box secrets"; [MCP.md](MCP.md#box-secrets-opaque-output)).
 There is no tool that deletes or resets a box and none that reads a password or the token: both destroy saved
