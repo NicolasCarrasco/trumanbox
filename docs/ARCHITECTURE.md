@@ -54,7 +54,8 @@ says so in a `note` when the stored name differs.
 ## Data layout (`TRUMANBOX_DATA`, default `/data`)
 
 ```
-config.toml            boxes and settings (below)
+config.toml            boxes and settings (below), written by the panel and by agents' box_update
+settings.json          the person's settings (docs/settings.md): wins over config.toml, loses to TRUMANBOX_*
 secrets.json           0600: admin password hash, agent token, box tokens (SHA-256 only), per-box passwords,
                            signed-in panel sessions
 onboarding.json        which first steps were done (the checklist in the bay)
@@ -75,6 +76,7 @@ vault/key                  0600: the key of every value (or TRUMANBOX_VAULT_KEY_
 vault/_key.json            0600, only with a passphrase: that key wrapped (scrypt/PBKDF2), KDF salt, link key, auto-lock
 vault/_requests.json       0600: agents' open requests for a secret (box_request_secret), never a value
 events/<box>.json          0600: the box's last 200 sensitive actions (a secret filled, a form sent after it)
+activity/<epoch ms>.jsonl  0600 (dir 0700): the activity log, one line per MCP tool call, no content; see "Activity log"
 ```
 
 The daemon itself logs to stderr (`docker logs trumanbox`). Pid files and generated xrdp configuration live
@@ -344,6 +346,32 @@ argument of the navigate, click and type tools. At `natural` the gateway pauses 
 would (`trumanbox/mcp/pace.py`, numbers in [MCP.md](MCP.md#natural-pace)); `TRUMANBOX_PACE=fast` turns it off
 for every box. Saved in `config.toml` only when it is `"fast"`.
 
+## Settings file
+
+`trumanbox/settings.py` declares every setting once (`SPEC`: key, type, default, limits, environment variable,
+per box, readable by agents, security, when it applies). From that table come the JSON Schema
+(`docs/settings.schema.json`, checked by a test), the panel's form, `trumanbox settings` and the defaults. Order:
+`TRUMANBOX_*` > `settings.json` `boxes.<box>` > `settings.json` > `config.toml` > default. `config.load()` puts
+settings.json's values over config.toml's (`screen`, `idle_sleep_minutes`, `memory_pressure_percent`, and the pinned
+box fields `pace`, `autonomy`, `show_pointer`, `idle_sleep_minutes`) and `config.save()` writes back what config.toml
+had, so a pinned value never lands in config.toml. `config.update_box` raises `config.Pinned` (HTTP `409`, MCP
+`setting_pinned`) for a pinned field. The file is read again when its size or modification time changes; nothing
+in it can stop the daemon (unknown keys warn, wrong values fall back, all logged once per version of the file). A
+module that owns a new setting adds one `Setting` to `SPEC` (or calls `settings.register`) and reads it with
+`settings.get(key, box)`.
+
+## Activity log
+
+`trumanbox/activity.py`. `mcp/http.py` adds a done-callback to every `tools/call` task, which writes one line with
+`activity.record`: `time, box, session, client, tool, origin, role, secret, files, action, pace, result, code, ms,
+tokens`, built field by field from closed vocabularies (the origin from `browser_navigate`'s `url` or the result's
+`Page URL:`, reduced to scheme, host and port; the role is a word from `ROLES` found in the element's description;
+the secret's name only for `box_fill_secret` and `box_request_secret`). Nothing else from the arguments or the
+result is read. Each line goes through the stored-secret scrubber, then one `write` on an `O_APPEND` file under a
+lock. Files rotate at `activity.max_mb / 8`; the oldest go past `activity.max_mb` in total or `activity.max_days`
+in age (checked on rotation, every minute while writing, and every 10 minutes from the daemon). Readers hold at most
+one file in memory.
+
 ## Python package
 
 ```
@@ -489,7 +517,13 @@ mcp.BoxError                       # tool failure with a stable .code (docs/MCP.
 | `DELETE /api/boxes/<box>/vault/<name>` | cookie | Delete a secret. `404` when there is none |
 | `DELETE /api/boxes/<box>/secret-requests/<name>` | cookie | Dismiss an agent's request for a secret. `404` when there is none. Storing the secret also clears it |
 | `GET /api/boxes/<box>/events?limit=50` | cookie | The box's sensitive actions, newest first: `{box, events: [{at, kind, secret, origin, who, field}]}` |
-| `GET /api/vault`, `PATCH /api/vault` | cookie | Vault passphrase state `{passphrase, locked, auto_lock_minutes, locks_at}`; PATCH `{auto_lock_minutes}` |
+| `GET /api/vault`, `PATCH /api/vault` | cookie | Vault passphrase state `{passphrase, locked, auto_lock_minutes, auto_lock_fixed, locks_at}`; PATCH `{auto_lock_minutes}` (`auto_lock_fixed`: settings.json or the environment set it, and that wins) |
+| `GET /api/settings` | cookie | `{path, exists, text, problems: [{level, key, message}], spec: [...], schema_url, effective: {key: {value, source}}, boxes: {box: {key: {value, source}}}}`. `source` is `env`, `box`, `file`, `config` or `default` |
+| `PUT /api/settings` | cookie | `{text}` replaces the file, or `{set: {key: value}, unset: [key], box?}` changes keys. `400 {error, problems}` and nothing written when a value is wrong; unknown keys are kept (warnings). The answer is the document of `GET` |
+| `POST /api/settings/validate` | cookie | `{text}` → `{ok, problems}`, nothing written |
+| `GET /api/activity?box=&agent=&tool=&errors=1&since=2h&limit=200` | cookie | `{entries: [line, newest first], agents, tools, enabled, max_mb, max_days, size_bytes, files}` |
+| `GET /api/activity.jsonl` (same filters) | cookie | The matching lines, oldest first, as a download |
+| `DELETE /api/activity?box=` | cookie | Delete every line, or one box's → `{ok, removed}` |
 | `POST /api/vault/unlock`, `POST /api/vault/lock` | cookie | `{passphrase, auto_lock_minutes?}` unlock (`403` wrong passphrase, `429` after 10 wrong in 5 min) / lock now |
 | `GET /viewer/<box>` + `WS /api/boxes/<box>/vnc` | cookie | noVNC on the box's screen. Without the cookie the page redirects to `/?next=/viewer/<box>` |
 | `POST /mcp` (and `GET`/`DELETE` where the protocol version needs them) | bearer | MCP Streamable HTTP: the one server for every box ([MCP.md](MCP.md)) |
@@ -661,6 +695,8 @@ forms are kept on purpose: other clients read the JSON one. Tools read `mcp__tru
 | `token [--rotate]` | Print (or replace) the agent token |
 | `token add <box...> [--label L] [--json]`, `token list [--json]`, `token revoke <id>` | Box tokens: make one (printed once, with the connect commands), list them (never the token), revoke one |
 | `secret set <box> <name> (--site ORIGIN ... \| --any-site) [--stdin]`, `secret link <box> <name> (--site ... \| --any-site) --from COMMAND [--shell] [--env-file F] [--json-field F] [--no-check]`, `secret list [box] [--json]`, `secret rm <box> <name>` | Box secrets. `set` reads the value from standard input (final newline dropped) or a hidden prompt typed twice; never from an argument. `link` stores the command and runs it once to check it. Nothing prints a value |
+| `settings show [--box B] [--json]`, `settings get <key> [--box B]`, `settings set <key> <value> [--box B]`, `settings unset <key> [--box B]`, `settings path`, `settings validate [FILE] [--json]` | settings.json, directly on the file (works with the daemon stopped; the daemon reads it again when it changes). `validate` exits 1 on errors |
+| `activity [--box B] [--agent A] [--tool T] [--errors] [--since 2h] [--limit N] [--follow] [--json]` | The activity log, oldest of the selection first; `--follow` keeps printing new lines |
 | `passwd [--stdin]` | Set the admin password; signs everyone out of the panel |
 | `setup` | First-run setup without the browser wizard, below |
 | `connect-info [--json]` | How to reach every box, below |
@@ -727,7 +763,7 @@ required `box` argument:
 | `box_update` | `{box, purpose?, autonomy?, pace?, idle_sleep_minutes?}` |
 | `box_sleep`, `box_wake` | `{box}` stop or start the box's browser; logins and open pages are kept |
 | `browser_*` | Everything `@playwright/mcp` exposes but `browser_run_code_unsafe`, filtered so a session only sees its own tabs and never the browser's credential pages. `browser_snapshot` is compact unless `full: true` (`changes: true`: a diff); `browser_take_screenshot` adds `quality` and `region` (docs/MCP.md, "Token use") |
-| `box_info` | Box name, purpose, `box_notes`, `sites`, `seen_sites`, `logins`, `logins_checked`, `secrets` (`[{name, sites}]`), autonomy, pace, paths, viewer URL, RDP address, state, who else is using it. Never wakes the box |
+| `box_info` | Box name, purpose, `box_notes`, `sites`, `seen_sites`, `logins`, `logins_checked`, `secrets` (`[{name, sites}]`), autonomy, pace, `settings` (the values agents may read, never a security setting), paths, viewer URL, RDP address, state, who else is using it. Never wakes the box |
 | `box_note` | `{note?, site?, replace?, scope?}` add a dated line to the box's notes (or rewrite them) and/or a site; with `scope: "site"`, `note` is about `site` only (`site_notes`, 500 characters per site; an empty note with `replace` removes it). Refuses secrets (`note_refused`), `notes_full` past 2000 characters. Wakes nothing, opens no session |
 | `box_secrets` | Names and sites of the box's secrets, never values. Wakes nothing, opens no session |
 | `box_fill_secret` | `{name, target, element?, pace?}` type a stored secret into a field (ref or CSS selector) key by key, only on the secret's sites → `{filled, field, origin, holds_value}`, never the value. Records a sensitive action; `vault_locked` while a passphrase vault is locked |
@@ -756,7 +792,7 @@ Rules carried over from the private original, which the tests must keep proving:
   `Target.targetInfoChanged`), refusing reads, scripts and input on it until it is gone. `screen_*` calls refuse
   while any tab shows saved credentials (`credentials_page_open`), and one that brings such a page up gets it
   closed and the clipboard emptied (`page_not_allowed`). `browser_file_upload` refuses the profile and state
-  directories; `browser_run_code_unsafe` is not listed (`session.HIDDEN_TOOLS`, `TRUMANBOX_ALLOW_RUN_CODE=1`).
+  directories; `browser_run_code_unsafe` is not listed (`session.hidden_tools()`; the setting `allow_run_code`).
   The person, through the viewer or RDP, opens all of them: no browser policy is used.
 - The screen has one focus holder at a time, and it expires. `box_focus` and `box_view` hold it for
   `focus_minutes` (10). A `screen_*` call holds it only while it runs, plus 5 s for the same session's next

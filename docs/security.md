@@ -97,6 +97,15 @@ to do so only when you ask. Change it in the panel: **Settings** on the box's ca
 - **Anyone with a box's RDP password** sees and controls that box's screen. RDP and the viewer show the same
   screen the agent uses.
 
+## What is written down about agents' work
+
+The [activity log](settings.md#activity-log) keeps one line per tool call so you can trace what an agent did: time,
+box, agent, tool, the site's origin (`https://mail.example.com`, never a path or query), the result and how long it
+took. It never keeps typed text, form values, secret values, page text, snapshots, screenshots, element labels,
+full URLs, cookies or upload paths, and every line goes through the box-secret scrubber before it is written. It
+is capped at 15 MB and 7 days by default, lives in `/data/activity/` (readable only by TrumanBox's user), and can be
+turned off for one box or all (`activity.enabled`). Agents cannot read it or change its settings.
+
 ## One token per agent
 
 The agent token that the panel and the installer show reaches every box: whoever holds it can drive all of

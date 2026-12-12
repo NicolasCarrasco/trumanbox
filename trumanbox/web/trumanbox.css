@@ -3047,3 +3047,214 @@ html:has(.viewer-page) {
   overflow-wrap: anywhere;
 }
 .alert-line > span { flex: 1 1 200px; }
+
+/* ---------- settings (#settings) ---------- */
+
+.conf,
+.activity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+}
+
+.conf .card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s5);
+}
+
+.conf h2 {
+  font-size: 1.05rem;
+}
+
+.conf-form-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.conf-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 280px);
+  gap: var(--s4);
+  align-items: start;
+  padding: var(--s3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.conf-what p {
+  margin: var(--s1) 0 0;
+}
+
+.conf-what .label {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: 0;
+}
+
+.conf-input {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.conf-input .input {
+  width: 100%;
+}
+
+.conf-input .input.short {
+  width: 140px;
+}
+
+.conf-check {
+  width: 22px;
+  height: 22px;
+  margin: var(--s2) 0;
+  accent-color: var(--accent);
+}
+
+.conf-tag {
+  padding: 1px var(--s2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r1);
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.conf-source {
+  color: var(--faint);
+}
+
+.conf-source .link-btn {
+  margin-left: var(--s2);
+}
+
+.conf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.conf-raw {
+  min-height: 320px;
+  tab-size: 2;
+}
+
+.conf-problem-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: var(--s2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.86rem;
+}
+
+.conf-problem-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+
+.conf-problem-list .bad {
+  color: var(--bad);
+}
+
+.conf-problem-list .warn {
+  color: var(--warn);
+}
+
+.conf-problems .ok {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ok);
+}
+
+@media (max-width: 640px) {
+  .conf-row {
+    grid-template-columns: 1fr;
+  }
+
+  .conf-input {
+    justify-content: flex-start;
+  }
+}
+
+/* ---------- activity (#activity) ---------- */
+
+.activity-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s3);
+}
+
+.activity-filter .select {
+  min-width: 170px;
+}
+
+.activity-errors {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  font-size: 0.9rem;
+}
+
+.activity-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface);
+}
+
+.activity-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.activity-table th,
+.activity-table td {
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.activity-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.activity-table td.num {
+  text-align: right;
+}
+
+.activity-table tr.is-error td {
+  background: var(--bad-soft);
+}
+
+.activity-table .bad-pill {
+  color: var(--bad);
+  font-family: var(--mono);
+}
+
+.activity-extra {
+  display: block;
+}
+
+.activity-empty {
+  padding: var(--s5);
+  text-align: center;
+}

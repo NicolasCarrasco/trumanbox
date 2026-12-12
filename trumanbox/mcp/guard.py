@@ -43,8 +43,9 @@ _CREDENTIAL_PAGES = ("chrome://password-manager", "chrome://settings/passwords",
 
 
 def _extra_allowed() -> tuple[str, ...]:
-    raw = os.environ.get("TRUMANBOX_AGENT_ALLOW_PAGES", "")
-    return tuple(p.strip().lower().rstrip("/") for p in raw.split(",") if p.strip())
+    """The setting ``agent_allow_pages`` (settings.json, or TRUMANBOX_AGENT_ALLOW_PAGES separated by commas)."""
+    from .. import settings
+    return tuple(p.strip().lower().rstrip("/") for p in settings.get("agent_allow_pages") if p.strip())
 
 
 def _normal(url: str) -> str:

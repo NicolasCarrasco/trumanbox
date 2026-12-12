@@ -56,7 +56,13 @@ PLAYWRIGHT_CAPS = os.environ.get("TRUMANBOX_PLAYWRIGHT_CAPS", "vision,pdf")
 # Playwright tools agents do not get. browser_run_code_unsafe runs its code in the Playwright MCP process, not in
 # the page: a few lines reach Node's own modules from there, and with them every file the TrumanBox service can
 # read (other boxes' profiles, the vault's key). TRUMANBOX_ALLOW_RUN_CODE=1 lists it again, for trusted agents.
-HIDDEN_TOOLS = frozenset() if os.environ.get("TRUMANBOX_ALLOW_RUN_CODE") == "1" else frozenset({"browser_run_code_unsafe"})
+HIDDEN_TOOLS = frozenset({"browser_run_code_unsafe"})  # offered only with the setting allow_run_code
+
+
+def hidden_tools() -> frozenset:
+    """Playwright tools agents are not offered now (settings.json ``allow_run_code``, TRUMANBOX_ALLOW_RUN_CODE)."""
+    from .. import settings
+    return frozenset() if settings.get("allow_run_code") else HIDDEN_TOOLS
 CHILD_INIT = {"protocolVersion": "2025-06-18", "capabilities": {},
               "clientInfo": {"name": "trumanbox", "version": "1"}}
 
@@ -224,34 +230,36 @@ class Catalog:
     async def get(self) -> dict:
         """``{"version", "tools"}``. Starts a throwaway child (no browser) only on a cache miss."""
         argv, version = playwright_command()
+        if not (self._data and self._data.get("version") == version):
+            async with self._lock:
+                await self._load(argv, version)
+        hidden = hidden_tools()
+        return {**self._data, "tools": [t for t in self._data["tools"] if t.get("name") not in hidden]}
+
+    async def _load(self, argv: list, version: str) -> None:
         if self._data and self._data.get("version") == version:
-            return self._data
-        async with self._lock:
-            if self._data and self._data.get("version") == version:
-                return self._data
-            path = self._path(version)
+            return
+        path = self._path(version)
+        try:
+            data = json.loads(path.read_text())
+            if data.get("version") != version or not data.get("tools"):
+                raise ValueError
+        except (OSError, ValueError):
+            log.info("listing the tools of @playwright/mcp %s (first use)", version)
+            child = await Child.start([*argv, "--caps", PLAYWRIGHT_CAPS])
             try:
-                data = json.loads(path.read_text())
-                if data.get("version") != version or not data.get("tools"):
-                    raise ValueError
-            except (OSError, ValueError):
-                log.info("listing the tools of @playwright/mcp %s (first use)", version)
-                child = await Child.start([*argv, "--caps", PLAYWRIGHT_CAPS])
-                try:
-                    reply = await child.request("tools/list", {}, timeout=60)
-                finally:
-                    await child.kill()
-                data = {"version": version, "tools": reply["result"]["tools"]}
-                try:
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    tmp = path.with_suffix(".tmp")
-                    tmp.write_text(json.dumps(data))
-                    tmp.replace(path)
-                except OSError:
-                    pass
-            data = {**data, "tools": [t for t in data["tools"] if t.get("name") not in HIDDEN_TOOLS]}
-            self._data = data
-            return data
+                reply = await child.request("tools/list", {}, timeout=60)
+            finally:
+                await child.kill()
+            data = {"version": version, "tools": reply["result"]["tools"]}
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(data))
+                tmp.replace(path)
+            except OSError:
+                pass
+        self._data = data
 
     async def tool(self, name: str) -> dict | None:
         for t in (await self.get())["tools"]:

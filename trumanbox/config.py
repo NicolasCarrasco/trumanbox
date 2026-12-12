@@ -4,6 +4,7 @@ Every part of TrumanBox reads boxes through this module. See docs/ARCHITECTURE.m
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -37,6 +38,10 @@ MIGRATIONS = {
 
 class NewerData(Exception):
     """The data directory was written by a newer TrumanBox than this one."""
+
+
+class Pinned(ValueError):
+    """The setting is fixed for this box in settings.json: the panel and agents cannot change it."""
 
 
 def data_dir() -> Path:
@@ -109,6 +114,9 @@ class Config:
     session_idle_minutes: int = 20  # an MCP session with windows ends after this long without a call
     idle_sleep_minutes: int = 30  # a box nobody uses for this long stops its browser; 0 disables
     memory_pressure_percent: int = 80  # above this share of the container's memory, idle boxes sleep; 0 disables
+    # What settings.json put over config.toml: (box name or "", field) -> the value config.toml had. ``save``
+    # writes those back, so a value pinned in settings.json is never copied into config.toml.
+    overlaid: dict = field(default_factory=dict, repr=False, compare=False)
 
     @property
     def public_url(self) -> str:
@@ -178,6 +186,13 @@ def _parse(raw: dict, environment: bool = True) -> Config:
                 "memory_pressure_percent"):
         if key in raw:
             setattr(cfg, key, int(raw[key]))
+    if environment:  # settings.json wins over config.toml, the environment over both (trumanbox/settings.py)
+        from . import settings
+        for key in FILE_KEYS:
+            value = settings.file_value(key)
+            if value is not settings._UNSET and value != getattr(cfg, key):
+                cfg.overlaid[("", key)] = getattr(cfg, key)
+                setattr(cfg, key, value)
     for env, key, cast in (
         ("TRUMANBOX_BIND", "bind", str),
         ("TRUMANBOX_PUBLIC_SCHEME", "public_scheme", str),
@@ -202,7 +217,34 @@ def _parse(raw: dict, environment: bool = True) -> Config:
                               pace=s.get("pace") if s.get("pace") in PACES else "natural",
                               image_quality=s.get("image_quality") if s.get("image_quality") in QUALITIES
                               else "normal")
+        if environment:
+            cfg.boxes[name] = _pin(cfg, cfg.boxes[name])
     return cfg
+
+
+# Installation-wide keys of config.toml that settings.json may also hold.
+FILE_KEYS = ("screen", "idle_sleep_minutes", "memory_pressure_percent")
+BOX_FIELDS = ("pace", "autonomy", "show_pointer", "idle_sleep_minutes", "image_quality")
+
+
+def _pin(cfg: Config, box: Box) -> Box:
+    """The box with the values settings.json pins for it (``"boxes": {"<name>": {...}}``)."""
+    from . import settings
+    pins = {k: v for k, v in settings.pinned(box.name).items() if k in BOX_FIELDS}
+    for key, value in pins.items():
+        if getattr(box, key) != value:
+            cfg.overlaid.setdefault((box.name, key), getattr(box, key))
+    return replace(box, **pins) if pins else box
+
+
+def screen_of(cfg: Config, box: Box | None) -> str:
+    """The screen size of a box: settings.json's ``boxes.<name>.screen``, else the installation's."""
+    if box is not None:
+        from . import settings
+        value, source = settings.resolve("screen", box.name)
+        if source == "box":
+            return value
+    return cfg.screen
 
 
 def _q(value: str) -> str:
@@ -210,6 +252,7 @@ def _q(value: str) -> str:
 
 
 def save(cfg: Config) -> None:
+    cfg = _own(cfg)
     lines = [
         f"schema = {SCHEMA}",
         f"screen = {_q(cfg.screen)}",
@@ -244,6 +287,23 @@ def save(cfg: Config) -> None:
     tmp.replace(p)
 
 
+def _own(cfg: Config) -> Config:
+    """``cfg`` with the values config.toml had where settings.json put its own over them (``overlaid``)."""
+    if not cfg.overlaid:
+        return cfg
+    own = replace(cfg, boxes=dict(cfg.boxes), overlaid={})
+    for (name, key), value in cfg.overlaid.items():
+        if not name:
+            from . import settings
+            if getattr(own, key) == settings.file_value(key):  # unchanged since it was loaded
+                setattr(own, key, value)
+        elif name in own.boxes:
+            from . import settings
+            if settings.pinned(name).get(key, settings._UNSET) == getattr(own.boxes[name], key):
+                own.boxes[name] = replace(own.boxes[name], **{key: value})
+    return own
+
+
 def slug(name: str) -> str:
     """The name a box is stored under: ``"My Shop"`` is ``my-shop``. It may still not be a valid name."""
     return re.sub(r"\s+", "-", name.strip()).lower()
@@ -254,8 +314,14 @@ def add_box(cfg: Config, name: str, purpose: str = "") -> Box:
         raise ValueError("box names are lowercase letters, digits and dashes, starting with a letter")
     if name in cfg.boxes:
         raise ValueError(f"box {name!r} already exists")
-    box = Box(name=name, index=cfg.next_index(), purpose=purpose)
-    cfg.boxes[name] = box
+    from . import settings
+    defaults = {}  # settings.json's top-level pace, autonomy and show_pointer are the defaults of new boxes
+    for key in ("pace", "autonomy", "show_pointer", "image_quality"):
+        value = settings.file_value(key)
+        if value is not settings._UNSET:
+            defaults[key] = value
+    box = Box(name=name, index=cfg.next_index(), purpose=purpose, **defaults)
+    box = cfg.boxes[name] = _pin(cfg, box)
     return box
 
 
@@ -267,6 +333,13 @@ def update_box(cfg: Config, name: str, *, purpose=_UNSET, autonomy=_UNSET, idle_
     """Change a box's settings in ``cfg`` (validated; the caller saves). ``idle_sleep_minutes=None``
     goes back to the installation's default."""
     box = cfg.boxes[name]
+    from . import settings
+    pins = settings.pinned(name)
+    for key, value in (("autonomy", autonomy), ("idle_sleep_minutes", idle_sleep_minutes),
+                       ("show_pointer", show_pointer), ("pace", pace), ("image_quality", image_quality)):
+        if value is not _UNSET and key in pins and value != pins[key]:
+            raise Pinned(f"{key} of box {name} is fixed in settings.json (boxes.{name}.{key} = "
+                         f"{json.dumps(pins[key])}); the person changes it there")
     changes: dict = {}
     if purpose is not _UNSET:
         if not isinstance(purpose, str):

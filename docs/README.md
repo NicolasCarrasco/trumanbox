@@ -12,6 +12,7 @@ Short, task-first pages. Start at the top; stop when your agent is working.
 | [Box secrets](secrets.md) | Values an agent fills in by name without seeing them: an ID number, a password. Linked to 1Password, Bitwarden, pass and others |
 | [RDP](rdp.md) | Open a box's screen with a remote desktop client |
 | [Boxes](boxes.md) | Create, stop, delete, back up; autonomy and sleep; where the data lives |
+| [Settings and activity log](settings.md) | `settings.json`: every setting, per box, from the panel, the CLI or the file; what agents did, call by call, without content |
 | [Updating](updating.md) | Update (your agent can do it), pin a version, go back |
 | [Remote access](remote-access.md) | Reach TrumanBox from another machine without exposing it |
 | [Troubleshooting](troubleshooting.md) | Something is down or refuses to connect |

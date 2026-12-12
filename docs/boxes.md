@@ -274,7 +274,9 @@ a new address; that is their decision, not something a backup can carry.
 
 ## Settings
 
-Set these with `-e` on `docker run` (or under `environment:` in Compose):
+Most settings also live in a file you can edit from the panel (**Settings**), with `trumanbox settings`, or by
+hand: see [settings.md](settings.md), which also covers the activity log. The environment variables below win over
+the file. Set them with `-e` on `docker run` (or under `environment:` in Compose):
 
 | Variable | Default | What |
 |---|---|---|

@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import WSMsgType, web
 
-from . import __version__, alerts, config, logins, memory, onboarding, runtime, secrets, vault
+from . import __version__, activity, alerts, config, logins, memory, onboarding, runtime, secrets, settings, vault
 from .config import Config, Box
 
 log = logging.getLogger("trumanbox.api")
@@ -375,10 +375,11 @@ def _add_box(cfg: Config, item: dict) -> Box:
     try:
         if box.index > MAX_BOXES:
             raise ValueError(f"this installation is limited to {MAX_BOXES} boxes")
-        settings = {key: item[key] for key in ("autonomy", "idle_sleep_minutes", "show_pointer", "pace", "image_quality")
-                    if key in item}
-        if settings:
-            box = config.update_box(cfg, box.name, **settings)
+        pins = settings.pinned(box.name)  # what settings.json fixes for this name wins over the request
+        given = {key: item[key] for key in ("autonomy", "idle_sleep_minutes", "show_pointer", "pace", "image_quality")
+                 if key in item and key not in pins}
+        if given:
+            box = config.update_box(cfg, box.name, **given)
     except ValueError:
         del cfg.boxes[box.name]
         raise
@@ -404,7 +405,7 @@ async def middleware(request: web.Request, handler):
             return _error(exc.status, exc.reason or "error")
         raise
     except (runtime.BoxError, ValueError) as exc:
-        status = 503 if isinstance(exc, runtime.BoxError) else 400
+        status = 503 if isinstance(exc, runtime.BoxError) else 409 if isinstance(exc, config.Pinned) else 400
         return _error(status, str(exc))
     except Exception:  # noqa: BLE001
         log.exception("%s %s failed", request.method, request.path)
@@ -560,6 +561,7 @@ async def state(request: web.Request) -> web.Response:
                   "public_port": cfg.public_port, "public_url": cfg.public_url, "people_url": cfg.people_url,
                   "password_generated": secrets.password_generated(), "onboarding": onboarding.state(),
                   "public_rdp_base": cfg.public_rdp_base, "idle_sleep_minutes": cfg.idle_sleep_minutes,
+                  "locale": settings.get("locale"),
                   "memory_mb": round(sum(used), 1) if used else None,
                   "memory": {**runtime.container_memory(), "pressure_percent": cfg.memory_pressure_percent},
                   # what agents asked the person to store (box_request_secret): for the panel only
@@ -608,7 +610,7 @@ async def change_box(name: str, changes: dict) -> tuple[Config, Box]:
     """Change ``purpose``, ``autonomy``, ``idle_sleep_minutes``, ``show_pointer``, ``pace``, ``image_quality``,
     and the box memory's ``notes``, ``sites`` and ``site_notes``. ``KeyError`` when there is no such box, ``ValueError`` for a value that
     is not valid (nothing is written then)."""
-    settings = {k: v for k, v in changes.items() if k not in MEMORY_KEYS}
+    fields = {k: v for k, v in changes.items() if k not in MEMORY_KEYS}
     remembered = {k: v for k, v in changes.items() if k in MEMORY_KEYS}
     async with _config_lock:
         cfg = config.load()
@@ -621,8 +623,8 @@ async def change_box(name: str, changes: dict) -> tuple[Config, Box]:
                 memory.clean_sites(remembered["sites"])
             if "site_notes" in remembered:
                 memory.clean_site_notes(remembered["site_notes"])
-        box = config.update_box(cfg, name, **settings) if settings else cfg.boxes[name]
-        if settings:
+        box = config.update_box(cfg, name, **fields) if fields else cfg.boxes[name]
+        if fields:
             config.save(cfg)
         if remembered:
             memory.update(box, **remembered)
@@ -936,6 +938,126 @@ async def box_events(request: web.Request) -> web.Response:
     return _json({"box": box.name, "events": alerts.recent(box.name, limit)})
 
 
+# ---------------------------------------------------------------- settings.json (trumanbox/settings.py)
+#
+# The person's, through the panel session only: an agent token gets 401 on every route here, and agents
+# read what concerns them in box_info.
+
+def _settings_doc() -> dict:
+    loaded = settings.load()
+    cfg = config.load()
+    return {"path": str(settings.path()), "exists": loaded.exists, "text": loaded.text,
+            "problems": loaded.problems, "spec": settings.spec_doc(), "schema_url": settings.SCHEMA_URL,
+            "effective": settings.effective(),
+            "boxes": {name: settings.effective(name) for name in sorted(cfg.boxes)}}
+
+
+async def get_settings(request: web.Request) -> web.Response:
+    _need(request)
+    return _json(_settings_doc())
+
+
+async def put_settings(request: web.Request) -> web.Response:
+    """``PUT /api/settings``: ``{"text": "<the whole file>"}``, or ``{"set": {key: value}, "unset": [key],
+    "box": name?}`` for single keys. Nothing is written when anything has an error (``400`` with
+    ``problems``); unknown keys are warnings and are kept."""
+    _need(request, mutate=True)
+    body = await _body(request)
+    try:
+        if "text" in body:
+            if not isinstance(body["text"], str) or len(body["text"]) > 256 * 1024:
+                return _error(400, "text is the whole file, as a text (at most 256 KB)")
+            settings.write_text(body["text"])
+        else:
+            box = body.get("box")
+            if box is not None and (not isinstance(box, str) or box not in config.load().boxes):
+                return _error(400, "box is the name of a box")
+            changes = body.get("set") or {}
+            gone = body.get("unset") or []
+            if not isinstance(changes, dict) or not isinstance(gone, list) or not (changes or gone):
+                return _error(400, "send text, or set (an object) and/or unset (a list of keys)")
+            for key in changes:  # every value is checked before anything is written
+                spec = settings.BY_KEY.get(key)
+                if spec is None:
+                    raise settings.Invalid(f"unknown setting {key}")
+                settings.check(spec, changes[key])
+            for key, value in changes.items():
+                settings.set_value(key, value, box)
+            for key in gone:
+                settings.unset_value(str(key), box)
+    except settings.Invalid as exc:
+        return _error(400, str(exc), problems=settings.check_document(body["text"]).problems
+                      if isinstance(body.get("text"), str) else [])
+    log.info("settings.json changed from the panel")
+    return _json({"ok": True, **_settings_doc()})
+
+
+async def validate_settings(request: web.Request) -> web.Response:
+    """``POST /api/settings/validate`` ``{"text"}``: the problems of a file, without writing it."""
+    _need(request, mutate=True)
+    body = await _body(request)
+    if not isinstance(body.get("text"), str):
+        return _error(400, "text is the whole file, as a text")
+    problems = settings.check_document(body["text"]).problems
+    return _json({"ok": not any(p["level"] == "error" for p in problems), "problems": problems})
+
+
+# ---------------------------------------------------------------- activity log (trumanbox/activity.py)
+
+def _activity_filters(request: web.Request) -> dict:
+    q = request.query
+    box = q.get("box") or None
+    if box is not None and not config.NAME_RE.match(box):
+        raise ValueError("box is a box name")
+    return {"box": box, "agent": (q.get("agent") or "")[:120] or None, "tool": (q.get("tool") or "")[:64] or None,
+            "errors": q.get("errors") in ("1", "true", "yes"), "since": activity.parse_since(q.get("since"))}
+
+
+async def get_activity(request: web.Request) -> web.Response:
+    """``GET /api/activity?box=&agent=&tool=&errors=1&since=10m&limit=200``: newest first."""
+    _need(request)
+    try:
+        limit = max(1, min(2000, int(request.query.get("limit", "200"))))
+    except ValueError:
+        return _error(400, "limit is a number")
+    found = await asyncio.get_running_loop().run_in_executor(
+        None, lambda: activity.query(limit=limit, **_activity_filters(request)))
+    return _json({**found, **activity.status()})
+
+
+async def download_activity(request: web.Request) -> web.StreamResponse:
+    """``GET /api/activity.jsonl`` (same filters): the matching lines, oldest first, as a file."""
+    _need(request)
+    filters = _activity_filters(request)
+    response = web.StreamResponse(headers={
+        "Content-Type": "application/x-ndjson; charset=utf-8",
+        "Content-Disposition": f'attachment; filename="trumanbox-activity{"-" + filters["box"] if filters["box"] else ""}.jsonl"',
+        "Cache-Control": "no-store"})
+    await response.prepare(request)
+    batch: list[str] = []
+    for line in activity.default().lines(newest_first=False):
+        if activity.matches(line, **filters):
+            batch.append(json.dumps(line, ensure_ascii=False, separators=(",", ":")))
+            if len(batch) >= 500:
+                await response.write(("\n".join(batch) + "\n").encode())
+                batch = []
+    if batch:
+        await response.write(("\n".join(batch) + "\n").encode())
+    await response.write_eof()
+    return response
+
+
+async def clear_activity(request: web.Request) -> web.Response:
+    """``DELETE /api/activity?box=``: every line, or one box's."""
+    _need(request, mutate=True)
+    box = request.query.get("box") or None
+    if box is not None and not config.NAME_RE.match(box):
+        return _error(400, "box is a box name")
+    removed = activity.default().clear(box)
+    log.info("activity log cleared%s (%d lines)", f" for box {box}" if box else "", removed)
+    return _json({"ok": True, "removed": removed})
+
+
 async def dismiss_secret_request(request: web.Request) -> web.Response:
     """``DELETE /api/boxes/<box>/secret-requests/<name>``: the person turns down an agent's request."""
     _need(request, mutate=True)
@@ -1147,6 +1269,12 @@ def setup(app: web.Application) -> None:
         web.put(f"/api/boxes/{box}/vault/{{name:[a-z0-9][a-z0-9_.-]{{0,39}}}}", put_vault),
         web.delete(f"/api/boxes/{box}/vault/{{name:[a-z0-9][a-z0-9_.-]{{0,39}}}}", delete_vault),
         web.delete(f"/api/boxes/{box}/secret-requests/{{name:[a-z0-9][a-z0-9_.-]{{0,39}}}}", dismiss_secret_request),
+        web.get("/api/settings", get_settings),
+        web.put("/api/settings", put_settings),
+        web.post("/api/settings/validate", validate_settings),
+        web.get("/api/activity", get_activity),
+        web.get("/api/activity.jsonl", download_activity),
+        web.delete("/api/activity", clear_activity),
         web.get(f"/api/boxes/{box}/vnc", vnc_websocket),
         web.get(f"/viewer/{box}", viewer_page),
         web.get("/novnc/{path:.+}", novnc_file),

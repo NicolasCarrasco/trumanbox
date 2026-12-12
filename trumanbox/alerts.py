@@ -44,7 +44,10 @@ def record(box_name: str, kind: str, *, secret: str = "", origin: str = "", who:
     """Add one event and keep the last ``KEEP``. Never raises: an alert must not break the action."""
     event = {"at": round(time.time(), 3), "kind": kind if kind in KINDS else "secret_filled",
              "secret": secret[:40], "origin": origin[:200], "who": who[:120], "field": field[:120]}
+    from . import settings
     try:
+        if not settings.get("alerts.enabled", box_name):  # turned off in settings.json: nothing is kept
+            return event
         events = load(box_name)[-(KEEP - 1):] + [event]
         d = _dir()
         d.mkdir(parents=True, exist_ok=True)

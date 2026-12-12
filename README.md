@@ -259,7 +259,7 @@ set in every box, filtered so a session only sees its own tabs, plus tools of it
 | `screen_capture`, `screen_click`, `screen_type`, `screen_key`, `screen_scroll` | A real mouse and keyboard on the box's screen. Reaches browser dialogs, file pickers, canvases, and keeps working when the DevTools connection does not. Two agents on one box take turns automatically |
 | `boxes_list` | Every box: name, purpose, autonomy, state (running, asleep, stopped), memory, who is using it, viewer link, RDP address. Never wakes a box |
 | `box_create`, `box_update`, `box_sleep`, `box_wake` | Create a box and use it in the same session, change its purpose or settings, stop or start its browser. There is no tool to delete a box or read a password: that stays in the panel |
-| `box_info` | The box's name, purpose and autonomy setting, where downloads and output go, the viewer link, the RDP address, who else is using it |
+| `box_info` | The box's name, purpose and autonomy setting, the [settings](docs/settings.md) agents may read, where downloads and output go, the viewer link, the RDP address, who else is using it |
 | `box_secrets`, `box_fill_secret` | [Box secrets](docs/secrets.md): the names of the values you stored for a box, and filling one into a field by name. The agent never sees the value: every tool result is scrubbed of it, and your viewer shows each fill as a sensitive action |
 | `box_request_secret` | Ask you for a secret the box does not have: returns a link to the panel's form, filled in, where you type the value. Passwords never go through the chat |
 | `box_view` | Hand over to a person: brings the agent's window to the front, holds the screen and returns the viewer link and RDP address |

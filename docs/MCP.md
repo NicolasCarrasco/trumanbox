@@ -304,6 +304,7 @@ stable `code`:
 | `unknown_secret`, `site_not_allowed`, `not_a_field`, `fill_failed`, `fill_lost_focus`, `secret_unavailable`, `vault_unavailable` | `box_fill_secret`: no secret by that name (the answer lists them); the field's page is not one of the secret's sites; the target is not a text field or is read-only; the field could not be reached; the page moved the focus before typing; the stored value does not open (key missing or file changed); a linked secret's command failed. Nothing is typed in any of these |
 | `vault_locked` | `box_fill_secret` on a stored secret while the vault has a passphrase and is locked: the message carries `unlock_url` (the panel's unlock form) for the person. Nothing is typed |
 | `scrub_failed` | The result could not be checked for stored secrets, so it was withheld |
+| `setting_pinned` | `box_update` on a value the person fixed for that box in settings.json ([settings.md](settings.md)) |
 | `invalid_arguments`, `playwright_error`, `playwright_missing`, `too_many_sessions`, `internal_error` | As named |
 
 After a failure only read-only or idempotent tools are retried, once: `browser_navigate`,

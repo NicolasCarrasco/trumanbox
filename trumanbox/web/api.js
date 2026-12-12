@@ -162,6 +162,7 @@ function normState(raw) {
     onboarding: normOnboarding(raw.onboarding),
     secretRequests: (raw.secret_requests || []).map(normRequest), // agents asking the person for a secret
     vault: normVaultStatus(raw.vault), // null on a daemon without box secrets
+    locale: raw.locale === "en" || raw.locale === "es" ? raw.locale : "auto", // settings.json "locale"
     boxes,
   };
 }
@@ -334,4 +335,34 @@ export const api = {
   viewerPath(name) {
     return `/viewer/${enc(name)}`;
   },
+  // settings.json (docs/settings.md): the panel session only.
+  settings() {
+    return request("GET", "/api/settings");
+  },
+  saveSettingsText(text) {
+    return request("PUT", "/api/settings", { text });
+  },
+  setSettings(set, unset = [], box = null) {
+    return request("PUT", "/api/settings", box ? { set, unset, box } : { set, unset });
+  },
+  validateSettings(text) {
+    return request("POST", "/api/settings/validate", { text });
+  },
+  // The activity log: one line per agent tool call, never content (docs/settings.md, "Activity log").
+  activity(filters = {}) {
+    return request("GET", `/api/activity?${activityQuery(filters)}`);
+  },
+  activityDownloadPath(filters = {}) {
+    return `/api/activity.jsonl?${activityQuery(filters)}`;
+  },
+  clearActivity(box) {
+    return request("DELETE", `/api/activity${box ? `?box=${enc(box)}` : ""}`);
+  },
 };
+
+function activityQuery(f) {
+  const q = new URLSearchParams();
+  for (const key of ["box", "agent", "tool", "since", "limit"]) if (f[key]) q.set(key, String(f[key]));
+  if (f.errors) q.set("errors", "1");
+  return q.toString();
+}

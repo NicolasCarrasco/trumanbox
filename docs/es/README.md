@@ -12,6 +12,7 @@ Páginas cortas, pensadas para hacer cosas. Parte por arriba y detente cuando tu
 | [Secretos de la box](secrets.md) | Datos que un agente completa por nombre sin verlos: un RUT, una contraseña. Enlazados a 1Password, Bitwarden, pass y otros |
 | [RDP](rdp.md) | Abrir la pantalla de una box con un cliente de escritorio remoto |
 | [Boxes](boxes.md) | Crear, detener, borrar y respaldar; autonomía y dormir; dónde viven los datos |
+| [Ajustes y registro de actividad](settings.md) | `settings.json`: cada ajuste, por box, desde el panel, la CLI o el archivo; qué hicieron los agentes, llamada por llamada, sin contenido |
 | [Actualizar](updating.md) | Actualizar (tu agente puede hacerlo), fijar una versión, volver atrás |
 | [Acceso remoto](remote-access.md) | Llegar a TrumanBox desde otra máquina sin exponerlo |
 | [Solución de problemas](troubleshooting.md) | Algo está caído o no conecta |

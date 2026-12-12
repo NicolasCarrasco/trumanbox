@@ -16,7 +16,7 @@ import time
 
 from aiohttp import web
 
-from . import api, config, runtime, secrets, vault
+from . import activity, api, config, runtime, secrets, settings, vault
 
 log = logging.getLogger("trumanbox.daemon")
 SUPERVISOR: web.AppKey[asyncio.Task] = web.AppKey("trumanbox_supervisor", asyncio.Task)
@@ -108,6 +108,7 @@ async def idle_check(cfg: config.Config) -> list[str]:
 
 
 PRESSURE_QUIET_S = 120    # a session used this recently protects its box (and its Playwright process)
+ACTIVITY_PRUNE_EVERY_S = 600
 PRESSURE_EVERY_S = float(os.environ.get("TRUMANBOX_PRESSURE_SECONDS", "10"))  # between two actions
 _pressure_acted = float("-inf")  # time.monotonic() of the last action; it starts near zero on a fresh machine
 _pressure_stuck = False  # said once that nothing more can be freed
@@ -179,14 +180,27 @@ async def _idle(app: web.Application) -> None:
             log.error("idle check failed: %s", exc)
 
 
+async def _keep_activity_bounded() -> None:
+    """Old activity lines go even when nothing new is written (trumanbox/activity.py)."""
+    while True:
+        try:
+            await asyncio.get_running_loop().run_in_executor(None, activity.default().prune)
+        except Exception:  # noqa: BLE001
+            log.exception("could not prune the activity log")
+        await asyncio.sleep(ACTIVITY_PRUNE_EVERY_S)
+
+
 async def _on_startup(app: web.Application) -> None:
     secrets.ensure()
+    settings.ensure_file()
+    settings.load()  # logs what is wrong in settings.json, once
     await runtime.ensure_host()
     if not secrets.setup_done():
         cfg = config.load()
         log.info("first run: open %s/ to choose the admin password and create boxes", cfg.public_url)
     app[SUPERVISOR] = asyncio.create_task(_supervise(app))
     app[IDLER] = asyncio.create_task(_idle(app))
+    api.background(app, _keep_activity_bounded())
 
 
 async def _on_shutdown(app: web.Application) -> None:
