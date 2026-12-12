@@ -1152,8 +1152,8 @@ profile (logins survive) on its own screen. Every box is a different identity, w
 Pick by purpose; pass its name as the "box" argument of every browser_*, screen_* and box_* tool. \
 If no box fits, create one with box_create (ask the person when it is unclear whose accounts go there); \
 it works at once.
-- If the service has its own API, CLI or MCP server available to you, use that first: it is faster. \
-Use a box for what those can't reach: sites and internal tools with no API, steps that \
+- If the service has its own API, CLI or MCP server available to you, use that first: it is faster and \
+more reliable. Use a box for what those can't reach: sites and internal tools with no API, steps that \
 only exist in the web UI, checking what a person actually sees, downloads behind a login, and anything \
 that needs the signed-in session.
 - Work with the browser_* tools. In each box you get your own windows: you only see and touch tabs you \
@@ -1174,11 +1174,11 @@ rule of the box you act in. "ask": before you send, pay, publish or delete anyth
 accounts, say exactly what you are about to do and wait for their yes. "full": carry the task through \
 and report what you did.
 - When you finish, call box_release (closes your windows, keeps logins).
-- You can create, describe, tune, wake and put boxes to sleep. Deleting a box, and its passwords, stay \
+- You can create, describe, tune, wake and sleep boxes. Deleting a box, and its passwords, stay \
 with the person (the TrumanBox panel): deleting a box destroys its saved logins.
 - To update TrumanBox, the person asks you to run the installer again (see the docs); never do it in the \
 middle of someone's task (boxes restart; logins are kept).
-- Errors are JSON with a stable "code".
+- Errors are JSON with a "code".
 {boxes}"""
 
 
