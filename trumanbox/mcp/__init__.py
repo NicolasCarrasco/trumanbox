@@ -3,6 +3,7 @@
     mcp.setup(app)                              # mount the routes on the daemon's aiohttp app
     mcp.sessions("work")                        # [{"id", "client", "windows", "busy", "last_used", "has_focus"}]
     mcp.focus("work")                           # {"who", "kind", "reason", "until", "session"} or None
+    mcp.usage("work")                           # {"tokens", "calls", "top"}: estimated tokens agents spent today
     await mcp.take_focus("work", "viewer", 10)  # a person entered the viewer; 0 minutes gives it back
 
 See docs/ARCHITECTURE.md (contract) and docs/MCP.md (protocol notes).
@@ -13,11 +14,11 @@ from typing import Any
 
 from aiohttp import web
 
-from . import http as _http
+from . import http as _http, tally as _tally
 from .session import Gateway
 from .windows import BoxError
 
-__all__ = ["setup", "sessions", "take_focus", "focus", "box_slept", "box_reset", "retire_idle", "Gateway",
+__all__ = ["setup", "sessions", "take_focus", "focus", "box_slept", "box_reset", "retire_idle", "usage", "Gateway",
            "BoxError"]
 
 _gateway: Gateway | None = None
@@ -63,6 +64,11 @@ async def box_reset(box_name: str) -> int:
 async def retire_idle(min_idle_s: float = 120) -> int:
     """Memory is short: stop the Playwright processes of sessions quiet for that long. Returns how many."""
     return await _gateway.retire_idle(min_idle_s) if _gateway else 0
+
+
+def usage(box_name: str) -> dict:
+    """Tokens agents spent on a box today, estimated per tool result: ``{"tokens", "calls", "top"}``."""
+    return _tally.today(box_name)
 
 
 def focus(box_name: str) -> dict | None:

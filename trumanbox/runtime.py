@@ -1120,6 +1120,21 @@ async def screenshot(box: Box, max_width: int | None = None) -> bytes:
     return out
 
 
+async def screen_image(box: Box, edge: int | None = None, jpeg: int | None = None) -> tuple[bytes, tuple[int, int]]:
+    """The whole screen for an agent: scaled to fit ``edge`` pixels on its long edge, as JPEG at quality ``jpeg``
+    (PNG without it). Returns the image and the screen's own size, so clicks can be mapped back."""
+    if not await _display_ok(box):
+        raise BoxError(f"box {box.name} has no screen up")
+    width, height = _screen_size()
+    scale = f" | pamscale -xysize {int(edge)} {int(edge)}" if edge and max(width, height) > int(edge) else ""
+    encode = f"pnmtojpeg -quality {int(jpeg)}" if jpeg else "pnmtopng"
+    pipeline = f"xwd -root -silent | xwdtopnm 2>/dev/null{scale} | {encode} 2>/dev/null"
+    rc, out, err = await _run("sh", "-c", pipeline, env=_env(box), ids=_as_user(box), timeout=20)
+    if not (out.startswith(b"\x89PNG") or out.startswith(b"\xff\xd8")):
+        raise BoxError(f"could not capture the screen of box {box.name}: {err.decode(errors='replace')[-200:]}")
+    return out, (width, height)
+
+
 async def _xdo(box: Box, *args: str, data: bytes | None = None, timeout: float = 30) -> None:
     if not await _display_ok(box):
         raise BoxError(f"box {box.name} has no screen up")

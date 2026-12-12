@@ -308,6 +308,9 @@ class Session:
         self.grant_id = "global"  # the agent token that opened it: only that token is served this session
         self.scope: frozenset | None = None  # the boxes that token reaches (None: every box)
         self.tabs_warned = 0  # tab count of the last "too many tabs" note (tools._after_browser)
+        self.last_snap: dict | None = None  # {"url", "plain"}: the last whole snapshot, for diffs (tools._lean)
+        self.site_notes_shown: set = set()  # (site, note) already shown to this session (tools._site_notes)
+        self.screen_scale = 1.0  # screen pixels per pixel of the last screen_capture image
         self.secret = _secrets.token_urlsafe(32)  # the Mcp-Session-Id; never shown to anybody else
         self.id = hashlib.sha256(self.secret.encode()).hexdigest()[:8]  # public id: panel, logs, state
         self.client = client
@@ -370,6 +373,8 @@ class Session:
         # page showed, typed secrets included); browser_snapshot still returns one inline when asked.
         args = [*argv, "--cdp-endpoint", self._endpoint, "--caps", PLAYWRIGHT_CAPS,
                 "--output-dir", str(spool), "--file-paths", "absolute", "--snapshot-mode", "none",
+                # --codegen none: no "Ran Playwright code" section in every answer (tokens the agent never needs)
+                "--codegen", "none",
                 "--timeout-navigation", "60000",
                 *os.environ.get("TRUMANBOX_PLAYWRIGHT_ARGS", "").split()]
         child = await Child.start(args, cwd=self.box.dir,

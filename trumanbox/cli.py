@@ -146,6 +146,14 @@ def cmd_memory(args) -> None:
         changes["notes"] = args.notes
     if args.sites is not None:
         changes["sites"] = [s for s in args.sites.replace(",", " ").split() if s]
+    if args.site_note:
+        current = next((b for b in _call("GET", "/api/state")["boxes"] if b["name"] == args.name), None)
+        if current is None:
+            sys.exit(f"trumanbox: no box named {args.name!r} (see: trumanbox status)")
+        notes = dict(current.get("site_notes") or {})
+        for site, text in args.site_note:
+            notes[site] = text  # an empty text removes the site's note
+        changes["site_notes"] = notes
     if changes:
         box = _call("PATCH", f"/api/boxes/{args.name}", changes)["box"]
     else:
@@ -153,8 +161,8 @@ def cmd_memory(args) -> None:
         if box is None:
             sys.exit(f"trumanbox: no box named {args.name!r} (see: trumanbox status)")
     if args.json:
-        print(json.dumps({k: box.get(k) for k in ("name", "purpose", "notes", "sites", "seen_sites", "logins",
-                                                   "logins_checked")}, indent=2))
+        print(json.dumps({k: box.get(k) for k in ("name", "purpose", "notes", "sites", "site_notes", "seen_sites",
+                                                   "logins", "logins_checked")}, indent=2))
         return
     print(f"box {box['name']}: {box.get('purpose') or '(no purpose set)'}")
     print(f"  sites       {', '.join(box.get('sites') or []) or '(none)'}")
@@ -165,6 +173,8 @@ def cmd_memory(args) -> None:
         print(f"  login       {item['site']}: {item['state']}{until} ({item.get('why', '')})")
     if box.get("logins_checked"):
         print(f"  checked     {box['logins_checked']}")
+    for site, text in sorted((box.get("site_notes") or {}).items()):
+        print(f"  site note   {site}: {' / '.join(text.splitlines())}")
     print("  notes" + ("" if box.get("notes") else "       (none)"))
     for line in (box.get("notes") or "").splitlines():
         print(f"    {line}")
@@ -475,6 +485,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--notes", help="replace the notes with this text (\"\" empties them)")
     p.add_argument("--notes-file", metavar="FILE", help="replace the notes with the file's text (- reads stdin)")
     p.add_argument("--sites", help="replace the sites: domains separated by commas or spaces (\"\" empties them)")
+    p.add_argument("--site-note", nargs=2, action="append", metavar=("SITE", "TEXT"),
+                   help="set the note agents get when they open SITE (\"\" removes it); repeatable")
     p.add_argument("--json", action="store_true")
     p.set_defaults(run=cmd_memory)
 

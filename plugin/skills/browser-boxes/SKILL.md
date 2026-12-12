@@ -29,6 +29,8 @@ If the service has its own API, CLI or MCP server available to you, use that fir
 
 - You work in your own windows and see only your own tabs. Other sessions use the box at the same time in theirs.
 - Work in one tab: `browser_navigate` reuses your current tab. Open another only to keep a page you still need, and close tabs you are done with (`browser_tabs` `close`). Past 6 tabs the tool results remind you.
+- Save tokens: `browser_snapshot` is compact by default (what is on screen, an outline of the rest); pass `full: true` only to read a whole page, `changes: true` for a diff. After a click or typing, the result already says what changed. Screenshots are 1280 px JPEG; pass `target` (a ref) or `region` to see one part, `quality: "high"` only when you need every pixel.
+- Site notes: the first time you open a site, the result may carry the box's note for it (which account, how to sign in). Save one with `box_note` `{site, note, scope: "site"}`, never a secret. Before you confirm an account chooser or a sign-in, check on screen that the selected account is the intended one.
 - When the task is done, call `box_release` (with `box`, or without it for every box you used): it closes your windows and leaves the browser running and logged in for everyone else.
 - `box_exclusive` blocks every other session of that box. It is for a site that breaks when the same account is open in two windows; release it as soon as that part is done.
 

@@ -7,6 +7,10 @@ Per box, in ``<data>/boxes/<name>/memory.json`` (docs/ARCHITECTURE.md, "Box memo
   note that looks like a password, a one-time code or a token is refused.
 - ``sites``: the domains this box is signed in to, or meant for. Agents pick the box whose sites include
   the site they are about to open.
+- ``site_notes``: ``{domain: text}``, one short note per site that an agent receives when it opens a page of
+  that site ("sign in with the password saved in Chrome, account X; check the selected account on screen
+  before confirming"). Written by the person and by agents (``box_note`` with ``scope: "site"``). Never
+  secrets, by the same checks as ``notes``.
 - ``visits``: learned, never typed: the hosts agents opened in this box and when they last did
   (``record_visit``). With the last sign-in check (``trumanbox.logins``) they become ``seen_sites``, the
   sites used here with a signed-in session.
@@ -29,6 +33,8 @@ from .config import Box
 NOTES_MAX = 2000         # characters in a box's notes
 NOTE_ADD_MAX = 300       # characters an agent adds at once
 SITES_MAX = 20
+SITE_NOTE_MAX = 500      # characters of one site's note
+SITE_NOTES_MAX = 40      # sites with a note, per box
 VISITS_KEPT = 40         # hosts remembered per box (the most recently used)
 SEEN_SHOWN = 10          # of those, how many seen_sites lists
 VISIT_WRITE_EVERY_S = 600  # a host visited again is written to disk at most this often
@@ -41,7 +47,7 @@ def path(box: Box) -> Path:
 
 
 def _empty() -> dict:
-    return {"notes": "", "sites": [], "visits": {}, "logins": None}
+    return {"notes": "", "sites": [], "site_notes": {}, "visits": {}, "logins": None}
 
 
 def load(box: Box) -> dict:
@@ -55,6 +61,9 @@ def load(box: Box) -> dict:
             data["notes"] = raw["notes"][:NOTES_MAX]
         if isinstance(raw.get("sites"), list):
             data["sites"] = [s for s in raw["sites"] if isinstance(s, str)][:SITES_MAX]
+        if isinstance(raw.get("site_notes"), dict):
+            data["site_notes"] = {h: v[:SITE_NOTE_MAX] for h, v in raw["site_notes"].items()
+                                  if isinstance(h, str) and isinstance(v, str) and v.strip()}
         if isinstance(raw.get("visits"), dict):
             data["visits"] = {h: v for h, v in raw["visits"].items() if isinstance(v, dict)}
         if isinstance(raw.get("logins"), dict):
@@ -170,15 +179,84 @@ def summary(notes: str, width: int = 100) -> str:
     return first if len(first) <= width else first[: width - 1].rstrip() + "…"
 
 
+def clean_site_notes(values) -> dict[str, str]:
+    """``{domain: note}`` validated: domains as ``host_of`` keeps them, each note one checked text (an empty
+    one drops the site). ``ValueError`` (``NoteRefused`` for a secret) names the first problem."""
+    if not isinstance(values, dict):
+        raise ValueError("site_notes is an object: {\"accounts.example.com\": \"one short note\"}")
+    out: dict[str, str] = {}
+    for site, text in values.items():
+        host = host_of(site) if isinstance(site, str) else None
+        if host is None:
+            raise ValueError(f"{site!r} is not a domain (for example accounts.google.com)")
+        if text is None or (isinstance(text, str) and not text.strip()):
+            continue
+        if not isinstance(text, str):
+            raise ValueError(f"the note for {host} is a text")
+        text = text.strip()
+        if len(text) > SITE_NOTE_MAX:
+            raise ValueError(f"the note for {host} is longer than {SITE_NOTE_MAX} characters")
+        why = secret_reason(text)
+        if why:
+            raise NoteRefused(f"site notes must never hold passwords, codes or tokens, and the one for {host}: {why}")
+        out[host] = text
+    if len(out) > SITE_NOTES_MAX:
+        raise ValueError(f"a box keeps notes for at most {SITE_NOTES_MAX} sites")
+    return out
+
+
+def site_note_for(data: dict, host: str) -> list[tuple[str, str]]:
+    """The site notes that apply to ``host`` (its own and its parent domains'), most specific first."""
+    found = [(site, text) for site, text in (data.get("site_notes") or {}).items() if covers(site, host)]
+    return sorted(found, key=lambda kv: len(kv[0]), reverse=True)
+
+
 # ---------------------------------------------------------------------- changes
 
-def update(box: Box, *, notes=None, sites=None) -> dict:
+def update(box: Box, *, notes=None, sites=None, site_notes=None) -> dict:
     """The person's edit (panel, API, CLI): replace notes and/or sites. Validated; returns the memory."""
     data = load(box)
     if notes is not None:
         data["notes"] = clean_notes(notes)
     if sites is not None:
         data["sites"] = clean_sites(sites)
+    if site_notes is not None:
+        data["site_notes"] = clean_site_notes(site_notes)
+    save(box, data)
+    return data
+
+
+def add_site_note(box: Box, site: str, text: str, *, replace: bool = False) -> dict:
+    """An agent's note about one site (``box_note`` with ``scope: "site"``): a dated line added to that site's
+    note, or the note rewritten (``replace``; an empty text removes it). ``ValueError`` for the agent."""
+    host = host_of(site) if isinstance(site, str) else None
+    if host is None:
+        raise ValueError(f"{site!r} is not a domain (for example accounts.google.com)")
+    if not isinstance(text, str):
+        raise ValueError("note is a short text")
+    text = " ".join(text.split())
+    why = secret_reason(text)
+    if why:
+        raise NoteRefused(f"site notes must never hold passwords, codes or tokens, and {why}. Write what the "
+                          f"site needs (\"sign in with the password saved in the browser\"), never the value")
+    data = load(box)
+    notes = data["site_notes"]
+    if replace:
+        joined = text
+    else:
+        if not text:
+            raise ValueError("note is a short text")
+        line = f"{time.strftime('%Y-%m-%d')}: {text}"
+        joined = f"{notes[host]}\n{line}" if notes.get(host) else text
+    if len(joined) > SITE_NOTE_MAX:
+        raise NotesFull(f"the note for {host} would pass {SITE_NOTE_MAX} characters. Rewrite it shorter with "
+                        f"replace: true")
+    if joined:
+        if host not in notes and len(notes) >= SITE_NOTES_MAX:
+            raise ValueError(f"this box keeps notes for at most {SITE_NOTES_MAX} sites")
+        notes[host] = joined
+    else:
+        notes.pop(host, None)
     save(box, data)
     return data
 

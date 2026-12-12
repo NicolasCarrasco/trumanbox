@@ -601,3 +601,36 @@ async def test_the_pace_argument_never_reaches_playwright(browser_rig, monkeypat
     assert (await a.tool("browser_click", {"target": button, "pace": "slow"}))["code"] == "invalid_arguments"
     assert (await a.tool("screen_type", {"text": "x", "pace": "natural"}))["code"] in (None, "focus_held")
     assert browser_rig.runtime.type_delays[-1] is not None and browser_rig.runtime.type_delays[-1] >= 30
+
+
+# ---------------------------------------------------------------------- tokens (lean.py)
+
+async def test_snapshots_are_compact_and_screenshots_small_by_default(browser_rig):
+    rig = browser_rig
+    a = await rig.client("lean")
+    rows = "".join(f"<li><a href='%23{i}'>Row {i}</a></li>" for i in range(200))
+    long = ("data:text/html,<meta charset=utf-8><title>long</title><h1>Top</h1>"
+            "<button onclick=\"this.textContent='Clicked'\">Press</button><ul style='font-size:30px'>" + rows
+            + "</ul><h2>Bottom</h2>")
+    assert not (await a.tool("browser_navigate", {"url": long}))["isError"]
+    snap = await a.tool("browser_snapshot")
+    assert "Compact snapshot:" in snap["text"] and '"Row 0"' in snap["text"] and '"Row 150"' not in snap["text"]
+    assert 'heading "Bottom"' in snap["text"], "headings outside the view stay, as an outline"
+    full = await a.tool("browser_snapshot", {"full": True})
+    assert '"Row 150"' in full["text"] and len(full["text"]) > 3 * len(snap["text"])
+
+    clicked = await a.tool("browser_click", {"target": ref(snap["text"], "Press"), "element": "Press"})
+    assert "What changed on the page" in clicked["text"] and 'button "Clicked"' in clicked["text"], clicked["text"]
+    same = await a.tool("browser_snapshot", {"changes": True})
+    assert "No changes since your last snapshot" in same["text"]
+
+    shot = await a.tool("browser_take_screenshot")
+    image = next(c for c in shot["content"] if c["type"] == "image")
+    assert image["mimeType"] == "image/jpeg" and "JPEG" in shot["text"]
+    part = await a.tool("browser_take_screenshot", {"region": {"x": 0, "y": 0, "width": 200, "height": 100}})
+    data = base64.b64decode(next(c for c in part["content"] if c["type"] == "image")["data"])
+    from trumanbox.mcp import lean
+    assert lean.image_size(data) == (200, 100)
+    high = await a.tool("browser_take_screenshot", {"quality": "high"})
+    assert next(c for c in high["content"] if c["type"] == "image")["mimeType"] == "image/png"
+    await a.tool("box_release")

@@ -119,11 +119,14 @@ function normBox(raw) {
     idleSleepDefault: raw.idle_sleep_default === true,
     showPointer: raw.show_pointer !== false,
     pace: raw.pace === "fast" || raw.pace === "natural" ? raw.pace : null, // null: a TrumanBox without pacing
+    imageQuality: ["low", "normal", "high"].includes(raw.image_quality) ? raw.image_quality : null, // screenshots for agents
+    tokens: raw.tokens && typeof raw.tokens === "object" ? { total: num(raw.tokens.tokens) || 0, calls: num(raw.tokens.calls) || 0, top: (raw.tokens.top || []).map((x) => String(x.tool)) } : null,
     sessions: (raw.sessions || []).map(normSession),
     focus: normFocus(raw.focus),
     // Box memory: what the person wrote and what TrumanBox learned (absent on an older daemon).
     notes: typeof raw.notes === "string" ? raw.notes : null,
     sites: Array.isArray(raw.sites) ? raw.sites.map(String) : null,
+    siteNotes: raw.site_notes && typeof raw.site_notes === "object" && !Array.isArray(raw.site_notes) ? { ...raw.site_notes } : null,
     seenSites: (raw.seen_sites || []).map((s) => String(s.site)),
     alerts: (raw.alerts || []).map(normAlert), // sensitive actions, newest first
     logins: (raw.logins || []).map((l) => ({ site: String(l.site), state: String(l.state), expires: l.expires || null, why: String(l.why || "") })),

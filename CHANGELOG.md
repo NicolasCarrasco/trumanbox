@@ -8,6 +8,27 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 
+- **Far fewer tokens per task, with the visual still there.** On the same 27 calls over five public pages
+  (open, snapshot, click, snapshot again, screenshot) an agent now reads about 39,000 tokens instead of 500,000
+  (−92 %; −71 % without one very long Wikipedia article). `browser_snapshot` is compact by default: what is on
+  screen, an outline of the headings elsewhere, long lists cut after 10 items, no pointer marks; `full: true`
+  gives the whole page and `changes: true` only what changed since the last snapshot, with the same refs. After a
+  click, typing or a key, the result says in a few lines what changed on the page. Answers no longer carry the
+  "Ran Playwright code" section. Screenshots are 1280 px JPEG by default (`quality`: `low`, `normal`, `high`,
+  per call or as the box's **Screenshots for agents** setting, `image_quality` in the API), and an agent can
+  capture one element (`target`) or a rectangle (`region`); the page is never resized, so the person watching
+  sees no change. `screen_capture` is scaled the same way (`full: true` for every pixel) and `screen_click`
+  takes coordinates on that image. Measurements, and how 1280 px was chosen (OCR on a form, a sign-in page and
+  a table; grayscale saves nothing): [docs/boxes.md](docs/boxes.md#token-use).
+- **Tokens on the panel.** Each tool result carries an estimate of what it costs the model in `_meta`
+  (`trumanbox/tokens`), and each box's card shows the tokens agents spent there today and the tools that spent
+  most (`tokens` in the state document).
+- **Site notes.** A box keeps one short note per site ("sign in with the password saved in the browser, account
+  ana@example.com"); an agent gets it the first time it opens that site in a session. The person writes them
+  in the box's settings, with `trumanbox memory <box> --site-note SITE TEXT` or `PATCH` `site_notes`; agents with
+  `box_note {site, note, scope: "site"}`. Same secret checks as the box notes. Agents are also told to check on
+  screen that the selected account is the intended one before confirming an account chooser or a sign-in.
+
 - **Box secrets: the agent fills a value by name and never sees it.** You store a value per box (an ID number,
   a password) with `trumanbox secret set <box> <name> --site https://...` (or an explicit `--any-site`), which reads it from standard input
   or a hidden prompt, or with the panel session's `PUT /api/boxes/<box>/vault/<name>`; agents cannot store,

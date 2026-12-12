@@ -19,6 +19,7 @@ It also carries a minimal CDP client (aiohttp websocket) used to close and raise
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import itertools
 import json
@@ -390,6 +391,39 @@ async def raise_window(port: int, target_id: str | None) -> bool:
         return True
     except BoxError:
         return False
+
+
+async def capture(port: int, target_id: str, region: tuple | None = None, edge: int | None = None,
+                  jpeg: int | None = None) -> tuple[bytes, dict]:
+    """A screenshot of a tab's viewport, or of ``region`` (x, y, width, height in viewport CSS pixels, clipped to
+    the viewport), scaled down so its long edge is at most ``edge`` pixels, as JPEG (``jpeg`` quality) or PNG.
+    The page is not resized or re-laid out: what a person watching sees does not change. Returns the image and
+    ``{"width", "height", "css_width", "css_height", "scale"}``. Raises BoxError."""
+    async with Cdp(port, timeout=15) as cdp:
+        sid = (await cdp.call("Target.attachToTarget", {"targetId": target_id, "flatten": True}))["sessionId"]
+        try:
+            m = await cdp.call("Page.getLayoutMetrics", session_id=sid)
+            vv, device = m["cssVisualViewport"], m.get("visualViewport") or m["cssVisualViewport"]
+            vw, vh = vv["clientWidth"], vv["clientHeight"]
+            dpr = (device.get("clientWidth") or vw) / vw if vw else 1.0
+            x, y, w, h = region if region else (0, 0, vw, vh)
+            x0, y0 = max(0.0, float(x)), max(0.0, float(y))
+            x1, y1 = min(float(vw), float(x) + float(w)), min(float(vh), float(y) + float(h))
+            if x1 - x0 < 1 or y1 - y0 < 1:
+                raise BoxError("invalid_arguments", "That region is outside the visible page: scroll it into view, "
+                                                    f"or pick one inside 0,0 to {vw:.0f},{vh:.0f}.")
+            w, h = x1 - x0, y1 - y0
+            scale = min(1.0, edge / max(w, h)) if edge else 1.0
+            params: dict = {"format": "jpeg" if jpeg else "png", "fromSurface": True,
+                            "clip": {"x": vv["pageX"] + x0, "y": vv["pageY"] + y0, "width": w, "height": h,
+                                     "scale": scale / (dpr or 1.0)}}
+            if jpeg:
+                params["quality"] = int(jpeg)
+            data = base64.b64decode((await cdp.call("Page.captureScreenshot", params, session_id=sid))["data"])
+        finally:
+            with contextlib.suppress(BoxError):
+                await cdp.call("Target.detachFromTarget", {"sessionId": sid})
+    return data, {"css_width": round(w), "css_height": round(h), "scale": round(scale, 3)}
 
 
 # ---------------------------------------------------------------------- box secrets: typing and password fields
