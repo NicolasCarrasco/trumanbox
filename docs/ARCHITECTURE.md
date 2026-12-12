@@ -68,6 +68,9 @@ boxes/<name>/state/        windows.json (owner of each tab), focus.json, lock.js
 boxes/<name>/state/home/   the box user's home directory
 boxes/<name>/memory.json   0600: the box memory (notes, sites, visits, last sign-in check); see "Box memory"
 boxes/<name>/state/logs/   display.log, browser.log, rdp.log, playwright-mcp.log
+vault/                     0700, owned by the daemon's user (not by any box user): box secrets
+vault/<box>.json           0600: names and sites in clear, each value encrypted; see "Box secrets"
+vault/key                  0600: the key of every value (or TRUMANBOX_VAULT_KEY_FILE, anywhere)
 ```
 
 The daemon itself logs to stderr (`docker logs trumanbox`). Pid files and generated xrdp configuration live
@@ -263,6 +266,33 @@ Agents start each session blind, so each box remembers, in `boxes/<name>/memory.
 - A reset keeps notes and sites and forgets visits and the last check. Deleting a box with `--purge` removes
   the file with the rest of `boxes/<name>/`.
 
+## Box secrets
+
+Values the person stores per box and agents fill in by name without seeing them (`trumanbox/vault.py`; the
+person's guide is [secrets.md](secrets.md), the gateway side is in [MCP.md](MCP.md#box-secrets-opaque-output)).
+
+```json
+{"v": 1, "secrets": {"rut": {"sites": ["https://app.example.com"], "created": 1765500000, "updated": 1765500000,
+                             "value": "<base64: nonce 16 | ciphertext | tag 32>"}}}
+```
+
+- **Who writes.** Only the person: `trumanbox secret set|list|rm` (in the container, straight to the files)
+  and the cookie-only routes `GET /api/boxes/<box>/vault`, `PUT|DELETE /api/boxes/<box>/vault/<name>`. No MCP
+  tool writes or reveals a value; the agent token gets `401` on these routes. Deleting a box deletes its
+  secrets; a reset keeps them.
+- **Cipher** (standard library only, as everything else): keys derived from the 32-byte master key with
+  HMAC-SHA256; the keystream is HMAC-SHA256(enc key, nonce | counter) blocks (HMAC as a PRF in counter mode),
+  and an HMAC-SHA256 tag covers the box, name and sites (as associated data), nonce and ciphertext
+  (encrypt-then-MAC). A value copied to another box, renamed, or given wider sites by editing the file does
+  not open.
+- **Sites.** Origins (`https://host[:port]`), or `https://*.domain` for the domain and its subdomains. With
+  none, any https origin and `http://localhost`/`127.0.0.1`. Never an opaque origin (`null`).
+- **Limits.** Names `[a-z0-9][a-z0-9_.-]{0,39}`; values 4 to 1000 characters, one line; 50 per box; 10 sites.
+- **Backends.** `vault.backend()` returns the store named by `TRUMANBOX_VAULT_BACKEND` (only `local`). A backend
+  implements `vault.Backend` (`list`, `reveal`, `put`, `remove`, `forget_box`, `values`); `reveal` and
+  `values` are for the daemon only (typing and scrubbing). A Bitwarden backend over the `bw` CLI is designed in
+  [secrets.md](secrets.md#bitwarden), not built.
+
 ## Tabs of a session
 
 What a session sees is its own windows (the CDP filter, "MCP tools"). On top of that, `tools._after_browser`:
@@ -371,6 +401,14 @@ secrets.box_password(name) -> str               # 8 characters, created on first
 secrets.MIN_ADMIN_PASSWORD                      # 8
 secrets.new_session() / check_session(value) / end_session(value)   # the panel cookie, kept server-side
 
+# trumanbox.vault  (sync; values never leave the daemon)
+vault.backend() -> Backend                      # .list(box) -> [{"name", "sites", "created", "updated"}]
+                                                # .put(box, name, value, sites) / .remove(box, name) / .forget_box(box)
+                                                # .reveal(box, name) -> str, .values(box) -> [(name, value)]
+vault.names(box) -> [{"name", "sites"}]         # what agents may see
+vault.site_allows(sites, origin) -> bool
+vault.VaultError                                # ValueError; its message never holds a value
+
 # trumanbox.mcp
 mcp.setup(app, *, runtime=None, secrets=None, manager=None) -> Gateway
                                    # adds /mcp and /mcp/<box> to the aiohttp app; the keyword arguments
@@ -410,6 +448,9 @@ mcp.BoxError                       # tool failure with a stable .code (docs/MCP.
 | `POST /api/boxes/<box>/{start,stop,revive,sleep}` | cookie or bearer | Lifecycle → `{ok, actions: [str], status: {display, browser, rdp, asleep}}`. `start` and `revive` wake a sleeping box; `sleep` answers `409` while the box is in use unless `?force=1` |
 | `GET /api/boxes/<box>/screenshot.png?w=480` | cookie or bearer | Screen thumbnail (PNG). `409` when the box has no screen up. Does not wake a sleeping box (its screen is up and empty) |
 | `GET /api/boxes/<box>/secrets` | cookie | The secrets document, below |
+| `GET /api/boxes/<box>/vault` | cookie | Box secrets: `{box, backend, secrets: [{name, sites, created, updated}]}`, never a value |
+| `PUT /api/boxes/<box>/vault/<name>` | cookie | `{value, sites?: [origin] \| "a, b"}` store or replace → `{ok, box, secret: {name, sites, created, updated}}`. `400` when the name, value or a site is not valid |
+| `DELETE /api/boxes/<box>/vault/<name>` | cookie | Delete a secret. `404` when there is none |
 | `GET /viewer/<box>` + `WS /api/boxes/<box>/vnc` | cookie | noVNC on the box's screen. Without the cookie the page redirects to `/?next=/viewer/<box>` |
 | `POST /mcp` (and `GET`/`DELETE` where the protocol version needs them) | bearer | MCP Streamable HTTP: the one server for every box ([MCP.md](MCP.md)) |
 | `POST /mcp/<box>` | bearer | The same protocol limited to one box (advanced, [MCP.md](MCP.md)) |
@@ -577,6 +618,7 @@ forms are kept on purpose: other clients read the JSON one. Tools read `mcp__tru
 | `memory <box> [--notes T \| --notes-file F] [--sites "a, b"] [--json]` | Show the box memory and its sign-ins; with options, replace notes and/or sites |
 | `token [--rotate]` | Print (or replace) the agent token |
 | `token add <box...> [--label L] [--json]`, `token list [--json]`, `token revoke <id>` | Box tokens: make one (printed once, with the connect commands), list them (never the token), revoke one |
+| `secret set <box> <name> [--site ORIGIN ...] [--stdin]`, `secret list [box] [--json]`, `secret rm <box> <name>` | Box secrets. `set` reads the value from standard input (final newline dropped) or a hidden prompt typed twice; never from an argument. Nothing prints a value |
 | `passwd [--stdin]` | Set the admin password; signs everyone out of the panel |
 | `setup` | First-run setup without the browser wizard, below |
 | `connect-info [--json]` | How to reach every box, below |
@@ -638,13 +680,15 @@ required `box` argument:
 
 | Tool | What |
 |---|---|
-| `boxes_list` | The running `version`, and every box: name, purpose, `sites`, `seen_sites` (5), `note` (first line of the notes), `logins`, autonomy, pace, state (`running`, `asleep`, `stopped`, `down`), memory, who is using it, viewer URL, RDP address. Wakes nothing |
+| `boxes_list` | The running `version`, and every box: name, purpose, `sites`, `seen_sites` (5), `note` (first line of the notes), `logins`, `secrets` (names), autonomy, pace, state (`running`, `asleep`, `stopped`, `down`), memory, who is using it, viewer URL, RDP address. Wakes nothing |
 | `box_create` | `{name, purpose?, autonomy?, pace?}` a new box, asleep until its first use, usable in the same session |
 | `box_update` | `{box, purpose?, autonomy?, pace?, idle_sleep_minutes?}` |
 | `box_sleep`, `box_wake` | `{box}` stop or start the box's browser; logins and open pages are kept |
 | `browser_*` | Everything `@playwright/mcp` exposes, filtered so a session only sees its own tabs |
-| `box_info` | Box name, purpose, `box_notes`, `sites`, `seen_sites`, `logins`, `logins_checked`, autonomy, pace, paths, viewer URL, RDP address, state, who else is using it. Never wakes the box |
+| `box_info` | Box name, purpose, `box_notes`, `sites`, `seen_sites`, `logins`, `logins_checked`, `secrets` (`[{name, sites}]`), autonomy, pace, paths, viewer URL, RDP address, state, who else is using it. Never wakes the box |
 | `box_note` | `{note?, site?, replace?}` add a dated line to the box's notes (or rewrite them) and/or a site. Refuses secrets (`note_refused`), `notes_full` past 2000 characters. Wakes nothing, opens no session |
+| `box_secrets` | Names and sites of the box's secrets, never values. Wakes nothing, opens no session |
+| `box_fill_secret` | `{name, target, element?, pace?}` type a stored secret into a field (ref or CSS selector) key by key, only on the secret's sites → `{filled, field, origin, holds_value}`, never the value |
 | `box_release` | Close this session's windows in that box; without `box`, in every box it used |
 | `box_view` | Bring a person in: give them the viewer link and hold the screen focus |
 | `box_focus` | `{action: "acquire" \| "release"}` bring this session's window to the front |
@@ -652,6 +696,7 @@ required `box` argument:
 | `box_revive` | Restart whatever is down |
 | `screen_capture`, `screen_click`, `screen_type`, `screen_key`, `screen_scroll` | Real mouse and keyboard on the box screen (works when CDP does not) |
 
+Every tool result is scrubbed of stored secret values before it is sent ("Box secrets"; [MCP.md](MCP.md#box-secrets-opaque-output)).
 There is no tool that deletes or resets a box and none that reads a password or the token: both destroy saved
 logins, so they stay with the person (panel, `trumanbox rm`, `trumanbox reset`). With a box token every tool
 is limited to its boxes (see "Agent tokens"). With no boxes only the five management tools are
@@ -683,6 +728,9 @@ Rules carried over from the private original, which the tests must keep proving:
   (see "Agent tokens").
 - The RDP password is the box's VNC password: 8 random characters, the VNC protocol limit.
 - Autonomy (`ask` / `full`) is an instruction to the agent, not an enforced gate (see "Autonomy").
+- Box secrets are hidden from the model, not from the page: results are scrubbed of stored values and password
+  fields, screenshots are not, and an agent bent on extracting a typed value from the page can (see "Box
+  secrets").
 - No stealth patches, no captcha solvers. The browser is an unmodified Chromium that a person can take over at
   any moment through the viewer or RDP.
 

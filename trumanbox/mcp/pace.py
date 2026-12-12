@@ -33,7 +33,7 @@ SCREEN_TYPE_FAST_MS = 12    # per character for screen_type at fast pace (xdotoo
 
 NAV_TOOLS = frozenset({"browser_navigate", "browser_navigate_back"})
 CLICK_TOOLS = frozenset({"browser_click", "screen_click"})
-TYPE_TOOLS = frozenset({"browser_type", "screen_type"})
+TYPE_TOOLS = frozenset({"browser_type", "screen_type", "box_fill_secret"})
 PACED_TOOLS = NAV_TOOLS | CLICK_TOOLS | TYPE_TOOLS
 
 DEFAULT = "natural"
@@ -89,6 +89,7 @@ class Pacer:
             waited = await self._wait(self.last_action + self.uniform(*CLICK_GAP_S))
         elif tool in TYPE_TOOLS:
             if natural:
+                # box_fill_secret, like screen_type, types key by key with the delay returned here
                 delay = self.type_delay_ms(chars)
                 if tool == "browser_type":  # Playwright fills the field at once: take the typing time first
                     await self.sleep(chars * delay / 1000)
@@ -170,7 +171,7 @@ from several sessions in parallel.
 - "natural": {natural}
 - "fast": {fast}
 - You may switch it: {switch}, or for one action with the pace argument of browser_navigate, \
-browser_click, browser_type, screen_click or screen_type. Natural for sites where the box is signed \
+browser_click, browser_type, box_fill_secret, screen_click or screen_type. Natural for sites where the box is signed \
 in, sensitive accounts and sites that have pushed back; fast for your own local pages, documentation and \
 bulk reading of public pages.
 - If a site pushes back on the traffic itself (an "unusual traffic" or access-denied page, HTTP 403 or \

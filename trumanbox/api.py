@@ -14,6 +14,7 @@ browser that no authentication is needed. The box password never reaches the pag
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ipaddress
 import json
 import logging
@@ -25,7 +26,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import WSMsgType, web
 
-from . import __version__, config, logins, memory, onboarding, runtime, secrets
+from . import __version__, config, logins, memory, onboarding, runtime, secrets, vault
 from .config import Config, Box
 
 log = logging.getLogger("trumanbox.api")
@@ -664,6 +665,8 @@ async def delete_box(request: web.Request) -> web.Response:
         del cfg.boxes[box.name]
         config.save(cfg)
         secrets.forget_box(box.name)
+        with contextlib.suppress(vault.VaultError, OSError):
+            vault.backend().forget_box(box.name)  # a box made later with the same name starts with none
     return _json({"ok": True, "purged": purge})
 
 
@@ -785,6 +788,53 @@ async def box_secrets_route(request: web.Request) -> web.Response:
     _need(request)
     cfg = config.load()
     return _json(box_secrets(cfg, _box(request, cfg)))
+
+
+# ---------------------------------------------------------------- box secrets (the vault)
+#
+# Only the person, signed in to the panel (cookie), lists and writes them. The agent token is refused even
+# for the list: agents have box_info and box_secrets. No route ever answers with a value.
+
+async def list_vault(request: web.Request) -> web.Response:
+    _need(request)
+    box = _box(request, config.load())
+    try:
+        return _json({"box": box.name, "backend": vault.backend().name, "secrets": vault.backend().list(box.name)})
+    except vault.VaultError as exc:
+        return _error(500, str(exc))
+
+
+async def put_vault(request: web.Request) -> web.Response:
+    """``PUT /api/boxes/<box>/vault/<name>`` ``{value, sites?: [origin, ...]}``: store or replace a secret."""
+    _need(request, mutate=True)
+    box = _box(request, config.load())
+    body = await _body(request)
+    value, sites = body.get("value"), body.get("sites", [])
+    if not isinstance(value, str):
+        return _error(400, "value is the secret, as a text")
+    if isinstance(sites, str):
+        sites = [x for x in sites.replace(",", " ").split() if x]
+    if not isinstance(sites, list) or not all(isinstance(x, str) for x in sites):
+        return _error(400, "sites is a list of origins, such as [\"https://app.example.com\"]")
+    try:
+        saved = vault.backend().put(box.name, request.match_info["name"], value, sites)
+    except vault.VaultError as exc:
+        return _error(400, str(exc))
+    log.info("%s: secret %s stored (sites: %s)", box.name, saved["name"], ", ".join(saved["sites"]) or "any")
+    return _json({"ok": True, "box": box.name, "secret": saved})
+
+
+async def delete_vault(request: web.Request) -> web.Response:
+    _need(request, mutate=True)
+    box = _box(request, config.load())
+    try:
+        gone = vault.backend().remove(box.name, request.match_info["name"])
+    except vault.VaultError as exc:
+        return _error(500, str(exc))
+    if not gone:
+        return _error(404, "no such secret")
+    log.info("%s: secret %s removed", box.name, request.match_info["name"])
+    return _json({"ok": True})
 
 
 # ---------------------------------------------------------------- viewer
@@ -975,6 +1025,9 @@ def setup(app: web.Application) -> None:
         web.delete("/api/tokens/{id:[0-9a-f]{8}}", revoke_token),
         web.get(f"/api/boxes/{box}/screenshot.png", screenshot),
         web.get(f"/api/boxes/{box}/secrets", box_secrets_route),
+        web.get(f"/api/boxes/{box}/vault", list_vault),
+        web.put(f"/api/boxes/{box}/vault/{{name:[a-z0-9][a-z0-9_.-]{{0,39}}}}", put_vault),
+        web.delete(f"/api/boxes/{box}/vault/{{name:[a-z0-9][a-z0-9_.-]{{0,39}}}}", delete_vault),
         web.get(f"/api/boxes/{box}/vnc", vnc_websocket),
         web.get(f"/viewer/{box}", viewer_page),
         web.get("/novnc/{path:.+}", novnc_file),

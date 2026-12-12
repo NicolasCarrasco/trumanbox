@@ -6,6 +6,7 @@ Meant to be run where the data directory is readable, usually inside the contain
     docker exec -it trumanbox trumanbox passwd
     docker exec trumanbox trumanbox setup --generate --boxes work,personal --json   # first run, no browser
     docker exec trumanbox trumanbox connect-info --json                             # the same facts, later
+    docker exec -i trumanbox trumanbox secret set work rut --site https://example.com < rut.txt
 
 It talks to the local daemon over HTTP and proves who it is with the secrets file, which only
 root (or the user that runs the daemon) can read.
@@ -22,7 +23,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import api, config, secrets
+from . import api, config, secrets, vault
 
 
 def _url() -> str:
@@ -224,6 +225,51 @@ def _token_list(args) -> None:
         print(f"  {tok['id']}  {boxes:<30} made {made}  {tok['label']}")
 
 
+def _read_secret_value(args) -> str:
+    """The value from standard input (one line; the final newline is dropped) or, on a terminal, typed twice
+    without echo. Never from the command line: it would stay in the shell history and in ``ps``."""
+    if args.stdin or not sys.stdin.isatty():
+        value = sys.stdin.read()
+        if value.endswith("\n"):
+            value = value[:-1]
+        if value.endswith("\r"):
+            value = value[:-1]
+        return value
+    value = getpass.getpass(f"Value of {args.secret} (not shown): ")
+    if value != getpass.getpass("Again: "):
+        sys.exit("trumanbox: the two values differ; nothing was stored")
+    return value
+
+
+def cmd_secret(args) -> None:
+    action = args.secret_command
+    if action == "list":
+        names = _boxes([args.box] if args.box else [])
+        out = {name: vault.backend().list(name) for name in names}
+        if args.json:
+            print(json.dumps({"backend": vault.backend().name, "boxes": out}, indent=2))
+            return
+        for name in names:
+            print(f"box {name}: " + ("no secrets" if not out[name] else f"{len(out[name])} secret(s)"))
+            for item in out[name]:
+                print(f"  {item['name']:<24} {', '.join(item['sites']) or 'any https site'}")
+        return
+    _boxes([args.box])
+    if action == "rm":
+        if not vault.backend().remove(args.box, args.secret):
+            sys.exit(f"trumanbox: box {args.box} has no secret named {args.secret!r}")
+        print(f"secret {args.secret} removed from box {args.box}")
+        return
+    sites = [x for item in (args.site or []) for x in item.replace(",", " ").split() if x]
+    try:
+        vault.check_name(args.secret)
+        saved = vault.backend().put(args.box, args.secret, _read_secret_value(args), sites)
+    except vault.VaultError as exc:
+        sys.exit(f"trumanbox: {exc}")
+    where = ", ".join(saved["sites"]) if saved["sites"] else "any https site (add --site to limit it)"
+    print(f"secret {saved['name']} stored in box {args.box}; agents may fill it on: {where}")
+
+
 def cmd_passwd(args) -> None:
     if args.stdin:
         password = sys.stdin.readline().rstrip("\n")
@@ -378,6 +424,24 @@ def main(argv: list[str] | None = None) -> None:
     t.add_argument("--json", action="store_true", help="print one JSON document")
     t = tokens.add_parser("revoke", help="delete a box token")
     t.add_argument("id")
+
+    p = sub.add_parser("secret", help="store values agents fill in by name without seeing them (box secrets)")
+    p.set_defaults(run=cmd_secret)
+    vaults = p.add_subparsers(dest="secret_command", metavar="{set,list,rm}", required=True)
+    t = vaults.add_parser("set", help="store or replace a secret; the value is read from standard input or "
+                                      "typed without echo, never taken from the command line")
+    t.add_argument("box")
+    t.add_argument("secret", metavar="name", help="lowercase letters, digits, dots, dashes, underscores")
+    t.add_argument("--site", action="append", metavar="ORIGIN",
+                   help="only fill it on this site, e.g. https://app.example.com (repeat for more; "
+                        "https://*.example.com takes subdomains)")
+    t.add_argument("--stdin", action="store_true", help="read the value from standard input even on a terminal")
+    t = vaults.add_parser("list", help="names and sites of the secrets (never the values)")
+    t.add_argument("box", nargs="?")
+    t.add_argument("--json", action="store_true")
+    t = vaults.add_parser("rm", help="delete a secret")
+    t.add_argument("box")
+    t.add_argument("secret", metavar="name")
 
     p = sub.add_parser("passwd", help="set the admin password of the panel")
     p.add_argument("--stdin", action="store_true", help="read the password from standard input")

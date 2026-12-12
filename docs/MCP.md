@@ -8,7 +8,8 @@ sessions work, which protocol revisions are served and why. The interfaces and t
 ## One server, every box
 
 `/mcp` exposes five tools that manage the installation (`boxes_list`, `box_create`, `box_update`,
-`box_sleep`, `box_wake`) and every tool of a box (`browser_*`, `screen_*`, `box_info`, `box_note`, `box_release`,
+`box_sleep`, `box_wake`) and every tool of a box (`browser_*`, `screen_*`, `box_info`, `box_note`, `box_secrets`,
+`box_fill_secret`, `box_release`,
 `box_view`, `box_focus`, `box_exclusive`, `box_revive`) with one more required argument, `box`. The gateway
 takes `box` out of the arguments and hands the rest to that box, so inside a box nothing changed.
 
@@ -25,7 +26,8 @@ takes `box` out of the arguments and hands the rest to that box, so inside a box
   the answer to the `box_create` that makes the first box carries `notifications/tools/list_changed` on
   its own response stream (session era; there is no `GET` stream). A client that ignores it still gets the
   full list on its next `tools/list`.
-- No tool deletes or resets a box, reads a password or reads the token.
+- No tool deletes or resets a box, reads a password or reads the token, and none stores or reads the value of
+  a box secret (below).
 - **Box tokens.** A client connected with a box token (`trumanbox token add <box>`) is served the same
   server limited to that token's boxes: `instructions`, `tools/list`, `boxes_list` and every `box` argument
   see only them, any other name gets `unknown_box` (listing only its boxes), `box_create` is not listed and
@@ -85,6 +87,31 @@ is `signed_out` or `expiring`, and work in one tab. The single server's list of 
 `/mcp/<box>` adds the box's sites and the first line of its notes. Results of `browser_*` calls may carry one
 more text item from TrumanBox: the box a just-opened site belongs to, and a reminder past 6 tabs.
 
+## Box secrets: opaque output
+
+The person stores values per box ([secrets.md](secrets.md), `trumanbox/vault.py`); agents fill them by name.
+
+- `box_secrets` (and `secrets` in `box_info` and `boxes_list`) lists names and sites. When a box the client
+  reaches has secrets, the `instructions` carry one more line naming them and telling the agent to fill them
+  with `box_fill_secret` and never ask the person to paste one.
+- `box_fill_secret {name, target, element?, pace?}`: one `browser_evaluate` through the session's Playwright
+  checks that `target` (a ref or a CSS selector) is a text field, focuses it, selects what it holds and returns
+  its frame's origin; that origin must pass the secret's sites (`vault.site_allows`). The value is then typed
+  over a CDP connection of TrumanBox's own (`windows.type_into_focused`: `Input.dispatchKeyEvent` key by key,
+  at the box's pace, as `screen_type`), never through Playwright, so it is in no Playwright code, log or
+  answer. The field is checked afterwards (letters and digits compared, so a page that reformats still
+  counts): `holds_value` true, false, or null inside a frame.
+- **Every tool result is scrubbed** where it leaves the gateway (`http._call_tool`), for both endpoints and
+  both protocol eras, and so are the `instructions`: `scrub.Scrubber` replaces the stored values of every box
+  (named only for boxes the connection reaches) and their variants in every string of the result, skipping
+  base64 payloads (`data`, `blob`: images). If the vault cannot be checked the result is withheld
+  (`scrub_failed`).
+- **Password fields.** After a `browser_*` call whose result shows a textbox with a value, or that may carry a
+  field's value (`browser_evaluate`, `browser_run_code_unsafe`, console, network), the gateway reads the
+  values of the password fields of the session's current tab over CDP (document, open shadow roots,
+  same-origin frames) and replaces them with `[password]`.
+- `box_note` refuses a note that contains a stored value (`note_refused`).
+
 ## Natural pace
 
 A box browses at a person's pace by default, so sites treat it like a person working, and when a site pushes
@@ -103,7 +130,7 @@ back the agent stops and asks you instead of retrying. Two layers, both in `trum
 | `browser_navigate`, `browser_navigate_back` | Starts at least 1.5 to 4 s (random each time) after the previous navigation on the same box started. Navigations from several sessions queue up |
 | `browser_click`, `screen_click` | At least 150 to 600 ms after the box's previous paced action ended |
 | `browser_type` | Waits as long as typing would take, 30 to 120 ms per character, then fills the field as before |
-| `screen_type` | Types key by key with 30 to 120 ms between keys (12 ms at `fast`) |
+| `screen_type`, `box_fill_secret` | Types key by key with 30 to 120 ms between keys (`screen_type`: 12 ms at `fast`; `box_fill_secret`: none) |
 
   Typing takes at most 5 s per call (longer text types faster). A pause that has already passed costs
   nothing: an agent that takes a few seconds per turn, as models do, rarely waits at all. `fast` adds no
@@ -209,6 +236,8 @@ stable `code`:
 | `unknown_box`, `invalid_name`, `box_exists`, `too_many_boxes`, `box_in_use` | From the single server: see "One server, every box" |
 | `not_allowed` | `box_create` with a box token: a box token cannot create boxes |
 | `note_refused`, `notes_full` | `box_note`: the text looks like a password, code or token; the notes would pass 2000 characters (rewrite them with `replace`) |
+| `unknown_secret`, `site_not_allowed`, `not_a_field`, `fill_failed`, `fill_lost_focus`, `secret_unavailable` | `box_fill_secret`: no secret by that name (the answer lists them); the field's page is not one of the secret's sites; the target is not a text field or is read-only; the field could not be reached; the page moved the focus before typing; the stored value does not open (key missing or file changed). Nothing is typed in any of these |
+| `scrub_failed` | The result could not be checked for stored secrets, so it was withheld |
 | `invalid_arguments`, `playwright_error`, `playwright_missing`, `too_many_sessions`, `internal_error` | As named |
 
 After a failure only read-only or idempotent tools are retried, once: `browser_navigate`,

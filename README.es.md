@@ -273,6 +273,7 @@ solo sus pestañas, más las propias. Cada herramienta de box lleva un argumento
 | `boxes_list` | Todas las boxes: nombre, propósito, autonomía, estado (activa, dormida, detenida), memoria, quién la usa, enlace del visor y dirección RDP. Nunca despierta una box |
 | `box_create`, `box_update`, `box_sleep`, `box_wake` | Crear una box y usarla en la misma sesión, cambiar su propósito o sus ajustes, detener o iniciar su navegador. No hay herramienta para borrar una box ni para leer una contraseña: eso queda en el panel |
 | `box_info` | Nombre, propósito y ajuste de autonomía de la box, dónde quedan las descargas y los archivos generados, el enlace del visor, la dirección RDP y quién más la está usando |
+| `box_secrets`, `box_fill_secret` | [Secretos de la box](docs/es/secrets.md): los nombres de los datos que guardaste para una box, y completar uno en un campo por nombre. El agente nunca ve el valor: cada resultado de herramienta se limpia de él |
 | `box_view` | Traspaso a una persona: trae la ventana del agente al frente, retiene la pantalla y devuelve el enlace del visor y la dirección RDP |
 | `box_focus`, `box_exclusive` | Tomar o devolver la pantalla; en casos raros, reservar la box para una sola sesión |
 | `box_revive` | Revisa la pantalla y el navegador y reinicia solo lo que está caído, sin tocar el perfil |

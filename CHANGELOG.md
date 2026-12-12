@@ -8,6 +8,17 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 
+- **Box secrets: the agent fills a value by name and never sees it.** You store a value per box (an ID number,
+  a password) with `trumanbox secret set <box> <name> [--site https://...]`, which reads it from standard input
+  or a hidden prompt, or with the panel session's `PUT /api/boxes/<box>/vault/<name>`; agents cannot store,
+  change or read one (no MCP tool, and the routes refuse the agent token). The new `box_fill_secret {name,
+  target}` types it key by key into a field at natural pace and answers which field it filled, never the value;
+  it refuses (`site_not_allowed`) a page outside the secret's sites. `box_secrets`, `box_info` and `boxes_list`
+  show names and sites only. Every tool result, on both endpoints, is scrubbed of stored values and simple
+  variants (URL-encoded, escaped, base64, with or without dots and dashes) as `[secret:<name>]`, and the
+  values of the page's password fields as `[password]`. Values are encrypted at rest in `/data/vault/`, out of
+  the box user's reach. Screenshots are not scrubbed: see [docs/secrets.md](docs/secrets.md), which also covers
+  using the Bitwarden extension through the viewer.
 - **Box memory: agents know which box holds which account.** Each box keeps `sites` (the domains it is signed
   in to or meant for) and `notes` for agents, in `boxes/<name>/memory.json`. The person edits them in the
   panel's box settings, with `PATCH /api/boxes/<box>` or `trumanbox memory <box>`; agents add a dated line or a

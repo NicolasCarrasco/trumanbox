@@ -9,6 +9,7 @@ Páginas cortas, pensadas para hacer cosas. Parte por arriba y detente cuando tu
 | [Conecta tu agente](connect-your-agent.md) | La configuración para Claude Code y Codex CLI, el bloque genérico y lo que viene |
 | [Instrucciones para tu agente](agent-instructions.md) | Por qué no necesitas ninguna, y un bloque opcional para `AGENTS.md` o `CLAUDE.md` |
 | [Iniciar sesión en los sitios](logging-in.md) | Entrar a tus cuentas dentro de una box, y qué queda guardado |
+| [Secretos de la box](secrets.md) | Datos que un agente completa por nombre sin verlos: un RUT, una contraseña. Bitwarden |
 | [RDP](rdp.md) | Abrir la pantalla de una box con un cliente de escritorio remoto |
 | [Boxes](boxes.md) | Crear, detener, borrar y respaldar; autonomía y dormir; dónde viven los datos |
 | [Actualizar](updating.md) | Actualizar (tu agente puede hacerlo), fijar una versión, volver atrás |

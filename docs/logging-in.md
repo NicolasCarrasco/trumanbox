@@ -60,7 +60,8 @@ A site can still end a session on its side (a timeout, a "sign out everywhere").
 
 - **You sign in to sites, not to the browser.** There is no browser account sync inside a box.
 - **Do not save passwords in the box's browser.** Inside the container Chromium has no system keychain, so its
-  password store is protected by file permissions only. Cookies keep you signed in without it.
+  password store is protected by file permissions only. Cookies keep you signed in without it. For a value an
+  agent must type for you, use a [box secret](secrets.md): it fills it by name and never sees it.
 - **Every session in a box is the same person.** All agents connected to a box share its logins. Use one box per
   identity or role.
 - **Treat the profile as a set of passwords.** Whoever can read `/data/boxes/<box>/profile` is logged in to those
