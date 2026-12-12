@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="site/assets/readme-header.png" alt="La mascota de TrumanBox: un robot trabajando en su computador dentro de su propia caja" width="560">
+  <img src="site/assets/readme-header.png" alt="TrumanBox: un robot grande se asoma a una caja donde un robot chico trabaja en su propio computador" width="560">
 </p>
 
 <h1 align="center">TrumanBox</h1>
