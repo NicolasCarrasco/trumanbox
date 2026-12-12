@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="site/assets/truman-boxes.gif" alt="TrumanBox: un robot trabaja dentro de su propia caja, una persona mira desde afuera y alguien se asoma desde una caja aún más grande" width="560">
+  <img src="site/assets/readme-header.png" alt="La mascota de TrumanBox: un robot trabajando en su computador dentro de su propia caja" width="560">
 </p>
 
 <h1 align="center">TrumanBox</h1>
@@ -37,6 +37,13 @@ una analogía, no son máquinas virtuales: cada box es un usuario Linux con su p
 dentro de un solo contenedor.
 
 TrumanBox no trae un agente propio. Se suma al que ya usas, como Claude Code o Codex.
+
+## La idea
+
+<p align="center"><img src="site/assets/truman-boxes.gif" alt="Un robot trabaja dentro de su propia caja, una persona mira desde afuera y alguien se asoma desde una caja aún más grande" width="560"></p>
+
+Cada agente vive en su propia caja: su pantalla, sus sesiones, su mundo. Tú miras desde afuera y entras cuando
+levanta la mano. Y quién sabe quién está mirando tu caja.
 
 ## Para quién es
 

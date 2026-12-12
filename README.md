@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="site/assets/truman-boxes.gif" alt="TrumanBox: a robot works inside its own box, a person watches from outside, and someone peeks in from an even bigger box" width="560">
+  <img src="site/assets/readme-header.png" alt="TrumanBox mascot: a robot working at its computer inside its own box" width="560">
 </p>
 
 <h1 align="center">TrumanBox</h1>
@@ -35,6 +35,13 @@ one's logins apart, puts idle ones to sleep and wakes them on demand. It is an a
 each box is a Linux user with its own display and Chromium, inside a single container.
 
 TrumanBox brings no agent of its own. It plugs into the one you already use, such as Claude Code or Codex.
+
+## The idea
+
+<p align="center"><img src="site/assets/truman-boxes.gif" alt="A robot works inside its own box, a person watches from outside, and someone peeks in from an even bigger box" width="560"></p>
+
+Every agent lives in its own box: its own screen, its own logins, its own world. You watch from outside and
+step in when it raises its hand. And who knows who is watching your box.
 
 ## Who it is for
 
