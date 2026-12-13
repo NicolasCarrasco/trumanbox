@@ -108,6 +108,29 @@ a pull request with the exact configuration helps the next person.
 ChatGPT and other clients that connect from a vendor's cloud need a public HTTPS address, and TrumanBox listens
 on localhost by design. A managed tunnel is on the roadmap.
 
+## Load fewer tools
+
+The server offers 52 tools: 31 `browser_*` (Playwright), 5 `screen_*` and 16 box tools (`boxes_list`, `box_*`).
+Their definitions take about 13,000 tokens of the agent's context (about 7,800 for `browser_*`, 1,200 for
+`screen_*`, 4,000 for the box tools); with no box yet, only the five management tools are listed.
+
+An agent that only needs part of them can ask for less with `?tools=` on the address. The box tools always
+come, so it can still list, pick and hand over boxes:
+
+| Address | Offers |
+|---|---|
+| `http://localhost:6900/mcp` | Everything |
+| `http://localhost:6900/mcp?tools=browser` | Page tools and box tools, no `screen_*` |
+| `http://localhost:6900/mcp?tools=screen` | Real mouse and keyboard and box tools, no `browser_*` |
+
+```bash
+claude mcp add --transport http -s user trumanbox "http://localhost:6900/mcp?tools=browser" --header "Authorization: Bearer tb_..."
+```
+
+A tool left out cannot be called either. To keep every tool loaded but let Claude Code run only some without
+asking, use a narrower permission instead: `--allowedTools "mcp__trumanbox__browser_*"` (the same pattern
+works in `permissions.allow` in `settings.json`).
+
 ## What the agent gets
 
 | Tool | What |

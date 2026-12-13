@@ -149,10 +149,12 @@ la dirección del panel y la contraseña de administrador que generó (una sola 
 nuevo para actualizar; tus datos quedan. Opciones: `--yes`, `--port N`, `--remote tailscale`, `--bind <dirección>`, `--uninstall`. Léelo antes si quieres:
 [`install.sh`](install.sh), [`install.ps1`](install.ps1). En un VPS: [Correrlo en un servidor](docs/es/cloud.md).
 
-**3. Docker a mano.** La referencia:
+**3. Docker a mano.** La referencia, con el sandbox de Chromium encendido (el archivo de perfil lo deja correr; ver
+[Seguridad](#seguridad-en-simple)):
 
 ```bash
-docker run -d --name trumanbox --restart unless-stopped --shm-size=1g -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox:latest
+curl -fsSLO https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docker/seccomp.json
+docker run -d --name trumanbox --restart unless-stopped --shm-size=1g --security-opt seccomp=seccomp.json -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox:latest
 ```
 
 Después abre <http://trumanbox.localhost:6900>: un asistente te pide una contraseña de administrador y tus
@@ -276,6 +278,13 @@ El servidor `trumanbox` le da al agente todas las herramientas de
 [Playwright MCP](https://github.com/microsoft/playwright-mcp) en cada box, filtradas para que cada sesión vea
 solo sus pestañas, más las propias. Cada herramienta de box lleva un argumento `box`.
 
+**52 herramientas en total**: 31 `browser_*` (Playwright), 5 `screen_*` y 16 para encontrar, administrar y usar
+boxes (`boxes_list`, `box_*`). Sus definiciones ocupan unos 13.000 tokens de contexto: unos 7.800 las
+`browser_*`, 1.200 las `screen_*` y 4.000 las de box. Para cargar menos, agrega `?tools=browser` o
+`?tools=screen` a la dirección del servidor (`http://localhost:6900/mcp?tools=browser`); las de box vienen
+siempre. Para que Claude Code use solo las de página sin preguntar: `--allowedTools "mcp__trumanbox__browser_*"`.
+Más en [docs/es/connect-your-agent.md](docs/es/connect-your-agent.md#cargar-menos-herramientas).
+
 | Herramientas | Qué hacen |
 |---|---|
 | `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_fill_form`, `browser_tabs`, `browser_take_screenshot`, `browser_file_upload`, `browser_pdf_save`, … | Control a nivel de página con Playwright: leer la estructura de la página, hacer clic y escribir por referencia, manejar pestañas, diálogos, subidas de archivos, consola y red |
@@ -338,18 +347,18 @@ segundo.
 
 ### Dónde corre
 
-**Probado en Linux (amd64) y en Windows 11 con Docker Desktop.** macOS: próximamente.
+**Probado en Linux (amd64) y en Windows 11 con Docker Desktop.** macOS y arm64: publicados, todavía sin probar.
 
 | Dónde | Cómo | Estado |
 |---|---|---|
 | Linux amd64 (notebook, servidor, VPS) | Docker Engine | Probado. RDP probado con FreeRDP |
-| macOS | Docker Desktop; RDP con Windows App | Próximamente |
+| macOS | Docker Desktop; RDP con Windows App | Todavía sin probar. La imagen corre en Apple Silicon (arm64, fila de abajo) y el instalador soporta macOS: cuéntanos cómo te fue |
 | Windows 11 | Docker Desktop con WSL2 | Probado: instalación, panel, visor y agentes. RDP con `mstsc`: próximamente |
-| Linux arm64, Apple Silicon | Docker Engine o Docker Desktop | La imagen publicada incluye arm64; todavía sin probar en una máquina real |
+| Linux arm64, Apple Silicon | Docker Engine o Docker Desktop | Imagen arm64 publicada desde la 0.2.0; todavía sin probar en una máquina real: cuéntanos cómo te fue |
 | Desde otro dispositivo | Tailscale (`--remote tailscale`), tu LAN o WireGuard (`--bind`), un túnel SSH, o un túnel HTTPS con control de identidad, solo para el panel | [docs/es/remote-access.md](docs/es/remote-access.md) |
 | Un VPS | Docker, Tailscale y el instalador, paso a paso | [docs/es/cloud.md](docs/es/cloud.md) |
 
-Si pruebas antes una de las filas que dicen «próximamente», cuéntanos cómo te fue: ese reporte vale mucho
+Si pruebas una de las filas sin probar, cuéntanos cómo te fue: ese reporte vale mucho
 ahora.
 
 ## Seguridad, en simple
@@ -371,12 +380,13 @@ ahora.
   una razón más para no dejar el RDP en redes públicas.
 - **Las cookies no se cifran en disco.** Dentro del contenedor Chromium no tiene llavero del sistema, así que al
   perfil lo protegen solo los permisos de archivo. Usa un disco cifrado en notebooks y VPS.
-- **El sandbox de Chromium depende de cómo levantes el contenedor.** Con el `docker run` simple, el perfil
+- **El sandbox de Chromium depende de cómo levantes el contenedor.** Con un `docker run` sin `--security-opt`, el perfil
   seccomp por defecto de Docker bloquea los espacios de nombres de usuario que el sandbox necesita, así que
   Chromium corre sin él, y TrumanBox oculta la barra de advertencia que Chromium mostraría. Lo que queda entre una
   página hostil y el perfil de una box es el proceso de renderizado de Chromium, el usuario de Linux sin
   privilegios de la box y el contenedor. Con el comando recomendado, o con Compose, el
-  [`docker/seccomp.json`](docker/seccomp.json) incluido deja correr el sandbox. `trumanbox status` dice cuál es el
+  [`docker/seccomp.json`](docker/seccomp.json) incluido deja correr el sandbox: mantenlo siempre que una box tenga sesiones
+  reales. `trumanbox status` dice cuál es el
   caso: `sandbox on` o `sandbox off`.
 - **Sin camuflaje y sin solucionador de captchas.** El navegador es un Chromium sin modificar y TrumanBox no
   esconde la automatización. Cuando un captcha detiene al agente, una persona toma la pantalla.
@@ -478,8 +488,8 @@ están en [NOTICE](NOTICE).
 
 ## Contribuir
 
-Un reporte de error con un caso que falla vale oro. También los reportes desde las plataformas marcadas
-«próximamente» (arm64, macOS, `mstsc`, Windows App) y las configuraciones que funcionen de clientes MCP
+Un reporte de error con un caso que falla vale oro. También los reportes desde las plataformas sin probar
+(arm64, macOS, `mstsc`, Windows App) y las configuraciones que funcionen de clientes MCP
 distintos de Claude Code y Codex CLI. Parte por
 [CONTRIBUTING.md](CONTRIBUTING.md) (en inglés); el archivo de arquitectura es el contrato entre las partes.
 

@@ -140,10 +140,12 @@ the panel address and the admin password it generated (once: save it). Run it ag
 stays. Options: `--yes`, `--port N`, `--remote tailscale`, `--bind <address>`, `--uninstall`. Read it first if you like: [`install.sh`](install.sh),
 [`install.ps1`](install.ps1). On a VPS: [Run it on a server](docs/cloud.md).
 
-**3. Docker by hand.** The reference:
+**3. Docker by hand.** The reference, with Chromium's sandbox on (the profile file lets it run; see
+[Security](#security-in-plain-words)):
 
 ```bash
-docker run -d --name trumanbox --restart unless-stopped --shm-size=1g -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox:latest
+curl -fsSLO https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docker/seccomp.json
+docker run -d --name trumanbox --restart unless-stopped --shm-size=1g --security-opt seccomp=seccomp.json -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox:latest
 ```
 
 Then open <http://trumanbox.localhost:6900>: a wizard asks for an admin password and your first boxes, and the
@@ -263,6 +265,13 @@ The `trumanbox` server gives an agent the full [Playwright MCP](https://github.c
 set in every box, filtered so a session only sees its own tabs, plus tools of its own. Each per-box tool takes a
 `box` argument.
 
+**52 tools in all**: 31 `browser_*` (Playwright), 5 `screen_*` and 16 to find, manage and use boxes (`boxes_list`,
+`box_*`). Their definitions cost about 13,000 tokens of context: about 7,800 for `browser_*`, 1,200 for
+`screen_*` and 4,000 for the box tools. To load fewer, add `?tools=browser` or `?tools=screen` to the server's
+address (`http://localhost:6900/mcp?tools=browser`); the box tools always come. To let Claude Code run only the
+page tools without asking: `--allowedTools "mcp__trumanbox__browser_*"`. More in
+[docs/connect-your-agent.md](docs/connect-your-agent.md#load-fewer-tools).
+
 | Tools | What they do |
 |---|---|
 | `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_fill_form`, `browser_tabs`, `browser_take_screenshot`, `browser_file_upload`, `browser_pdf_save`, … | Page-level control through Playwright: read the page's structure, click and type by reference, handle tabs, dialogs, uploads, console and network |
@@ -322,18 +331,18 @@ from about 434 MB awake to about 15 MB asleep, and woke in about half a second.
 
 ### Where it runs
 
-**Tested on Linux (amd64) and on Windows 11 with Docker Desktop.** macOS: coming soon.
+**Tested on Linux (amd64) and on Windows 11 with Docker Desktop.** macOS and arm64: published, not tested yet.
 
 | Where | How | Status |
 |---|---|---|
 | Linux amd64 (laptop, server, VPS) | Docker Engine | Tested. RDP tested with FreeRDP |
-| macOS | Docker Desktop; RDP with Windows App | Coming soon |
+| macOS | Docker Desktop; RDP with Windows App | Not tested yet. The image runs on Apple Silicon (arm64, row below) and the installer supports macOS: please report how it goes |
 | Windows 11 | Docker Desktop with WSL2 | Tested: install, panel, viewer and agents. RDP with `mstsc`: coming soon |
-| Linux arm64, Apple Silicon | Docker Engine or Docker Desktop | The published image includes arm64; not tested yet on a real machine |
+| Linux arm64, Apple Silicon | Docker Engine or Docker Desktop | arm64 image published since 0.2.0; not tested yet on a real machine: please report how it goes |
 | From another device | Tailscale (`--remote tailscale`), your LAN or WireGuard (`--bind`), an SSH tunnel, or an HTTPS tunnel with an identity check, for the panel only | [docs/remote-access.md](docs/remote-access.md) |
 | A VPS | Docker, Tailscale and the installer, step by step | [docs/cloud.md](docs/cloud.md) |
 
-If you try one of the "coming soon" rows early, tell us how it went: that report is worth a lot right now.
+If you try one of the untested rows, tell us how it went: that report is worth a lot right now.
 
 ## Security in plain words
 
@@ -354,11 +363,12 @@ If you try one of the "coming soon" rows early, tell us how it went: that report
   one more reason to keep RDP off public networks.
 - **Cookies are not encrypted at rest.** Inside the container Chromium has no system keychain, so the profile is
   protected by file permissions only. Use an encrypted disk on laptops and VPSs.
-- **Chromium's sandbox depends on how you start the container.** With the plain `docker run`, Docker's default
+- **Chromium's sandbox depends on how you start the container.** With a `docker run` that leaves out `--security-opt`, Docker's default
   seccomp profile blocks the user namespaces the sandbox needs, so Chromium runs without it, and TrumanBox hides
   the warning bar Chromium would show. What then stands between a hostile page and a box's profile is Chromium's
   renderer, the box's unprivileged Linux user and the container. With the recommended command, or Compose, the
-  shipped [`docker/seccomp.json`](docker/seccomp.json) lets the sandbox run. `trumanbox status` says which:
+  shipped [`docker/seccomp.json`](docker/seccomp.json) lets the sandbox run: keep it whenever a box holds real
+  sign-ins. `trumanbox status` says which:
   `sandbox on` or `sandbox off`.
 - **No stealth, no captcha solver.** The browser is an unmodified Chromium and TrumanBox does not hide
   automation. When a captcha stops the agent, a person takes the screen.
@@ -457,7 +467,7 @@ self-healing, sleep, the panel and the Claude Code plugin. Licences are listed i
 
 ## Contributing
 
-Bug reports with a failing case are gold. So are reports from the platforms marked "coming soon" (arm64, macOS,
+Bug reports with a failing case are gold. So are reports from the untested platforms (arm64, macOS,
 `mstsc`, Windows App) and working setups for MCP clients beyond Claude Code and Codex CLI. Start with
 [CONTRIBUTING.md](CONTRIBUTING.md); the architecture file is the contract between the parts.
 

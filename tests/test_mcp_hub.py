@@ -530,3 +530,18 @@ async def test_a_box_token_notes_only_its_boxes(http):
     assert (await c.tool("box_note", {"box": "personal", "note": "hello"}))["code"] == "unknown_box"
     assert not (await c.tool("box_note", {"box": "work", "note": "hello"}))["isError"]
     assert memory.load(config.load().boxes["personal"])["notes"] == ""
+
+
+@pytest.mark.asyncio
+async def test_the_tools_query_trims_the_hub_list(http, fake):  # noqa: F811
+    await setup(http, WORK, HOME)
+    full = Hub(http, "full")
+    await full.initialize()
+    trimmed = Hub(http, "browser-only", path="/mcp?tools=browser")
+    await trimmed.initialize()
+    everything, browser_only = await full.names(), await trimmed.names()
+    assert MANAGE <= browser_only and "browser_navigate" in browser_only and "box_view" in browser_only
+    assert not any(n.startswith("screen_") for n in browser_only)
+    assert browser_only == {n for n in everything if not n.startswith("screen_")}
+    await full.delete()
+    await trimmed.delete()

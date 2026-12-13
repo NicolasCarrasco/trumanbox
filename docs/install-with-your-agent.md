@@ -29,6 +29,10 @@ ask the user one yes/no question first. If they say no, give them
 
 Give the command ten minutes: the first run downloads the image (about 500 MB).
 
+On macOS, tell the user first, in one line, that TrumanBox is not tested on macOS yet (the image runs on Apple
+Silicon and Intel; reports are welcome at <https://github.com/NicolasCarrasco/trumanbox/issues>), and go on
+unless they say no.
+
 macOS and Linux:
 
 ```bash

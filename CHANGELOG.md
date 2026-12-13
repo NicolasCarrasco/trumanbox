@@ -8,6 +8,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 
+- **Load fewer tools.** `?tools=browser` or `?tools=screen` on the MCP address (`/mcp` or `/mcp/<box>`) offers
+  only that group plus the box tools, which always come: of about 13,000 tokens of tool definitions,
+  `browser` alone leaves about 11,700 and `screen` alone about 5,100. The README now gives the count (52) and the size of each group, and shows the
+  narrower Claude Code permission `mcp__trumanbox__browser_*`. See "Load fewer tools" in
+  `docs/connect-your-agent.md`.
 - **Answer an agent from your phone.** `box_view` takes an optional `ask`: `approve` (a yes/no `question`),
   `code` (a one-time code, such as an SMS from your bank) or `takeover` (a step on the screen). The agent gets a
   short link, `/h/<id>`, behind the panel's login: a page made for a phone with the question, the box and site,
@@ -175,6 +180,13 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Changed
 
+- **The Docker reference turns Chromium's sandbox on.** The `docker run` in the README and the quick start now
+  downloads `docker/seccomp.json` and passes `--security-opt seccomp=seccomp.json`, as the installer and Compose
+  already did. Without it Chromium runs unsandboxed, which is not what a box with real sign-ins should do.
+- **macOS and arm64 are called what they are: published, not tested yet.** `install.sh` on macOS prints a note
+  first (and asks at a terminal, unless `--yes`); the guide for agents says the same before the download.
+- **Docs caught up with the release.** The Codex example in `docs/MCP.md` uses `/mcp` like the README (the
+  single-box form is labeled as such), and the quick start no longer says the image is not published.
 - **Boxes browse at a person's pace by default** (`pace: natural`). Before a page load, a click or typing,
   TrumanBox now leaves the pause a person would: a navigation starts at least 1.5 to 4 s after the previous one
   to the same site in that box, a click waits 150 to 600 ms after the same agent's previous action, and typing

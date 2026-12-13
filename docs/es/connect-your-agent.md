@@ -111,6 +111,29 @@ un issue o un pull request con la configuración exacta le sirve al siguiente.
 ChatGPT y otros clientes que se conectan desde la nube de su proveedor necesitan una dirección pública con
 HTTPS, y TrumanBox escucha en localhost por diseño. Un túnel administrado está en la hoja de ruta.
 
+## Cargar menos herramientas
+
+El servidor ofrece 52 herramientas: 31 `browser_*` (Playwright), 5 `screen_*` y 16 de box (`boxes_list`,
+`box_*`). Sus definiciones ocupan unos 13.000 tokens del contexto del agente (unos 7.800 las `browser_*`,
+1.200 las `screen_*`, 4.000 las de box); sin ninguna box todavía, solo se listan las cinco de administración.
+
+Un agente que necesita solo una parte puede pedir menos con `?tools=` en la dirección. Las de box vienen
+siempre, para que pueda listar, elegir y traspasar boxes:
+
+| Dirección | Ofrece |
+|---|---|
+| `http://localhost:6900/mcp` | Todo |
+| `http://localhost:6900/mcp?tools=browser` | Herramientas de página y de box, sin `screen_*` |
+| `http://localhost:6900/mcp?tools=screen` | Mouse y teclado reales y herramientas de box, sin `browser_*` |
+
+```bash
+claude mcp add --transport http -s user trumanbox "http://localhost:6900/mcp?tools=browser" --header "Authorization: Bearer tb_..."
+```
+
+Una herramienta que queda fuera tampoco se puede llamar. Para cargarlas todas pero dejar que Claude Code use
+solo algunas sin preguntar, usa un permiso más acotado: `--allowedTools "mcp__trumanbox__browser_*"` (el mismo
+patrón sirve en `permissions.allow` de `settings.json`).
+
 ## Qué recibe el agente
 
 | Herramienta | Qué hace |

@@ -48,7 +48,8 @@ scripts before you run them: [`install.sh`](../install.sh), [`install.ps1`](../i
 The reference, for people who want to see every flag:
 
 ```bash
-docker run -d --name trumanbox --restart unless-stopped --shm-size=1g -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox:latest
+curl -fsSLO https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docker/seccomp.json
+docker run -d --name trumanbox --restart unless-stopped --shm-size=1g --security-opt seccomp=seccomp.json -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox:latest
 ```
 
 Then open <http://trumanbox.localhost:6900>: the first visit shows a wizard where you choose the admin password
@@ -58,14 +59,14 @@ and your first boxes.
 |---|---|
 | `--restart unless-stopped` | TrumanBox comes back after a reboot |
 | `--shm-size=1g` | Chromium keeps its shared memory there; the default is too small |
+| `--security-opt seccomp=seccomp.json` | Lets Chromium's own sandbox run (the file is [`docker/seccomp.json`](../docker/seccomp.json), downloaded on the first line) |
 | `-p 127.0.0.1:6900:6900` | The panel, the viewer and MCP, on this machine only |
 | `-p 127.0.0.1:3390-3399:3390-3399` | RDP, one port per box, on this machine only |
 | `-v trumanbox-data:/data` | Everything worth keeping: configuration, secrets, every box's profile |
 
-Docker's default settings block Chromium's own sandbox, so this command runs Chromium without it. The installer
-and the Compose file ([Build from source](#build-from-source)) turn it on by adding
-`--security-opt seccomp=seccomp.json` with [`docker/seccomp.json`](../docker/seccomp.json): do the same if
-agents will open pages you do not trust. `docker exec trumanbox trumanbox status` prints `sandbox on` or
+Without `--security-opt`, Docker's default settings block Chromium's own sandbox and Chromium runs without it.
+The installer and the Compose file ([Build from source](#build-from-source)) add it too. Keep it whenever a box
+holds real sign-ins or agents open pages you do not trust. `docker exec trumanbox trumanbox status` prints `sandbox on` or
 `sandbox off` on its first line.
 
 ## After installing
@@ -144,8 +145,7 @@ docker compose -f docker/compose.yaml up -d --build
 ```
 
 The Compose file builds the image locally, names the container `trumanbox`, publishes the same ports on
-`127.0.0.1` and applies `docker/seccomp.json`, so Chromium's sandbox is on. Until the first image is published
-on the registry, this is the way to run TrumanBox.
+`127.0.0.1` and applies `docker/seccomp.json`, so Chromium's sandbox is on.
 
 ## Next
 

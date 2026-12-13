@@ -470,6 +470,18 @@ fi
 
 # ---------------------------------------------------------------------------- install
 
+# macOS is supported by this script but not tested yet: say so before a long download. A person at a terminal
+# can stop here; --yes, or no terminal (an agent running it), goes on with the note printed.
+if [ "$OS" = Darwin ]; then
+  say "Note: TrumanBox on macOS is not tested yet. The image runs on Apple Silicon and Intel, and the first run downloads about 500 MB. Please report how it goes: https://github.com/NicolasCarrasco/trumanbox/issues" \
+    "Ojo: TrumanBox en macOS todavía no está probado. La imagen corre en Apple Silicon e Intel, y la primera vez baja unos 500 MB. Cuéntanos cómo te fue: https://github.com/NicolasCarrasco/trumanbox/issues"
+  if [ "$YES" != 1 ] && (: </dev/tty) 2>/dev/null; then
+    question="Continue?"
+    [ "$L" = es ] && question="¿Sigo?"
+    confirm "$question" || exit 0
+  fi
+fi
+
 ensure_docker
 
 # An install made under the project's first name carries on: same boxes, same port. Only the container is replaced.

@@ -43,6 +43,11 @@ argument (no management tools). It is what the single server is built on and it 
 agent that should be handed exactly one box; register it by hand under any name, with the same token.
 The panel, the installers and the plugin only set up `/mcp`.
 
+**Fewer tools.** Both endpoints take `?tools=browser`, `?tools=screen` or both, comma-separated: the client is
+offered only those groups, plus the box tools, which always come (`http.tool_groups`, `http.offered`). A tool
+left out is unknown to that client (`-32602` on `tools/call`); an unknown group is a `400`. Without the
+parameter, everything is offered. Counts and sizes: [connect-your-agent.md](connect-your-agent.md#load-fewer-tools).
+
 ## What a session is
 
 A box session is what one MCP client holds on one box (through `/mcp`, or directly on `/mcp/<box>`). It owns the windows it opened, may hold the screen
@@ -267,13 +272,16 @@ What the Codex CLI 0.172 (`codex-mcp-client`) does, as observed with `tests/test
 4. `DELETE` when it exits: its session ends at once and its windows close.
 
 Nothing in the gateway had to change for it. Its whole configuration, in `~/.codex/config.toml`, with the
-token in the environment (`export TRUMANBOX_TOKEN=tb_...`):
+token in the environment (`export TRUMANBOX_TOKEN=tb_...`), is the same as in the README:
 
 ```toml
-[mcp_servers.trumanbox-work]
-url = "http://localhost:6900/mcp/work"
+[mcp_servers.trumanbox]
+url = "http://localhost:6900/mcp"
 bearer_token_env_var = "TRUMANBOX_TOKEN"
 ```
+
+The end-to-end test registers one box's endpoint instead (`/mcp/<box>`, the advanced single-box variant above):
+that table gets the tools of that box only, with no `boxes_list` or `box_create`.
 
 In the interactive TUI Codex asks before each MCP tool call. `codex exec` cannot ask and refuses them
 ("MCP tool call requires approval, but approval policy is never") unless the server's table also says

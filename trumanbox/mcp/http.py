@@ -138,13 +138,36 @@ def _decode_header_value(value: str) -> str:
 
 # ---------------------------------------------------------------------- what an endpoint serves
 
+TOOL_GROUPS = ("browser", "screen")  # the prefixes ``?tools=`` can pick; box_* and boxes_list always come
+
+
+def tool_groups(value: str | None) -> frozenset | None:
+    """``?tools=browser`` or ``?tools=screen,browser`` on an endpoint's URL: the per-box tool groups this
+    client is offered, to spend less context on tools it will not use. ``None`` (no parameter) means all.
+    Raises ``ValueError`` for a group that does not exist."""
+    if value is None:
+        return None
+    groups = frozenset(g.strip().lower() for g in value.split(",") if g.strip())
+    unknown = groups - set(TOOL_GROUPS)
+    if unknown or not groups:
+        raise ValueError(f"tools= takes {', '.join(TOOL_GROUPS)} (comma-separated); got '{value}'")
+    return groups
+
+
+def offered(name: str, groups: frozenset | None) -> bool:
+    """Whether a tool is on the list for a client that asked for ``groups``."""
+    if groups is None:
+        return True
+    prefix = name.split("_", 1)[0]
+    return prefix not in TOOL_GROUPS or prefix in groups
+
 class _OneBox:
     """``/mcp/<box>``: the tools of one box. A session is a ``Session``."""
 
     list_changed = False
 
-    def __init__(self, gateway: Gateway, box: config.Box, grant: Grant = GLOBAL):
-        self.gateway, self.box, self.grant = gateway, box, grant
+    def __init__(self, gateway: Gateway, box: config.Box, grant: Grant = GLOBAL, groups: frozenset | None = None):
+        self.gateway, self.box, self.grant, self.groups = gateway, box, grant, groups
         self.title = f"trumanbox box {box.name}"
 
     def instructions(self) -> str:
@@ -175,10 +198,12 @@ class _OneBox:
         await self.gateway.close(session)
 
     async def tools(self, session: Session) -> list[dict]:
-        return [*tools.annotate((await self.gateway.catalog.get())["tools"]), *tools.OWN_TOOLS]
+        listed = [*tools.annotate((await self.gateway.catalog.get())["tools"]), *tools.OWN_TOOLS]
+        return [t for t in listed if offered(t["name"], self.groups)]
 
     async def known(self, name: Any) -> bool:
-        return isinstance(name, str) and (name in tools.OWN_NAMES or await self.gateway.catalog.tool(name) is not None)
+        return isinstance(name, str) and offered(name, self.groups) and (
+            name in tools.OWN_NAMES or await self.gateway.catalog.tool(name) is not None)
 
     def call(self, session: Session, name: str, args: Any):
         return tools.call(session, name, args)
@@ -193,8 +218,8 @@ class _Hub:
     list_changed = True
     title = "TrumanBox"
 
-    def __init__(self, gateway: Gateway, grant: Grant = GLOBAL):
-        self.gateway, self.grant = gateway, grant
+    def __init__(self, gateway: Gateway, grant: Grant = GLOBAL, groups: frozenset | None = None):
+        self.gateway, self.grant, self.groups = gateway, grant, groups
 
     def instructions(self) -> str:
         return self.scrubber().text(
@@ -236,11 +261,12 @@ class _Hub:
             listed = tools.hub_tools((await self.gateway.catalog.get())["tools"])
         if self.grant.boxes is not None:  # a box token cannot create boxes
             listed = [t for t in listed if t["name"] != "box_create"]
-        return listed
+        return [t for t in listed if offered(t["name"], self.groups)]
 
     async def known(self, name: Any) -> bool:
-        return isinstance(name, str) and (name in tools.MANAGE_NAMES or name in tools.OWN_NAMES
-                                          or await self.gateway.catalog.tool(name) is not None)
+        return isinstance(name, str) and offered(name, self.groups) and (
+            name in tools.MANAGE_NAMES or name in tools.OWN_NAMES
+            or await self.gateway.catalog.tool(name) is not None)
 
     def call(self, session: HubSession, name: str, args: Any):
         return tools.hub_call(session, name, args)
@@ -277,13 +303,17 @@ async def _serve(request: web.Request, box_name: str | None) -> web.StreamRespon
     if grant is None:
         return _rpc_error(None, INVALID_REQUEST, "Missing or invalid agent token", status=401,
                           headers={"WWW-Authenticate": 'Bearer realm="trumanbox"'})
+    try:
+        groups = tool_groups(request.query.get("tools"))
+    except ValueError as e:
+        return _rpc_error(None, INVALID_REQUEST, str(e), status=400)
     if box_name is None:
-        end: _Hub | _OneBox = _Hub(gateway, grant)
+        end: _Hub | _OneBox = _Hub(gateway, grant, groups)
     else:
         box = cfg.boxes.get(box_name)
         if box is None or not grant.allows(box_name):  # a box out of the token's reach does not exist for it
             return _rpc_error(None, INVALID_REQUEST, f"Unknown box '{box_name}'", status=404)
-        end = _OneBox(gateway, box, grant)
+        end = _OneBox(gateway, box, grant, groups)
 
     if request.method == "DELETE":
         session = end.find(request.headers.get("Mcp-Session-Id"))
