@@ -15,8 +15,8 @@
   "og_alt": "TrumanBox: un robot frente a un computador, junto a la pantalla de una box que acaba de tomar una persona.",
   "og_locale": "es_419",
   "og_locale_alt": "en_US",
-  "macos_soon": "macOS: próximamente",
-  "platforms": "Funciona en Linux y Windows (Docker Desktop). macOS: próximamente.",
+  "macos_soon": "macOS: todavía sin probar",
+  "platforms": "Funciona en Linux y Windows (Docker Desktop). macOS y arm64: publicados, todavía sin probar.",
   "footer": {
     "runs_on": "Corre sobre Chromium",
     "created_by": "Creado por",
