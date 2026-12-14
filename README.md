@@ -471,6 +471,18 @@ Bug reports with a failing case are gold. So are reports from the untested platf
 `mstsc`, Windows App) and working setups for MCP clients beyond Claude Code and Codex CLI. Start with
 [CONTRIBUTING.md](CONTRIBUTING.md); the architecture file is the contract between the parts.
 
+## Feedback
+
+The panel has a **Feedback** button in its top bar with the same links. It only opens GitHub in a new tab:
+TrumanBox sends nothing anywhere.
+
+- **Something broke:** [open an issue](https://github.com/NicolasCarrasco/trumanbox/issues/new?template=bug_report.yml).
+- **An idea:** [Ideas](https://github.com/NicolasCarrasco/trumanbox/discussions/new?category=ideas) in Discussions.
+- **How it went:** [Show and tell](https://github.com/NicolasCarrasco/trumanbox/discussions/new?category=show-and-tell). What you set it up for,
+  what worked, what didn't. It shapes what comes next.
+- **A star** on [the repo](https://github.com/NicolasCarrasco/trumanbox) helps others find it. **Watch → Custom → Releases** tells you when a new
+  version is out, and nothing else.
+
 ## License
 
 [Apache-2.0](LICENSE). Chromium and Chrome are trademarks of Google LLC; Windows is a trademark of the Microsoft

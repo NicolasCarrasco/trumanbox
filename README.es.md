@@ -493,6 +493,18 @@ Un reporte de error con un caso que falla vale oro. También los reportes desde 
 distintos de Claude Code y Codex CLI. Parte por
 [CONTRIBUTING.md](CONTRIBUTING.md) (en inglés); el archivo de arquitectura es el contrato entre las partes.
 
+## Comentarios
+
+El panel tiene un botón **Comentarios** en la barra de arriba con estos mismos enlaces. Solo abre GitHub en
+una pestaña nueva: TrumanBox no envía nada a ninguna parte.
+
+- **Algo se rompió:** [abre un issue](https://github.com/NicolasCarrasco/trumanbox/issues/new?template=bug_report.yml).
+- **Una idea:** [Ideas](https://github.com/NicolasCarrasco/trumanbox/discussions/new?category=ideas) en Discussions.
+- **Cómo te fue:** [Show and tell](https://github.com/NicolasCarrasco/trumanbox/discussions/new?category=show-and-tell). Para qué lo usas, qué
+  funcionó y qué no. Eso decide lo que viene (se puede escribir en español).
+- **Una estrella** en [el repo](https://github.com/NicolasCarrasco/trumanbox) ayuda a que otros lo encuentren. **Watch → Custom → Releases** te avisa
+  cuando sale una versión nueva, y nada más.
+
 ## Licencia
 
 [Apache-2.0](LICENSE). Chromium y Chrome son marcas de Google LLC; Windows es una marca del grupo de empresas

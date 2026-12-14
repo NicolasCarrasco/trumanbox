@@ -10,6 +10,7 @@ import { mountWall } from "./wall.js";
 import { mountSettings } from "./settings.js";
 import { mountActivity } from "./activity.js";
 import { openPasswordDialog } from "./password.js";
+import { feedbackMenu } from "./feedback.js";
 
 const top = document.getElementById("top");
 const main = document.getElementById("main");
@@ -44,6 +45,8 @@ const passwordBtn = h("button", {
   onclick: () => openPasswordDialog({ minLength: minPassword, onUnauthed: toLogin }),
 });
 const localTag = h("span", { class: "brand-tag" });
+const feedback = feedbackMenu(() => version);
+feedback.hidden = true;
 
 function paintChrome() {
   document.querySelector(".skip").textContent = t("app.skip");
@@ -54,6 +57,7 @@ function paintChrome() {
   passwordBtn.setAttribute("aria-label", t("nav.password"));
   passwordBtn.title = t("nav.password");
   passwordBtn.hidden = logoutBtn.hidden;
+  feedback.hidden = !view; // not while the first answer is loading
   localTag.textContent = window.location.host;
   clear(foot).append(
     h(
@@ -287,8 +291,8 @@ clear(top).append(
   h(
     "div",
     { class: "top-in" },
-    h("a", { class: "brand", href: "/", "aria-label": "TrumanBox" }, mark(28), "TrumanBox", localTag),
-    h("div", { class: "top-actions" }, prefsControls(), passwordBtn, logoutBtn),
+    h("a", { class: "brand", href: "/", "aria-label": "TrumanBox" }, mark(28), h("span", { class: "brand-name" }, "TrumanBox"), localTag),
+    h("div", { class: "top-actions" }, feedback, prefsControls(), passwordBtn, logoutBtn),
   ),
 );
 onLangChange(() => {
