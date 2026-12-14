@@ -23,7 +23,7 @@ def boxes(monkeypatch, tmp_path):
             monkeypatch.delenv(s.env, raising=False)
     settings._cache.clear()
     cfg = config.Config()
-    for name in ("personal", "redsalud", "apollo"):
+    for name in ("personal", "work", "lab"):
         config.add_box(cfg, name)
     config.save(cfg)
     memory._last_written.clear()
@@ -78,12 +78,12 @@ def last(result: dict) -> str:
 
 @pytest.mark.asyncio
 async def test_first_call_in_a_box_carries_its_viewer_link_once(boxes, run):
-    s = FakeSession(boxes["redsalud"])
+    s = FakeSession(boxes["work"])
     first = await tools.call(s, "browser_navigate", {"url": "https://example.org"})
-    viewer = tools.viewer_url(config.load(), boxes["redsalud"])
-    assert last(first) == (f"First time in box 'redsalud' this session: give the person this link once so they "
+    viewer = tools.viewer_url(config.load(), boxes["work"])
+    assert last(first) == (f"First time in box 'work' this session: give the person this link once so they "
                            f"can watch: {viewer}")
-    assert viewer.endswith("/viewer/redsalud")
+    assert viewer.endswith("/viewer/work")
     again = await tools.call(s, "browser_snapshot", {})
     assert len(again["content"]) == 1, "said once per session and box"
     assert len((await tools.call(s, "screen_capture", {}))["content"]) == 1
@@ -108,15 +108,15 @@ async def test_box_view_counts_as_given(boxes, run):
 @pytest.mark.asyncio
 async def test_a_second_box_gives_the_wall_once(boxes, run):
     hub = SimpleNamespace()  # the MCP session of /mcp: one per client, whatever box it calls
-    a, b, c = (FakeSession(boxes[n]) for n in ("personal", "redsalud", "apollo"))
+    a, b, c = (FakeSession(boxes[n]) for n in ("personal", "work", "lab"))
     assert "viewer/personal" in last(await tools.call(a, "browser_navigate", {"url": "https://x.org"}, holder=hub))
     wall = last(await tools.call(b, "browser_navigate", {"url": "https://x.org"}, holder=hub))
-    assert wall == (f"You now work in several boxes (personal, redsalud): give the person this link once so they "
+    assert wall == (f"You now work in several boxes (personal, work): give the person this link once so they "
                     f"can watch them all: {config.load().people_url}/#wall")
     assert len((await tools.call(c, "browser_snapshot", {}, holder=hub))["content"]) == 1, "the wall shows it already"
     assert len((await tools.call(b, "browser_snapshot", {}, holder=hub))["content"]) == 1
     # Another client starts over.
-    assert "viewer/redsalud" in last(await tools.call(b, "browser_snapshot", {}, holder=SimpleNamespace()))
+    assert "viewer/work" in last(await tools.call(b, "browser_snapshot", {}, holder=SimpleNamespace()))
 
 
 @pytest.mark.asyncio
@@ -163,11 +163,11 @@ def cookies(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_signed_in_to_google_here_means_no_hint(boxes, cookies):
-    """2026-12-14: box redsalud signed in to a work Google account; box personal lists google.com. Every
-    navigate to docs.google.com or myaccount.google.com in redsalud said to use box personal instead."""
+    """2026-12-14: box work signed in to a work Google account; box personal lists google.com. Every
+    navigate to docs.google.com or myaccount.google.com in work said to use box personal instead."""
     memory.update(boxes["personal"], sites=["google.com"])
     cookies["value"] = GOOGLE_SIGNED_IN
-    s = FakeSession(boxes["redsalud"])
+    s = FakeSession(boxes["work"])
     for url in ("https://docs.google.com/document/d/1/edit", "https://myaccount.google.com/"):
         assert await tools._owner_hint(s, url) is None, url
 
@@ -176,46 +176,46 @@ async def test_signed_in_to_google_here_means_no_hint(boxes, cookies):
 async def test_not_signed_in_here_is_a_hint_once(boxes, cookies):
     memory.update(boxes["personal"], sites=["google.com"])
     cookies["value"] = [{"domain": ".google.com", "name": "NID", "value": "y", "expires": 4e9}]  # no sign-in
-    s = FakeSession(boxes["redsalud"])
+    s = FakeSession(boxes["work"])
     hint = await tools._owner_hint(s, "https://docs.google.com/document/d/1/edit")
     assert hint == ('Hint from TrumanBox: box "personal" also lists google.com among its sites, and box '
-                    "'redsalud' shows no sign-in there. If you meant that account, use that box; if the person "
-                    "chose 'redsalud' for this, carry on here.")
+                    "'work' shows no sign-in there. If you meant that account, use that box; if the person "
+                    "chose 'work' for this, carry on here.")
     assert "instead" not in hint and "belongs to" not in hint
     assert await tools._owner_hint(s, "https://myaccount.google.com/") is None, "once per session and site"
-    assert await tools._owner_hint(FakeSession(boxes["redsalud"]), "https://mail.google.com/") == hint, "a new session hears it"
+    assert await tools._owner_hint(FakeSession(boxes["work"]), "https://mail.google.com/") == hint, "a new session hears it"
 
 
 @pytest.mark.asyncio
 async def test_a_box_that_cannot_answer_still_gets_only_the_hint(boxes, cookies):
     memory.update(boxes["personal"], sites=["google.com"])
     cookies["value"] = OSError("no browser")
-    hint = await tools._owner_hint(FakeSession(boxes["redsalud"]), "https://docs.google.com/")
+    hint = await tools._owner_hint(FakeSession(boxes["work"]), "https://docs.google.com/")
     assert hint and hint.startswith("Hint from TrumanBox")
 
 
 @pytest.mark.asyncio
 async def test_both_boxes_list_the_site_or_this_one_learned_it(boxes, cookies):
     memory.update(boxes["personal"], sites=["google.com"])
-    memory.update(boxes["redsalud"], sites=["google.com"])
-    assert await tools._owner_hint(FakeSession(boxes["redsalud"]), "https://docs.google.com/") is None
+    memory.update(boxes["work"], sites=["google.com"])
+    assert await tools._owner_hint(FakeSession(boxes["work"]), "https://docs.google.com/") is None
     # seen_sites: a sign-in the last check found in this box, even with no sites set
-    data = memory.load(boxes["apollo"])
+    data = memory.load(boxes["lab"])
     data["logins"] = {"checked": 1, "sites": [], "seen": [{"site": "google.com"}]}
-    memory.save(boxes["apollo"], data)
-    assert await tools._owner_hint(FakeSession(boxes["apollo"]), "https://docs.google.com/") is None
+    memory.save(boxes["lab"], data)
+    assert await tools._owner_hint(FakeSession(boxes["lab"]), "https://docs.google.com/") is None
 
 
 @pytest.mark.asyncio
 async def test_two_owners_are_both_named(boxes, cookies):
     memory.update(boxes["personal"], sites=["google.com"])
-    memory.update(boxes["apollo"], sites=["google.com"])
-    hint = await tools._owner_hint(FakeSession(boxes["redsalud"]), "https://docs.google.com/")
-    assert hint.startswith('Hint from TrumanBox: box "personal" / "apollo" also lists google.com')
+    memory.update(boxes["lab"], sites=["google.com"])
+    hint = await tools._owner_hint(FakeSession(boxes["work"]), "https://docs.google.com/")
+    assert hint.startswith('Hint from TrumanBox: box "personal" / "lab" also lists google.com')
 
 
 @pytest.mark.asyncio
 async def test_a_box_token_never_hears_about_other_boxes(boxes, cookies):
     memory.update(boxes["personal"], sites=["google.com"])
-    s = FakeSession(boxes["redsalud"], scope=frozenset({"redsalud"}))
+    s = FakeSession(boxes["work"], scope=frozenset({"work"}))
     assert await tools._owner_hint(s, "https://docs.google.com/") is None

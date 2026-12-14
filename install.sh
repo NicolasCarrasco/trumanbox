@@ -92,6 +92,7 @@ Options:
   --bind ADDRESS      also publish on this private address (WireGuard, a LAN)
   --public-host NAME  the name other devices use (default: the MagicDNS name, or the --bind address)
   --local             back to this machine only: undoes --remote and --bind
+  --no-gpu            don't pass the GPU (/dev/dri) to the boxes; WebGL then runs in software
   --uninstall         stop and remove the container; the data stays unless --purge is added
   --help              show this text
 USAGE

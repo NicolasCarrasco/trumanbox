@@ -186,7 +186,7 @@ async def test_a_call_takes_its_pace_argument_out_and_follows_the_box_setting():
 def test_the_site_a_url_belongs_to():
     assert pace.site_of("https://mail.google.com/u/0") == "google.com"
     assert pace.site_of("https://www.bbc.co.uk/news") == "bbc.co.uk"
-    assert pace.site_of("https://app.gestionaeduca.cl/pagos") == "gestionaeduca.cl"
+    assert pace.site_of("https://app.school-example.cl/pagos") == "school-example.cl"
     assert pace.site_of("https://tramites.gob.cl/x") == "tramites.gob.cl"
     assert pace.site_of("http://127.0.0.1:8080/") == "127.0.0.1"
     assert pace.site_of("about:blank") == "" and pace.site_of(None) == ""
