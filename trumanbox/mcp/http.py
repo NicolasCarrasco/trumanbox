@@ -154,6 +154,15 @@ def tool_groups(value: str | None) -> frozenset | None:
     return groups
 
 
+def groups_note(groups: frozenset | None) -> str:
+    """A line added to the instructions of a trimmed connection, which still mention every tool."""
+    if groups is None:
+        return ""
+    left = [g for g in TOOL_GROUPS if g not in groups]
+    return (f"\n\nThis connection offers only the {', '.join(g + '_*' for g in sorted(groups))} tools: "
+            f"{', '.join(g + '_*' for g in left)} are not available here, so skip any advice that needs them.")
+
+
 def offered(name: str, groups: frozenset | None) -> bool:
     """Whether a tool is on the list for a client that asked for ``groups``."""
     if groups is None:
@@ -171,7 +180,7 @@ class _OneBox:
         self.title = f"trumanbox box {box.name}"
 
     def instructions(self) -> str:
-        return self.scrubber().text(tools.instructions(self.box))
+        return self.scrubber().text(tools.instructions(self.box) + groups_note(self.groups))
 
     def scrubber(self) -> scrub.Scrubber:
         """Takes stored secret values out of everything this endpoint answers (trumanbox.mcp.scrub)."""
@@ -223,7 +232,8 @@ class _Hub:
 
     def instructions(self) -> str:
         return self.scrubber().text(
-            tools.hub_instructions(tools.scoped(config.load(), self.grant.boxes), scope=self.grant.boxes))
+            tools.hub_instructions(tools.scoped(config.load(), self.grant.boxes), scope=self.grant.boxes)
+            + groups_note(self.groups))
 
     def scrubber(self) -> scrub.Scrubber:
         return scrub.for_scope(self.grant.boxes)
@@ -304,7 +314,10 @@ async def _serve(request: web.Request, box_name: str | None) -> web.StreamRespon
         return _rpc_error(None, INVALID_REQUEST, "Missing or invalid agent token", status=401,
                           headers={"WWW-Authenticate": 'Bearer realm="trumanbox"'})
     try:
-        groups = tool_groups(request.query.get("tools"))
+        given = request.query.getall("tools", [])
+        if len(given) > 1:
+            raise ValueError("give tools= once, comma-separated: tools=browser,screen")
+        groups = tool_groups(given[0] if given else None)
     except ValueError as e:
         return _rpc_error(None, INVALID_REQUEST, str(e), status=400)
     if box_name is None:

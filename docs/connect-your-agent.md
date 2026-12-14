@@ -124,8 +124,12 @@ come, so it can still list, pick and hand over boxes:
 | `http://localhost:6900/mcp?tools=screen` | Real mouse and keyboard and box tools, no `browser_*` |
 
 ```bash
+claude mcp remove trumanbox -s user     # the installer registered the full one
 claude mcp add --transport http -s user trumanbox "http://localhost:6900/mcp?tools=browser" --header "Authorization: Bearer tb_..."
 ```
+
+For Codex, add `?tools=browser` to `url` in `~/.codex/config.toml`. Running the installer again registers the
+full address again.
 
 A tool left out cannot be called either. To keep every tool loaded but let Claude Code run only some without
 asking, use a narrower permission instead: `--allowedTools "mcp__trumanbox__browser_*"` (the same pattern

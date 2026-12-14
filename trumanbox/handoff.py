@@ -108,6 +108,27 @@ def create(box_name: str, kind: str, text: str = "", *, site: str = "", who: str
     return item
 
 
+def reopen(handoff_id: str, box_name: str, text: str = "", *, site: str = "", kind: str | None = None) -> dict | None:
+    """Put a request of this box back to pending with a new line for the person: a step that comes in parts
+    (a check, then a password) keeps one link, and the page the person has open shows the next part. Works on a
+    pending or answered request that has not expired; returns None when there is no such request."""
+    items = _load()
+    now = time.time()
+    _expire(items, now)
+    item = next((r for r in items if r.get("id") == handoff_id and r.get("box") == box_name), None)
+    if item is None or item.get("status") == "expired":
+        return None
+    item.update(status="pending", note="", answered_at=None, at=round(now, 3))
+    if text:
+        item["text"] = _clip(text, TEXT_MAX)
+    if site:
+        item["site"] = _clip(site, 200)
+    if kind in KINDS:
+        item["kind"] = kind
+    _save(items)
+    return item
+
+
 def get(handoff_id: str) -> dict | None:
     items = _load()
     if _expire(items, time.time()):

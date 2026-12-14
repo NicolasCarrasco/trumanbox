@@ -46,21 +46,58 @@ def test_a_code_is_scrubbed_for_a_while_and_never_stored(data, monkeypatch):  # 
         handoff.clean_code("")
 
 
-def test_the_agent_reads_the_status_but_never_a_code(data):  # noqa: F811
+@pytest.mark.asyncio
+async def test_the_agent_reads_the_status_but_never_a_code(data):  # noqa: F811
     from trumanbox import config
     box = config.load().boxes["work"]
     item = handoff.create("work", "code", "SMS code from the bank", session="s1")
-    got = json.loads(tools.handoff_status(box, {"id": item["id"]})["content"][0]["text"])
+    got = json.loads((await tools.handoff_status(box, {"id": item["id"]}))["content"][0]["text"])
     assert got["status"] == "pending" and "session" not in got
     handoff.answer(item["id"], "done")
-    got = json.loads(tools.handoff_status(box, {"id": item["id"]})["content"][0]["text"])
+    got = json.loads((await tools.handoff_status(box, {"id": item["id"]}))["content"][0]["text"])
     assert got["status"] == "done"
     other = config.load().boxes.get("shop")
     if other is not None:
         with pytest.raises(tools.BoxError):  # another box's request is not reachable
-            tools.handoff_status(other, {"id": item["id"]})
+            await tools.handoff_status(other, {"id": item["id"]})
     with pytest.raises(tools.BoxError):
-        tools.handoff_status(box, {"id": "nope"})
+        await tools.handoff_status(box, {"id": "nope"})
+    with pytest.raises(tools.BoxError):
+        await tools.handoff_status(box, {"id": item["id"], "wait": "soon"})
+
+
+@pytest.mark.asyncio
+async def test_wait_returns_as_soon_as_the_person_answers(data, monkeypatch):  # noqa: F811
+    import asyncio
+    from trumanbox import config
+    monkeypatch.setattr(tools, "HANDOFF_WAIT_STEP_S", 0.05)
+    box = config.load().boxes["work"]
+    item = handoff.create("work", "takeover", "Verify it is you", session="s1")
+
+    async def person():
+        await asyncio.sleep(0.2)
+        handoff.answer(item["id"], "done")
+
+    started = time.monotonic()
+    answer = asyncio.ensure_future(person())
+    got = json.loads((await tools.handoff_status(box, {"id": item["id"], "wait": 10}))["content"][0]["text"])
+    await answer
+    assert got["status"] == "done" and time.monotonic() - started < 3
+    pending = handoff.create("work", "approve", "Send it?", session="s2")
+    started = time.monotonic()
+    got = json.loads((await tools.handoff_status(box, {"id": pending["id"], "wait": 0.3}))["content"][0]["text"])
+    assert got["status"] == "pending" and 0.25 < time.monotonic() - started < 3
+
+
+def test_a_step_in_parts_keeps_one_link(data):  # noqa: F811
+    item = handoff.create("work", "takeover", "Verify it is you", session="s1")
+    handoff.answer(item["id"], "done")
+    again = handoff.reopen(item["id"], "work", "Now type your Google password", kind="takeover")
+    assert again["id"] == item["id"] and again["status"] == "pending" and again["text"].startswith("Now type")
+    assert handoff.reopen(item["id"], "shop", "x") is None, "only from the same box"
+    assert handoff.reopen("nope", "work", "x") is None
+    code = handoff.reopen(item["id"], "work", "SMS code", kind="code")
+    assert code["kind"] == "code"
 
 
 @pytest.mark.asyncio

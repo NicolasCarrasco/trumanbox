@@ -8,6 +8,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 
+- **Handoffs that read right and finish on their own.** From a real use: the person tapped Done before doing the
+  step, a check followed by a password needed a second link, and the agent had to keep asking for the answer.
+  The `takeover` page now shows two numbered steps, with **Open the screen** as the main button and **I did it**
+  as a small one; the viewer's button says **Done, back to the agent**. `box_handoff_status {id, wait: 120}`
+  waits for the answer in the call itself. `box_view {handoff_id}` reopens the same request for the next part:
+  one link, and the open page shows the new step with a short vibration.
 - **Load fewer tools.** `?tools=browser` or `?tools=screen` on the MCP address (`/mcp` or `/mcp/<box>`) offers
   only that group plus the box tools, which always come: of about 13,000 tokens of tool definitions,
   `browser` alone leaves about 11,700 and `screen` alone about 5,100. The README now gives the count (52) and the size of each group, and shows the

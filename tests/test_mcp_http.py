@@ -369,3 +369,12 @@ async def test_tool_groups_parsing():
     only = tool_groups("browser")
     assert offered("browser_click", only) and offered("box_view", only) and offered("boxes_list", only)
     assert not offered("screen_click", only)
+
+
+async def test_tools_query_is_given_once_and_noted_in_the_instructions(rig):
+    async with rig.http.post(URL + "?tools=browser&tools=oops", json=INIT, headers=AUTH) as r:
+        assert r.status == 400 and "once" in (await r.json())["error"]["message"]
+    c = McpClient(rig.http, "noted", url=URL + "?tools=browser")
+    result = await c.initialize()
+    assert "only the browser_* tools" in result["instructions"] and "screen_* are not available" in result["instructions"]
+    assert await c.delete() == 200

@@ -2,8 +2,9 @@
 
 De cero a un agente trabajando en su propia box. Unos cinco minutos, casi todos de Docker bajando la imagen.
 
-Necesitas 2 GB de memoria libre. Probado en Linux (amd64). macOS y Windows con Docker Desktop, y las máquinas
-arm64: próximamente.
+Necesitas 2 GB de memoria libre. Probado en Linux (amd64) y en Windows 11 con Docker Desktop. macOS y las
+máquinas arm64 (Apple Silicon, placas y servidores ARM): la imagen está publicada, todavía sin probar; cuéntanos
+cómo te va.
 
 ## Instalar: tres caminos
 

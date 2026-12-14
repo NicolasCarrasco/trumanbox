@@ -167,6 +167,9 @@ def _tool(name: str, description: str, schema: dict, read_only: bool = False) ->
             "annotations": {"readOnlyHint": read_only, "openWorldHint": False}}
 
 
+HANDOFF_WAIT_MAX = 120     # seconds box_handoff_status may hold a call waiting for the person
+HANDOFF_WAIT_STEP_S = 1.0  # how often it looks while it waits
+
 OWN_TOOLS = [
     _tool("box_info",
           "Describe this box: name and purpose, its autonomy setting (whether to confirm with the person "
@@ -189,19 +192,28 @@ OWN_TOOLS = [
           "handoff_url, a page made for a phone: \"approve\" (a yes/no question), \"code\" (a one-time code "
           "the person types; click the field first, the code goes into the focused field and you never see it) "
           "or \"takeover\" (the person does a step on the screen). Put that link in your reply to the person, "
-          "then wait with box_handoff_status.",
+          "then wait with box_handoff_status {id, wait: 120}. If the step turns out to have another part (a "
+          "check, then a password), call box_view again with handoff_id: the same link shows the next part.",
           {"type": "object", "additionalProperties": False, "properties": {
               "ask": {"type": "string", "enum": list(handoff.KINDS),
                       "description": "What you need from the person, for a page made for a phone."},
               "question": {"type": "string", "maxLength": handoff.TEXT_MAX,
                            "description": "One line for the person: the question to approve, which code "
-                                          "(\"SMS code from the bank\"), or what to do on the screen."}}}),
+                                          "(\"SMS code from the bank\"), or what to do on the screen."},
+              "handoff_id": {"type": "string",
+                             "description": "Continue an earlier handoff of this box instead of making a new "
+                                            "one: same link, new question, pending again."}}}),
     _tool("box_handoff_status",
           "The person's answer to a box_view handoff: status pending, approved, denied, done or expired, "
-          "and their note if they wrote one. Never a code's value. Ask again every 10 to 30 s while pending; "
-          "a request expires after 30 min.",
+          "and their note if they wrote one. Never a code's value. With wait, the call itself waits up to "
+          "that many seconds for the answer, so you do not have to ask again and again; a request expires "
+          "after 30 min.",
           {"type": "object", "additionalProperties": False, "required": ["id"], "properties": {
-              "id": {"type": "string", "description": "handoff_id from box_view."}}}, read_only=True),
+              "id": {"type": "string", "description": "handoff_id from box_view."},
+              "wait": {"type": "integer", "minimum": 0, "maximum": HANDOFF_WAIT_MAX,
+                       "description": f"Seconds to wait for an answer while it is pending (0 to "
+                                      f"{HANDOFF_WAIT_MAX}). 120 is a good default; call again if still pending."}}},
+          read_only=True),
     _tool("box_focus",
           "Hold or give back the box's single screen. \"acquire\" puts your window on top and keeps it "
           "there for a few minutes, so a run of screen_* calls is not interleaved with other sessions'; "
@@ -668,18 +680,28 @@ async def _box_view(s: "Session", args: dict) -> dict:
                        f"say exactly what you need from them, and wait. When they are done, call "
                        f"box_focus with action \"release\"."}
     ask = args.get("ask")
-    if ask is not None:
-        if ask not in handoff.KINDS:
+    if ask is not None or args.get("handoff_id"):
+        if ask is not None and ask not in handoff.KINDS:
             raise BoxError("invalid_arguments", f"ask is one of {', '.join(handoff.KINDS)}.", tool="box_view")
-        item = handoff.create(s.box.name, ask, args.get("question") or "", site=_page_origin(s),
-                              who=s.who, session=s.id)
+        again = args.get("handoff_id")
+        item = None
+        if isinstance(again, str) and again:
+            item = handoff.reopen(again, s.box.name, args.get("question") or "", site=_page_origin(s), kind=ask)
+            if item is None:
+                raise BoxError("unknown_handoff", "That handoff is gone or expired in this box: call box_view "
+                                                  "with ask and no handoff_id for a new one.", tool="box_view")
+        else:
+            item = handoff.create(s.box.name, ask, args.get("question") or "", site=_page_origin(s),
+                                  who=s.who, session=s.id)
         link = handoff_url(cfg, item["id"])
         data.update(handoff_id=item["id"], handoff_url=link, message=(
-            f"Put handoff_url in your reply to the person (it opens on a phone; that link is how they learn you need "
-            f"them), with one line on what you need. Then wait: call "
-            f"box_handoff_status {{id: \"{item['id']}\"}} every 10 to 30 s until it is not pending. "
+            (f"Same link as before: the page the person has open now shows this part. Tell them in one line. "
+             if item["id"] == again else
+             f"Put handoff_url in your reply to the person (it opens on a phone; that link is how they learn you "
+             f"need them), with one line on what you need. ")
+            + f"Then wait: call box_handoff_status {{id: \"{item['id']}\", wait: 120}} until it is not pending. "
             + ("The code goes into the field that has the focus: click it first if you have not. "
-               if ask == "code" else "")
+               if item["kind"] == "code" else "")
             + "When it is done, call box_focus with action \"release\"."))
     if not focus.get("target"):
         data["warning"] = "This session has no window yet: navigate first so the person sees your page."
@@ -697,16 +719,25 @@ def handoff_url(cfg: config.Config, handoff_id: str) -> str:
     return f"{cfg.public_url.rstrip('/')}/h/{handoff_id}"
 
 
-def handoff_status(box: config.Box, args: dict) -> dict:
-    """What ``box_handoff_status`` answers. Opens no session and wakes nothing."""
+async def handoff_status(box: config.Box, args: dict) -> dict:
+    """What ``box_handoff_status`` answers. Opens no session and wakes nothing. With ``wait`` it holds the
+    call until the person answers or the seconds run out (the HTTP layer keeps the stream alive meanwhile)."""
     hid = args.get("id")
     item = handoff.get(hid) if isinstance(hid, str) else None
     if item is None or item.get("box") != box.name:
         raise BoxError("unknown_handoff", "There is no such handoff in this box. box_view {ask} makes one.",
                        tool="box_handoff_status")
+    wait = args.get("wait") or 0
+    if not isinstance(wait, (int, float)) or isinstance(wait, bool) or wait < 0:
+        raise BoxError("invalid_arguments", f"wait is a number of seconds, 0 to {HANDOFF_WAIT_MAX}.",
+                       tool="box_handoff_status")
+    deadline = time.monotonic() + min(float(wait), HANDOFF_WAIT_MAX)
+    while item.get("status") == "pending" and time.monotonic() < deadline:
+        await asyncio.sleep(min(HANDOFF_WAIT_STEP_S, max(0.0, deadline - time.monotonic())))
+        item = handoff.get(hid) or item
     data = handoff.public(item)
     data["message"] = {
-        "pending": "The person has not answered yet. Ask again in 10 to 30 s; do not repeat the request.",
+        "pending": "The person has not answered yet. Call again with wait: 120; do not repeat the request.",
         "approved": "Approved: go ahead with what you asked.",
         "denied": "Denied: do not do it. Tell the person what you will do instead, or stop.",
         "done": "The person finished. Look with browser_snapshot before going on.",
@@ -716,7 +747,7 @@ def handoff_status(box: config.Box, args: dict) -> dict:
 
 
 async def _box_handoff_status(s: "Session", args: dict) -> dict:
-    return handoff_status(s.box, args)
+    return await handoff_status(s.box, args)
 
 
 async def _box_focus(s: "Session", args: dict) -> dict:
@@ -1837,7 +1868,7 @@ async def hub_call(hub: "HubSession", name: str, args: dict | None) -> dict:
         if name == "box_request_secret":
             return request_secret(box, args)  # nor does asking the person for one
         if name == "box_handoff_status":
-            return handoff_status(box, args)  # nor does reading the person's answer
+            return await handoff_status(box, args)  # nor does reading the person's answer
         return await call(hub.session(box), name, args)
     except BoxError as e:
         return error(e)

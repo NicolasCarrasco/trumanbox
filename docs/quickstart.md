@@ -2,8 +2,9 @@
 
 From nothing to an agent working in its own box. About five minutes, most of it Docker pulling the image.
 
-You need 2 GB of free memory. Tested on Linux (amd64). macOS and Windows via Docker Desktop, and arm64
-machines: coming soon.
+You need 2 GB of free memory. Tested on Linux (amd64) and on Windows 11 with Docker Desktop. macOS and arm64
+machines (Apple Silicon, ARM boards and servers): the image is published, not tested yet; please report how it
+goes.
 
 ## Install: three ways
 

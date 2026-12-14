@@ -165,9 +165,9 @@ recorrer sitios, le corresponde a quien lo usa.
 
 Linux amd64 con Docker Engine es el camino principal y está probado; Ubuntu no se distingue de cualquier otra
 distribución acá. Windows 11 con Docker Desktop, que corre sobre WSL2, también está probado: instalación, panel,
-visor y agentes. El RDP desde Windows con `mstsc` todavía no se prueba. macOS llega próximamente, y también
-arm64 (Apple Silicon, placas y servidores ARM): todas las dependencias tienen versión arm64. Si pruebas alguno
-antes, cuéntanos cómo te va.
+visor y agentes. El RDP desde Windows con `mstsc` todavía no se prueba. La imagen
+para macOS y arm64 (Apple Silicon, placas y servidores ARM) está publicada desde la 0.2.0, pero todavía sin
+probar en una máquina real. Si pruebas una, cuéntanos cómo te va.
 
 ## ¿Se puede correr sin Docker?
 

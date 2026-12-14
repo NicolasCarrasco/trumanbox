@@ -140,7 +140,7 @@ the panel address and the admin password it generated (once: save it). Run it ag
 stays. Options: `--yes`, `--port N`, `--remote tailscale`, `--bind <address>`, `--uninstall`. Read it first if you like: [`install.sh`](install.sh),
 [`install.ps1`](install.ps1). On a VPS: [Run it on a server](docs/cloud.md).
 
-**3. Docker by hand.** The reference, with Chromium's sandbox on (the profile file lets it run; see
+**3. Docker by hand.** The reference, with Chromium's sandbox on where the host allows it (the profile file lets it run; see
 [Security](#security-in-plain-words)):
 
 ```bash
@@ -148,7 +148,8 @@ curl -fsSLO https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/doc
 docker run -d --name trumanbox --restart unless-stopped --shm-size=1g --security-opt seccomp=seccomp.json -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox:latest
 ```
 
-Then open <http://trumanbox.localhost:6900>: a wizard asks for an admin password and your first boxes, and the
+`docker exec trumanbox trumanbox status` should say `sandbox on` (a host that blocks user namespaces leaves it
+off). Then open <http://trumanbox.localhost:6900>: a wizard asks for an admin password and your first boxes, and the
 panel shows the command that connects your agent.
 
 **Whichever way you chose**, three things are left:

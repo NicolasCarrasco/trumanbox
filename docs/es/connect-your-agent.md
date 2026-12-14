@@ -127,8 +127,12 @@ siempre, para que pueda listar, elegir y traspasar boxes:
 | `http://localhost:6900/mcp?tools=screen` | Mouse y teclado reales y herramientas de box, sin `browser_*` |
 
 ```bash
+claude mcp remove trumanbox -s user     # el instalador registró la completa
 claude mcp add --transport http -s user trumanbox "http://localhost:6900/mcp?tools=browser" --header "Authorization: Bearer tb_..."
 ```
+
+En Codex, agrega `?tools=browser` al `url` de `~/.codex/config.toml`. Volver a correr el instalador registra de
+nuevo la dirección completa.
 
 Una herramienta que queda fuera tampoco se puede llamar. Para cargarlas todas pero dejar que Claude Code use
 solo algunas sin preguntar, usa un permiso más acotado: `--allowedTools "mcp__trumanbox__browser_*"` (el mismo

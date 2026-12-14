@@ -125,13 +125,15 @@ function codeBody() {
 }
 
 function takeoverBody() {
+  // The step happens on the screen, not on this page: opening it is the main action, and "I did it" only
+  // reports a step already made (a person once tapped Done first and the check was still on the screen).
   return [
-    h("p", { class: "handoff-help" }, t("handoff.takeover.help")),
+    h("ol", { class: "handoff-steps" }, h("li", null, t("handoff.takeover.step1")), h("li", null, t("handoff.takeover.step2"))),
+    h("a", { class: "btn primary handoff-big", href: viewerHref() }, icon("hand", 20), t("handoff.open")),
     h(
       "div",
-      { class: "handoff-actions two" },
-      h("a", { class: "btn human handoff-big", href: viewerHref() }, icon("hand", 20), t("handoff.open")),
-      h("button", { class: "btn primary handoff-big", type: "button", disabled: busy, onclick: () => send(() => api.answerHandoff(id, "done", note), "handoff.sent.done") }, icon("check", 20), t("handoff.done")),
+      { class: "handoff-actions" },
+      h("button", { class: "btn outline", type: "button", disabled: busy, onclick: () => send(() => api.answerHandoff(id, "done", note), "handoff.sent.done") }, icon("check", 16), t("handoff.done")),
     ),
   ];
 }
@@ -182,12 +184,18 @@ function paint() {
 }
 
 async function poll() {
-  if (item && !item.missing && item.status === "pending" && !busy && !document.querySelector(".handoff-code:focus, .handoff-note:focus")) {
+  // Also after an answer: an agent may reopen the same request for the next part of a step.
+  if (item && !item.missing && item.status !== "expired" && !busy && !document.querySelector(".handoff-code:focus, .handoff-note:focus")) {
     try {
       const fresh = await api.handoff(id);
-      if (fresh.status !== item.status) {
+      if (fresh.status !== item.status || fresh.at !== item.at) {
+        const more = item.status !== "pending" && fresh.status === "pending";
         item = fresh;
         paint();
+        if (more) {
+          toast(t("handoff.more"));
+          if (navigator.vibrate) navigator.vibrate([60, 60, 60]);
+        }
       }
     } catch {
       /* keep what is shown */

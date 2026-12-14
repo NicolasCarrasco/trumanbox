@@ -3433,6 +3433,8 @@ body.handoff-page {
 .handoff-shot { display: block; width: 100%; height: auto; min-height: 120px; object-fit: contain; }
 .handoff-help { margin: 0; color: var(--muted); font-size: 0.95rem; line-height: 1.45; }
 .handoff-actions { display: grid; gap: var(--s3); }
+.handoff-steps { margin: 0; padding-left: 1.3em; color: var(--muted); font-size: 0.95rem; line-height: 1.45; display: grid; gap: var(--s2); }
+.handoff-steps li::marker { font-weight: 600; }
 .handoff-actions.two { grid-template-columns: 1fr 1fr; }
 .btn.handoff-big {
   min-height: 56px;

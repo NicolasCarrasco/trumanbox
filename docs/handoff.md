@@ -16,9 +16,14 @@ the agent can ask for exactly that, and you answer from your phone in a few seco
    - **approve**: two large buttons, **Approve** and **Deny**, and an optional note for the agent;
    - **code**: one field that your phone fills from the SMS when it can (`one-time-code`). TrumanBox types it
      into the box's focused field and, if you leave the box ticked, presses Enter;
-   - **takeover**: **Open the screen** takes you to the viewer with the request on top and a **Done** button.
-4. The agent reads your answer with `box_handoff_status`: `pending`, `approved`, `denied`, `done` or
-   `expired` (nobody answered in 30 minutes), plus your note.
+   - **takeover**: two numbered steps. **Open the screen** takes you to the viewer with the request on top; do
+     the step there and tap **Done, back to the agent**. (**I did it** on the page is for a step you already
+     made: the step itself always happens on the screen.)
+4. The agent reads your answer with `box_handoff_status {id, wait}`: the call waits up to two minutes for you,
+   so the agent goes on as soon as you answer. `pending`, `approved`, `denied`, `done` or `expired` (nobody
+   answered in 30 minutes), plus your note.
+5. A step that comes in parts (a check, then a password) keeps **one link**: the agent reopens the same request
+   with the next part (`box_view {handoff_id}`) and the page you have open shows it, with a short vibration.
 
 ## What the agent never sees
 

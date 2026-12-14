@@ -50,7 +50,7 @@ If you are stuck, or a step needs something only the person can do (a code sent 
 2. Give the person that link and say what you need from them, in one line.
 3. Wait for them to say it is done, then continue with a fresh `browser_snapshot`.
 
-If the person is likely on their phone, call `box_view` with `ask`: `approve` (`question`: a yes/no), `code` (click the field first; they type an SMS or app code that goes straight into it) or `takeover` (a step on the screen). Put `handoff_url` in your reply to them and read the answer with `box_handoff_status` every 10 to 30 s.
+If the person is likely on their phone, call `box_view` with `ask`: `approve` (`question`: a yes/no), `code` (click the field first; they type an SMS or app code that goes straight into it) or `takeover` (a step on the screen). Put `handoff_url` in your reply to them and wait for the answer with `box_handoff_status {id, wait: 120}` (call again while pending). If the step has another part (a check, then a password), call `box_view` again with `handoff_id`: same link, next part. A password stored as a box secret goes in with `box_fill_secret`, not through the person.
 
 A password or ID number the box does not have yet is different: never ask for it in the chat. Call `box_request_secret` and give the person the link; once they store it, `box_fill_secret` types it.
 

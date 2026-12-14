@@ -159,9 +159,9 @@ crawl, is up to whoever runs it.
 
 Linux amd64 with Docker Engine is the main path and is tested; Ubuntu is no different from any other
 distribution here. Windows 11 with Docker Desktop, which runs on WSL2, is tested too: install, panel, viewer and
-agents. RDP from Windows with `mstsc` is not tested yet. macOS is
-coming soon, and so is arm64 (Apple Silicon, ARM boards and servers): every dependency has an arm64 build. If
-you try any of these early, tell us how it goes.
+agents. RDP from Windows with `mstsc` is not tested yet. The image
+for macOS and arm64 (Apple Silicon, ARM boards and servers) is published since 0.2.0 but not tested on a real
+machine yet. If you try one, tell us how it goes.
 
 ## Can I run it without Docker?
 

@@ -111,11 +111,16 @@ The person stores values per box ([secrets.md](secrets.md), `trumanbox/vault.py`
   the form, filled in, behind the panel's login. The message tells the agent to give the person the link and
   never to ask for the value in the chat. Wakes nothing, opens no session; a box token reaches only its boxes.
   A note that holds a stored value is refused.
-- `box_view {ask?, question?}`: with `ask` (`approve`, `code` or `takeover`) it also records a handoff request
+- `box_view {ask?, question?, handoff_id?}`: with `ask` (`approve`, `code` or `takeover`) it also records a handoff request
   (`trumanbox/handoff.py`, in `/data/handoff/requests.json`: box, kind, the agent's one line, the page's origin,
   session, time, status) and answers `handoff_id` and `handoff_url`, the page `/h/<id>` behind the panel's login,
-  made for a phone. The agent puts that link in its reply to the person. See [handoff.md](handoff.md).
-- `box_handoff_status {id}`: `{id, box, kind, text, site, status, note, at, answered_at, message}`, status
+  made for a phone. The agent puts that link in its reply to the person. With `handoff_id` it reopens that
+  request of the same box (pending again, new line, `kind` changed if `ask` is given) instead of making a new
+  one: a step in parts keeps one link, and the person's page, which keeps polling after an answer, shows the next
+  part. See [handoff.md](handoff.md).
+- `box_handoff_status {id, wait?}`: with `wait` (seconds, at most 120) the call holds while the request is
+  pending, looking once a second, and answers as soon as it changes; the SSE keep-alive covers the wait.
+  `{id, box, kind, text, site, status, note, at, answered_at, message}`, status
   `pending`, `approved`, `denied`, `done` or `expired` (after 30 min). Never a code's value: a code typed on the
   page goes into the box's focused field and is scrubbed from results as `[code]` for 10 minutes. Only the
   panel session answers (`POST /api/handoff/<id>`, `POST /api/handoff/<id>/code`): an agent token gets 401, so an
