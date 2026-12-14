@@ -256,6 +256,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Fixed
 
+- **A box whose windows did not come back gets a blank one again.** TrumanBox read Chrome's DevTools HTTP answers
+  until the connection closed, and Chrome keeps it open: every read waited for the timeout and gave up, so the
+  check that opens a blank window after an empty restore never did anything. Answers are now read by their length.
 - **`install.sh --uninstall` only removes the Claude Code connection of the install it removes.** Before, removing a
   second install (another `--name` and port) also took away the connection to the first one.
 - **The installer no longer hangs at the end on a Linux desktop.** It opens the panel with `xdg-open` in the

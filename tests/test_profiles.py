@@ -194,3 +194,26 @@ async def test_the_state_lists_profiles_and_the_panel_changes_the_pin(client, mo
     assert (await client.patch("/api/boxes/work", json={"purpose": "x"})).status == 200
     assert restarted == [], "other settings do not restart the browser"
     assert api.CHROME_KEYS == ("chrome_profile", "chrome_sync")
+
+
+@pytest.mark.asyncio
+async def test_devtools_http_answers_do_not_wait_for_a_close_that_never_comes(data, monkeypatch):
+    """Chrome keeps the connection open whatever "Connection: close" says: the body is read by its length."""
+    import asyncio
+    import time
+
+    async def serve(reader, writer):
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(b'HTTP/1.1 200 OK\r\nContent-Length:2\r\nContent-Type:application/json\r\n\r\n[]')
+        await writer.drain()
+        await asyncio.sleep(10)  # and never closes
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    box = Box(name="work", index=port - config.CDP_BASE)
+    started = time.monotonic()
+    try:
+        assert await runtime._cdp_http(box, "GET", "/json/list") == b"[]"
+        assert time.monotonic() - started < 1
+    finally:
+        server.close()

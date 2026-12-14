@@ -35,6 +35,7 @@ what keeps session cookies (logins without an expiry date) when Chromium starts 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import glob
 import json
 import logging
@@ -758,12 +759,19 @@ async def _cdp_http(box: Box, method: str, path: str, timeout: float = 3) -> byt
     try:
         writer.write(f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{box.cdp_port}\r\n"
                      f"Connection: close\r\n\r\n".encode())
+        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout)
+        if b" 200 " not in head.split(b"\r\n", 1)[0]:
+            return None
+        # Chrome keeps the connection open whatever "Connection: close" says: read Content-Length bytes,
+        # not until the end of the stream (that waited for the timeout and gave up, every time).
+        length = re.search(rb"(?im)^content-length:\s*(\d+)", head)
+        if length:
+            return await asyncio.wait_for(reader.readexactly(int(length.group(1))), timeout)
         raw = b""
         while chunk := await asyncio.wait_for(reader.read(65536), timeout):
             raw += chunk
-        head, _, body = raw.partition(b"\r\n\r\n")
-        return body if b" 200 " in head.split(b"\r\n", 1)[0] else None
-    except (OSError, asyncio.TimeoutError):
+        return raw
+    except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
         return None
     finally:
         writer.close()
@@ -889,10 +897,8 @@ def _write_profile_rules(box: Box) -> None:
 async def _browser_ws(box: Box, calls: list[tuple[str, dict]]) -> list[dict]:
     """Run browser-level CDP calls in order on a short connection; their results ({} on an error)."""
     import aiohttp
-    body = await _cdp_http(box, "GET", "/json/version")
-    try:
-        url = json.loads(body or b"")["webSocketDebuggerUrl"]
-    except (ValueError, KeyError, TypeError):
+    url = (await cdp_version(box) or {}).get("webSocketDebuggerUrl")
+    if not url:
         return []
     out: list[dict] = []
     try:
@@ -913,10 +919,8 @@ async def _browser_ws(box: Box, calls: list[tuple[str, dict]]) -> list[dict]:
 async def _record_profile_context(box: Box) -> None:
     """Right after a start only the pinned profile is open, so CDP's default context is that profile's.
     Its id (with the browser's identity, the debugger URL) goes to the run directory for ``keep_profile``."""
-    body = await _cdp_http(box, "GET", "/json/version")
-    try:
-        url = json.loads(body or b"")["webSocketDebuggerUrl"]
-    except (ValueError, KeyError, TypeError):
+    url = (await cdp_version(box) or {}).get("webSocketDebuggerUrl")
+    if not url:
         return
     context = None
     for _ in range(10):  # the profile loads a moment after CDP answers
@@ -946,16 +950,15 @@ async def keep_profile(box: Box) -> str:
         record = json.loads((run_dir(box) / _PROFILE_CONTEXT).read_text())
     except (OSError, ValueError):
         return "unknown"
-    body = await _cdp_http(box, "GET", "/json/version")
-    try:
-        url = json.loads(body or b"")["webSocketDebuggerUrl"]
-    except (ValueError, KeyError, TypeError):
+    url = (await cdp_version(box) or {}).get("webSocketDebuggerUrl")
+    if not url:
         return "unknown"
     if record.get("browser") != url:
         return "unknown"
     wanted = record.get("context")
     got = await _browser_ws(box, [("Target.getBrowserContexts", {}), ("Target.getTargets", {})])
-    if len(got) < 2 or got[0].get("defaultBrowserContextId") in (None, wanted):
+    other = got[0].get("defaultBrowserContextId") if got else None
+    if len(got) < 2 or other in (None, wanted):
         return "ok"
     pages = [t for t in got[1].get("targetInfos", []) if t.get("type") == "page"
              and t.get("browserContextId") == wanted]
@@ -963,13 +966,19 @@ async def keep_profile(box: Box) -> str:
         await _browser_ws(box, [("Target.activateTarget", {"targetId": pages[0]["targetId"]})])
         how = "activated"
     else:
+        # No window of it: Chrome may even have unloaded the profile, and it comes back with a new context id.
         argv = [browser_path(), f"--user-data-dir={box.profile_dir}",
                 f"--profile-directory={record.get('profile') or profiles.pinned(box)}", "about:blank"]
         await _run(*argv, env=_env(box), ids=_as_user(box), timeout=15)
         how = "opened"
-    for _ in range(20):
+    for _ in range(30):
         got = await _browser_ws(box, [("Target.getBrowserContexts", {})])
-        if got and got[0].get("defaultBrowserContextId") == wanted:
+        now = got[0].get("defaultBrowserContextId") if got else None
+        if now and now != other:
+            if now != wanted:  # the pinned profile's new id, from the window just opened in it
+                record["context"] = now
+                with contextlib.suppress(OSError):
+                    (run_dir(box) / _PROFILE_CONTEXT).write_text(json.dumps(record))
             break
         await asyncio.sleep(0.1)
     log.info("box %s: another Chrome profile was in front; %s a window of the pinned one", box.name, how)
