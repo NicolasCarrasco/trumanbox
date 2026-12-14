@@ -239,6 +239,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Fixed
 
+- **The browser guard policy is written for Google Chrome too.** Its package creates no `/etc/opt/chrome`, so with
+  the Chrome image the policy that keeps agent tabs off the boxes' debugging ports and other boxes' files was only
+  written for Chromium. TrumanBox's own filter on agent actions was not affected.
 - **`install.sh --uninstall` only removes the Claude Code connection of the install it removes.** Before, removing a
   second install (another `--name` and port) also took away the connection to the first one.
 - **The installer no longer hangs at the end on a Linux desktop.** It opens the panel with `xdg-open` in the

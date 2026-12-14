@@ -496,8 +496,10 @@ def test_box_settings_round_trip(data):
 
 def test_policy_hides_the_no_sandbox_bar_and_nothing_else(monkeypatch, tmp_path):
     managed = tmp_path / "etc" / "chromium" / "policies" / "managed"
-    (tmp_path / "etc" / "chromium").mkdir(parents=True)
-    monkeypatch.setattr(runtime, "_POLICY_DIRS", (str(managed), str(tmp_path / "etc/opt/chrome/policies/managed")))
+    (tmp_path / "usr/lib/chromium").mkdir(parents=True)
+    monkeypatch.setattr(runtime, "_POLICY_DIRS", ((str(managed), str(tmp_path / "usr/lib/chromium")),
+                                                  (str(tmp_path / "etc/opt/chrome/policies/managed"),
+                                                   str(tmp_path / "opt/google/chrome"))))
     monkeypatch.setattr(runtime, "_is_root", lambda: True)
     runtime._write_policy(True)
     import json
@@ -506,6 +508,18 @@ def test_policy_hides_the_no_sandbox_bar_and_nothing_else(monkeypatch, tmp_path)
     runtime._write_policy(False)
     assert not (managed / runtime._POLICY_FILE).exists(), "with the sandbox on the bar policy is gone"
     assert (managed / runtime._GUARD_POLICY_FILE).exists(), "the guard policy is written either way"
+
+
+def test_policy_is_written_for_google_chrome_without_etc_opt_chrome(monkeypatch, tmp_path):
+    chrome = tmp_path / "etc/opt/chrome/policies/managed"
+    (tmp_path / "opt/google/chrome").mkdir(parents=True)  # the package installs here and creates no /etc/opt/chrome
+    monkeypatch.setattr(runtime, "_POLICY_DIRS", ((str(tmp_path / "etc/chromium/policies/managed"),
+                                                   str(tmp_path / "usr/lib/chromium")),
+                                                  (str(chrome), str(tmp_path / "opt/google/chrome"))))
+    monkeypatch.setattr(runtime, "_is_root", lambda: True)
+    runtime._write_policy(False)
+    assert (chrome / runtime._GUARD_POLICY_FILE).exists()
+    assert not (tmp_path / "etc/chromium").exists()
 
 
 def test_guard_policy_blocks_raw_cdp_and_profile_files(monkeypatch, tmp_path):

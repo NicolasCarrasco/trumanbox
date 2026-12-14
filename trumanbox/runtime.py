@@ -72,7 +72,10 @@ _sandbox: bool | None = None
 _activity: dict[str, float] = {}  # box name -> time.time() of the last sign of use
 _memory: dict[str, tuple[float, float | None]] = {}  # box name -> (monotonic, MB)
 # Managed-policy directories of the browsers TrumanBox can run (the parent exists when it is installed).
-_POLICY_DIRS = ("/etc/chromium/policies/managed", "/etc/opt/chrome/policies/managed")
+# Each browser's managed-policy folder, and the folder that says that browser is installed. Google Chrome's package
+# does not create /etc/opt/chrome, so the folder itself cannot be the sign.
+_POLICY_DIRS = (("/etc/chromium/policies/managed", "/usr/lib/chromium"),
+                ("/etc/opt/chrome/policies/managed", "/opt/google/chrome"))
 _POLICY_FILE = "trumanbox-no-sandbox.json"
 _GUARD_POLICY_FILE = "trumanbox-guard.json"
 # Hosts a browser reaches its own machine by. The raw CDP ports of every box are blocked on all of them.
@@ -464,8 +467,8 @@ def _write_policy(no_sandbox: bool) -> None:
     except Exception as exc:  # noqa: BLE001 - a broken config must not stop the browser; the agent guard still holds
         log.warning("could not build the browser policy: %s", exc)
         guard = None
-    for directory in map(Path, _POLICY_DIRS):
-        if not directory.parent.parent.is_dir():  # /etc/chromium or /etc/opt/chrome: browser not installed
+    for directory, installed in ((Path(d), Path(i)) for d, i in _POLICY_DIRS):
+        if not installed.is_dir():  # that browser is not installed
             continue
         target = directory / _POLICY_FILE
         try:
