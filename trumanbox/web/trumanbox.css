@@ -2282,6 +2282,152 @@ li.is-working .session-state {
   color: var(--accent-ink);
 }
 
+/* ---------- feedback ---------- */
+
+.fb {
+  position: relative;
+}
+
+.fb-menu {
+  position: absolute;
+  top: calc(100% + var(--s2));
+  right: 0;
+  z-index: 50;
+  width: min(300px, calc(100vw - 2 * var(--s4)));
+  padding: var(--s1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r2);
+  background: var(--surface);
+  box-shadow: var(--pop-shadow);
+}
+
+.fb-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r1);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.fb-item .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.fb-item:hover,
+.fb-item:focus-visible {
+  background: var(--surface-2);
+  outline: none;
+}
+
+.fb-item:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.fb-item:hover .icon,
+.fb-item:focus-visible .icon {
+  color: var(--accent-ink);
+}
+
+.fb-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fb-title {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.fb-hint {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.fb-sep {
+  height: 1px;
+  margin: var(--s1) var(--s2);
+  background: var(--line);
+}
+
+.fb-nudge {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s1) var(--s1) var(--s1) var(--s4);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r2);
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.fb-nudge > .icon {
+  flex: none;
+  color: var(--accent-ink);
+}
+
+.fb-nudge p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.fb-nudge-link {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.fb-nudge-link:hover {
+  text-decoration-color: currentColor;
+}
+
+@media (max-width: 640px) {
+  /* Fixed to the top bar (its backdrop-filter makes it the containing block), edge to edge with a margin. */
+  .fb-menu {
+    position: fixed;
+    top: calc(100% + var(--s1));
+    right: var(--s4);
+    left: var(--s4);
+    width: auto;
+  }
+
+  .fb-dot {
+    display: none;
+  }
+
+  .fb-nudge-link {
+    display: block;
+    margin-top: 2px;
+  }
+}
+
+/* The top bar keeps every button on one line: icons only below 900px (each has its aria-label and title),
+   and on a phone the mark alone says whose panel it is. */
+@media (max-width: 900px) {
+  .top-actions .bar-label {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .brand-name {
+    display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .top-actions {
+    gap: var(--s1);
+  }
+}
+
 /* ---------- dialogs ---------- */
 
 .dialog {

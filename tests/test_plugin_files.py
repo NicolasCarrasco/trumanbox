@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -75,7 +76,7 @@ def test_the_panel_knows_when_an_agent_is_working_and_says_everything_in_both_la
         never: isWorking({ busy: false, lastUsed: null }),
         window: WORKING_MS,
         missing: [...en].filter((k) => !es.has(k)).concat([...es].filter((k) => !en.has(k))),
-        has: ["viewer.elsewhere", "viewer.elsewhere.open", "login.forgot.windows", "wall.title", "viewer.zoom.in"].every((k) => en.has(k)),
+        has: ["viewer.elsewhere", "viewer.elsewhere.open", "login.forgot.windows", "wall.title", "viewer.zoom.in", "feedback.button", "nudge.text"].every((k) => en.has(k)),
       }));
     """
     out = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT, capture_output=True, text=True)
@@ -84,3 +85,14 @@ def test_the_panel_knows_when_an_agent_is_working_and_says_everything_in_both_la
     assert got["busy"] and got["recent"] and not got["old"] and not got["never"]
     assert 10_000 <= got["window"] <= 20_000
     assert got["missing"] == [] and got["has"]
+
+
+def test_the_feedback_menu_only_links_to_the_repo_and_prefills_a_real_field():
+    """The panel's feedback links open GitHub in a new tab; the bug link fills the form's version field."""
+    js = (ROOT / "trumanbox/web/feedback.js").read_text()
+    assert "fetch(" not in js and "sendBeacon" not in js and "XMLHttpRequest" not in js, "links only, nothing sent"
+    hosts = set(re.findall(r"https?://([^/\"`]+)", js))
+    assert hosts == {"github.com"}, hosts
+    assert 'target: "_blank", rel: "noopener noreferrer"' in js
+    form = (ROOT / ".github/ISSUE_TEMPLATE/bug_report.yml").read_text()
+    assert 'template: "bug_report.yml"' in js and "id: version" in form and 'q.set("version"' in js

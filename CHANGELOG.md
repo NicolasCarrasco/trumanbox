@@ -14,6 +14,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   as a small one; the viewer's button says **Done, back to the agent**. `box_handoff_status {id, wait: 120}`
   waits for the answer in the call itself. `box_view {handoff_id}` reopens the same request for the next part:
   one link, and the open page shows the new step with a short vibration.
+- **Feedback in the panel.** A **Feedback** button in the top bar opens a short menu: report a problem (an
+  issue with your version filled in), suggest an idea, tell us how it went, star the repo, follow releases.
+  Once the three first steps are done, the bay shows one quiet line asking for a star; closing it (or following
+  it) hides it for good in that browser. Links only: nothing is sent from the panel or the daemon.
 - **Load fewer tools.** `?tools=browser` or `?tools=screen` on the MCP address (`/mcp` or `/mcp/<box>`) offers
   only that group plus the box tools, which always come: of about 13,000 tokens of tool definitions,
   `browser` alone leaves about 11,700 and `screen` alone about 5,100. The README now gives the count (52) and the size of each group, and shows the

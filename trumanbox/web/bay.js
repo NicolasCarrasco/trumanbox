@@ -5,6 +5,7 @@ import { t } from "./i18n.js";
 import { h, append, clear, icon, spinner, toast, openDialog, field, ago, mascot, formatMemory, segmented } from "./ui.js";
 import { openConnectSheet, clientTabs } from "./connect.js";
 import { openVaultDialog, openUnlockDialog, openEventsDialog, alertText } from "./vault.js";
+import { starNudge } from "./feedback.js";
 
 const STATE_EVERY_MS = 3000;
 const SHOT_EVERY_MS = 2000;
@@ -80,6 +81,8 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
   const vaultNote = h("div", { class: "notice banner vault-lock locked", hidden: true });
   const grid = h("div", { class: "grid" });
   const guide = h("section", { class: "guide card", "aria-labelledby": "guide-title", hidden: true });
+  const nudge = starNudge();
+  const guideAtStart = Boolean(firstState.onboarding) && !firstState.onboarding.dismissed; // the nudge waits for a visit without it
   const agent = h("section", { class: "agent card", "aria-labelledby": "agent-title" });
   const title = h("h1");
   const root = h(
@@ -89,6 +92,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
     banner,
     vaultNote,
     guide,
+    nudge.el,
     grid,
     agent,
   );
@@ -618,6 +622,8 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
     const on = state.onboarding;
     const show = Boolean(on) && !on.dismissed && !guideHidden;
     guide.hidden = !show;
+    // Once the three steps are done, and on a later visit than the checklist: never next to it.
+    nudge.paint(Boolean(on) && on.viewer && on.agent && on.task && !show && !guideAtStart);
     if (!show) {
       guideKey = null;
       return void clear(guide);
