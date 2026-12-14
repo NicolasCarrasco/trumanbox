@@ -39,7 +39,8 @@ agente sigue.
 
 No. TrumanBox corre en tu máquina o en tu servidor, y TrumanBox por sí mismo no se comunica con nadie: no hay
 cuenta ni telemetría. El único tráfico es el de los navegadores de tus boxes, más el de tus agentes hablando
-con su proveedor de modelos, como siempre. Las capturas y el contenido de las páginas que lee un agente llegan
+con su proveedor de modelos, como siempre, más el panel preguntándole a GitHub desde tu navegador, una vez al
+día, si hay una versión nueva ([se puede apagar](updating.md#hay-una-versión-nueva)). Las capturas y el contenido de las páginas que lee un agente llegan
 al modelo de ese agente, igual que cualquier otra cosa que lea.
 
 ## ¿Qué agentes funcionan?

@@ -183,6 +183,19 @@ def test_alerts_can_be_turned_off_per_box(data):
     assert alerts.recent("quiet") == [] and len(alerts.recent("work")) == 1
 
 
+def test_update_check_is_on_by_default_and_can_be_turned_off(data, monkeypatch):
+    assert settings.resolve("update_check") == (True, "default")
+    write({"update_check": "no"})  # not a boolean: ignored, with a problem, never a crash
+    assert settings.get("update_check") is True and settings.load().problems[0]["key"] == "update_check"
+    write({"update_check": False})
+    assert settings.resolve("update_check") == (False, "file")
+    monkeypatch.setenv("TRUMANBOX_UPDATE_CHECK", "1")
+    assert settings.resolve("update_check") == (True, "env")
+    monkeypatch.setenv("TRUMANBOX_UPDATE_CHECK", "0")
+    assert settings.resolve("update_check") == (False, "env")
+    assert not settings.BY_KEY["update_check"].per_box and not settings.BY_KEY["update_check"].agent
+
+
 # ---------------------------------------------------------------------- panel routes
 
 @pytest.mark.asyncio
@@ -279,3 +292,11 @@ def test_ensure_file_writes_only_the_schema_reference(data):
     settings.set_value("activity.max_days", 2)
     settings.ensure_file()  # never overwrites
     assert settings.get("activity.max_days") == 2
+
+
+@pytest.mark.asyncio
+async def test_the_panel_state_carries_update_check(client, data):  # noqa: F811
+    await do_setup(client)
+    assert (await (await client.get("/api/state")).json())["update_check"] is True
+    settings.set_value("update_check", False)
+    assert (await (await client.get("/api/state")).json())["update_check"] is False

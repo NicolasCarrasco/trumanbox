@@ -89,8 +89,9 @@ teléfono y lo escribes.
   hace 30 minutos se duerme (de cerca de 434 MB a cerca de 15 MB) y despierta en cerca de medio segundo al
   siguiente uso.
 - **Tuyo, y privado.** Un contenedor en tu propio computador o servidor. Tus sesiones y archivos se quedan ahí:
-  TrumanBox no envía nada hacia afuera. Solo en localhost por defecto, sin cuenta en la nube, sin telemetría, y
-  cada línea se puede leer.
+  TrumanBox no envía nada hacia afuera (solo el panel le pregunta a GitHub, desde tu navegador y una vez al día,
+  si hay una versión nueva; [se puede apagar](docs/es/updating.md#hay-una-versión-nueva)). Solo en localhost por
+  defecto, sin cuenta en la nube, sin telemetría, y cada línea se puede leer.
 
 ## Una box por perfil
 
@@ -420,7 +421,8 @@ issue.
 
 **¿Es un navegador en la nube?**
 No. Corre en tu máquina o en tu servidor, y TrumanBox no se comunica con nadie: no hay cuenta que crear ni
-telemetría. Lo que un agente lee en una box llega al modelo de ese agente, como cualquier otra cosa que lea.
+telemetría. Solo el panel, desde tu navegador, le pregunta a GitHub una vez al día si hay una versión nueva (se
+puede apagar). Lo que un agente lee en una box llega al modelo de ese agente, como cualquier otra cosa que lea.
 
 **¿Chromium o Chrome?**
 Chromium por defecto: el paquete `chromium` de Debian, una compilación común. Google Chrome es opcional
@@ -496,8 +498,8 @@ distintos de Claude Code y Codex CLI. Parte por
 
 ## Comentarios
 
-El panel tiene un botón **Comentarios** en la barra de arriba con estos mismos enlaces. Solo abre GitHub en
-una pestaña nueva: TrumanBox no envía nada a ninguna parte.
+La barra de arriba del panel tiene un botón **Dar estrella** y un menú **Comentarios** con estos mismos
+enlaces. Solo abren GitHub en una pestaña nueva: TrumanBox no envía nada a ninguna parte.
 
 - **Algo se rompió:** [abre un issue](https://github.com/NicolasCarrasco/trumanbox/issues/new?template=bug_report.yml).
 - **Una idea:** [Ideas](https://github.com/NicolasCarrasco/trumanbox/discussions/new?category=ideas) en Discussions.

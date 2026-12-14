@@ -10,7 +10,7 @@ import { mountWall } from "./wall.js";
 import { mountSettings } from "./settings.js";
 import { mountActivity } from "./activity.js";
 import { openPasswordDialog } from "./password.js";
-import { feedbackMenu } from "./feedback.js";
+import { feedbackMenu, starLink } from "./feedback.js";
 
 const top = document.getElementById("top");
 const main = document.getElementById("main");
@@ -47,6 +47,8 @@ const passwordBtn = h("button", {
 const localTag = h("span", { class: "brand-tag" });
 const feedback = feedbackMenu(() => version);
 feedback.hidden = true;
+const star = starLink();
+star.hidden = true;
 
 function paintChrome() {
   document.querySelector(".skip").textContent = t("app.skip");
@@ -58,6 +60,7 @@ function paintChrome() {
   passwordBtn.title = t("nav.password");
   passwordBtn.hidden = logoutBtn.hidden;
   feedback.hidden = !view; // not while the first answer is loading
+  star.hidden = feedback.hidden;
   localTag.textContent = window.location.host;
   clear(foot).append(
     h(
@@ -78,10 +81,14 @@ function paintChrome() {
   document.title = view && view.name === "bay" ? `${t("bay.title")} · TrumanBox` : "TrumanBox";
 }
 
-// The server never calls out. This asks GitHub from the person's browser, and only on this click.
+// The server never calls out. The person's browser asks GitHub: on the "Check for updates" click, and (unless
+// settings.json "update_check" is false) by itself at most once a day, without cookies or referrer.
 const RELEASES = "https://api.github.com/repos/NicolasCarrasco/trumanbox/releases/latest";
 const INSTALL_UNIX = "curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh";
 const INSTALL_WINDOWS = "irm https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.ps1 | iex";
+const UPDATE_KEY = "trumanbox.update"; // {at, version, name, url}: the last answer, and when it came
+const SNOOZE_KEY = "trumanbox.update.snooze"; // {"<version>": until-ms}: "Remind me later"
+const DAY = 24 * 60 * 60 * 1000;
 
 /** Is version a newer than b? Both like "0.2.1". */
 function newer(a, b) {
@@ -90,27 +97,120 @@ function newer(a, b) {
   return false;
 }
 
-async function checkForUpdates() {
-  let latest = "";
+function readJson(key) {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(key) || "null");
+    return value && typeof value === "object" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeJson(key, value) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* private mode, or storage full: the check just runs again next time */
+  }
+}
+
+/** The latest release, as {version, name, url}, or null. Remembered in this browser with the time it was asked. */
+async function fetchLatest() {
+  let latest = null;
   try {
     const res = await fetch(RELEASES, { headers: { Accept: "application/vnd.github+json" }, credentials: "omit", referrerPolicy: "no-referrer" });
-    if (res.ok) latest = String((await res.json()).tag_name || "").replace(/^v/, "");
+    if (res.ok) {
+      const data = await res.json();
+      const tag = String(data.tag_name || "").replace(/^v/, "");
+      const url = String(data.html_url || "");
+      if (/^\d+\.\d+\.\d+/.test(tag)) {
+        latest = { version: tag, name: String(data.name || "").slice(0, 120), url: /^https:\/\/github\.com\//.test(url) ? url : "" };
+      }
+    }
   } catch {
     /* offline, or GitHub did not answer */
   }
-  if (!/^\d+\.\d+\.\d+/.test(latest)) return toast(t("update.failed"), "error");
-  if (!newer(latest, version)) return toast(t("update.none", { version }));
+  writeJson(UPDATE_KEY, { at: Date.now(), ...(latest || {}) }); // a failure also waits a day
+  return latest;
+}
+
+let updateAvailable = null; // {version, name, url} when a newer release is known and not snoozed
+const updateBtn = h("button", { class: "btn outline small update-pill", type: "button", hidden: true, onclick: () => updateAvailable && openUpdate(updateAvailable) });
+
+function paintUpdate() {
+  updateBtn.hidden = !updateAvailable || !view || !PANEL_VIEWS.includes(view.name);
+  if (!updateAvailable) return;
+  const text = t("update.pill", { version: updateAvailable.version });
+  clear(updateBtn).append(h("span", { class: "update-dot", "aria-hidden": "true" }), icon("download", 15), h("span", { class: "bar-label" }, text));
+  updateBtn.setAttribute("aria-label", text);
+  updateBtn.title = text;
+}
+
+function snoozed(v) {
+  const until = Number((readJson(SNOOZE_KEY) || {})[v]) || 0;
+  return until > Date.now();
+}
+
+function noteLatest(latest) {
+  updateAvailable = latest && version && newer(latest.version, version) && !snoozed(latest.version) ? latest : null;
+  paintUpdate();
+}
+
+/** Once the panel is shown: the day's answer from this browser, or a new question to GitHub. Silent on failure. */
+async function autoCheck(enabled) {
+  if (!enabled || !version) return;
+  const cached = readJson(UPDATE_KEY);
+  const fresh = cached && Number(cached.at) > Date.now() - DAY && Number(cached.at) <= Date.now();
+  noteLatest(fresh ? (cached.version ? cached : null) : await fetchLatest());
+}
+
+function openUpdate(latest) {
   openDialog({
-    title: t("update.available", { version: latest }),
-    body: () =>
+    title: t("update.available", { version: latest.version }),
+    body: ({ close }) =>
       h(
         "div",
         { class: "stack" },
+        latest.name && latest.name.replace(/^v/, "") !== latest.version ? h("p", null, h("strong", null, latest.name)) : null,
         h("p", null, t("update.how", { current: version })),
         field(t("update.command"), /Win/i.test(navigator.platform || navigator.userAgent) ? INSTALL_WINDOWS : INSTALL_UNIX, { block: true }),
         h("p", { class: "muted" }, t("update.agent")),
+        h(
+          "div",
+          { class: "actions split" },
+          h(
+            "button",
+            {
+              class: "btn ghost",
+              type: "button",
+              onclick: () => {
+                const snooze = readJson(SNOOZE_KEY) || {};
+                for (const [v, until] of Object.entries(snooze)) if (!(Number(until) > Date.now())) delete snooze[v];
+                writeJson(SNOOZE_KEY, { ...snooze, [latest.version]: Date.now() + 7 * DAY });
+                noteLatest(latest);
+                close();
+              },
+            },
+            t("update.later"),
+          ),
+          latest.url
+            ? h("a", { class: "btn outline", href: latest.url, target: "_blank", rel: "noopener noreferrer" }, t("update.notes"), icon("open", 14))
+            : null,
+        ),
       ),
   });
+}
+
+async function checkForUpdates() {
+  const latest = await fetchLatest();
+  if (!latest) return toast(t("update.failed"), "error");
+  if (!newer(latest.version, version)) {
+    noteLatest(null);
+    return toast(t("update.none", { version }));
+  }
+  updateAvailable = latest; // asked for by hand: shown even if it was snoozed
+  paintUpdate();
+  openUpdate(latest);
 }
 
 function show(name, mount) {
@@ -119,6 +219,7 @@ function show(name, mount) {
   view = { name, rerender() {}, destroy() {} };
   Object.assign(view, mount() || {});
   paintChrome();
+  paintUpdate();
 }
 
 /** An agent's box_request_secret link: /?secrets=<box>&name=<secret>&site=<origin>. Carries no value. */
@@ -154,6 +255,7 @@ async function boot() {
   const next = nextPath();
   if (next) return window.location.replace(next);
   applyDefaultLang(result.state.locale); // settings.json "locale", when this browser has no saved choice
+  autoCheck(result.state.updateCheck); // settings.json "update_check": GitHub, from this browser, once a day
   const route = hashRoute();
   if (route.name === "wall") return show("wall", () => mountWall(main, { state: result.state, onUnauthed: toLogin }));
   if (route.name === "settings") return show("settings", () => mountSettings(main, { state: result.state, onUnauthed: toLogin }));
@@ -292,12 +394,13 @@ clear(top).append(
     "div",
     { class: "top-in" },
     h("a", { class: "brand", href: "/", "aria-label": "TrumanBox" }, mark(28), h("span", { class: "brand-name" }, "TrumanBox"), localTag),
-    h("div", { class: "top-actions" }, feedback, prefsControls(), passwordBtn, logoutBtn),
+    h("div", { class: "top-actions" }, updateBtn, star, feedback, prefsControls(), passwordBtn, logoutBtn),
   ),
 );
 onLangChange(() => {
   if (view) view.rerender();
   paintChrome();
+  paintUpdate();
 });
 paintChrome();
 mountLoading();

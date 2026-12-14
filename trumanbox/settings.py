@@ -83,6 +83,8 @@ SPEC: tuple[Setting, ...] = (
             "sleep early. 0 turns it off.", minimum=0, maximum=100, env="TRUMANBOX_MEMORY_PRESSURE_PERCENT"),
     Setting("locale", "enum", "auto", "Language of the panel when the browser has no saved choice: auto follows "
             "the browser.", choices=("auto", "en", "es"), env="TRUMANBOX_LOCALE", example="es"),
+    Setting("update_check", "bool", True, "Let the panel ask GitHub, from your browser and at most once a day, "
+            "whether a newer TrumanBox exists. The server itself never calls out.", env="TRUMANBOX_UPDATE_CHECK"),
     Setting("allow_run_code", "bool", False, "Offer agents browser_run_code_unsafe, which runs code outside the "
             "page with the browser's full powers (it can reach saved passwords). Leave off unless you know why.",
             env="TRUMANBOX_ALLOW_RUN_CODE", security=True),

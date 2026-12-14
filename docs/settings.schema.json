@@ -90,6 +90,11 @@
         "es"
       ]
     },
+    "update_check": {
+      "description": "Let the panel ask GitHub, from your browser and at most once a day, whether a newer TrumanBox exists. The server itself never calls out. Environment: TRUMANBOX_UPDATE_CHECK.",
+      "type": "boolean",
+      "default": true
+    },
     "allow_run_code": {
       "description": "Offer agents browser_run_code_unsafe, which runs code outside the page with the browser's full powers (it can reach saved passwords). Leave off unless you know why. Environment: TRUMANBOX_ALLOW_RUN_CODE.",
       "type": "boolean",

@@ -2282,6 +2282,47 @@ li.is-working .session-state {
   color: var(--accent-ink);
 }
 
+/* ---------- update notice ---------- */
+
+/* A newer release on GitHub (app.js, autoCheck): a quiet pill in the top bar, icon only on narrow screens. */
+.update-pill {
+  position: relative;
+  border-color: var(--accent-ink);
+  color: var(--accent-ink);
+}
+
+.update-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--header-bg);
+  border-radius: 50%;
+  background: var(--accent-ink);
+  box-sizing: content-box;
+}
+
+/* ---------- star ---------- */
+
+/* "Star" in the top bar (feedback.js, starLink): a plain link, like the other buttons; the star takes the
+   accent only on hover or keyboard focus. */
+.star-btn .star-icons-star {
+  display: inline-flex;
+  margin-left: -4px;
+  transition: color 0.15s ease;
+}
+
+.star-btn:hover .star-icons-star,
+.star-btn:focus-visible .star-icons-star {
+  color: var(--accent-ink);
+}
+
+.star-btn:hover .star-icons-star .icon,
+.star-btn:focus-visible .star-icons-star .icon {
+  fill: currentColor;
+}
+
 /* ---------- feedback ---------- */
 
 .fb {
@@ -2408,9 +2449,17 @@ li.is-working .session-state {
   }
 }
 
-/* The top bar keeps every button on one line: icons only below 900px (each has its aria-label and title),
+/* Star and the update pill are the first to drop their words, so the rest keep theirs down to 1100px. */
+@media (max-width: 1240px) {
+  .top-actions .star-btn .bar-label,
+  .top-actions .update-pill .bar-label {
+    display: none;
+  }
+}
+
+/* The top bar keeps every button on one line: icons only below 1100px (each has its aria-label and title),
    and on a phone the mark alone says whose panel it is. */
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .top-actions .bar-label {
     display: none;
   }
@@ -2419,6 +2468,37 @@ li.is-working .session-state {
 @media (max-width: 480px) {
   .brand-name {
     display: none;
+  }
+}
+
+/* Up to 600px the bar has no room for Star (it moves into the Feedback menu) and every control goes square. */
+.fb-menu .fb-narrow {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .top-in {
+    gap: var(--s2);
+  }
+
+  .top-actions .star-btn {
+    display: none;
+  }
+
+  .fb-menu .fb-narrow {
+    display: flex;
+  }
+
+  .top-actions .btn.small {
+    width: 32px;
+    min-height: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .top-actions .lang button {
+    min-height: 32px;
+    padding: 0 7px;
   }
 }
 

@@ -1,4 +1,4 @@
-// Feedback: a small menu in the top bar and one dismissible nudge in the bay.
+// Feedback: a "Star" link and a small menu in the top bar, and one dismissible nudge in the bay.
 // Only links that open GitHub in a new tab. Nothing is sent from here or from the daemon.
 
 import { t, getLang, onLangChange } from "./i18n.js";
@@ -38,7 +38,7 @@ export function feedbackMenu(getVersion) {
   const root = h("div", { class: "fb" }, button, menu);
 
   function items() {
-    return [...menu.querySelectorAll('[role="menuitem"]')];
+    return [...menu.querySelectorAll('[role="menuitem"]')].filter((el) => el.getClientRects().length > 0); // shown ones
   }
 
   function item(href, iconName, titleKey, hintKey) {
@@ -54,13 +54,18 @@ export function feedbackMenu(getVersion) {
     return a;
   }
 
+  function narrow(el) {
+    el.classList.add("fb-narrow");
+    return el;
+  }
+
   function fill() {
     clear(menu).append(
       item(bugUrl(getVersion()), "alert", "feedback.bug", "feedback.bug.hint"),
       item(LINKS.ideas, "bulb", "feedback.idea", "feedback.idea.hint"),
       item(LINKS.story, "message", "feedback.story", "feedback.story.hint"),
       h("div", { class: "fb-sep", role: "separator" }),
-      item(LINKS.star, "star", "feedback.star", "feedback.star.hint"),
+      narrow(item(LINKS.star, "star", "feedback.star", "star.hint")), // the bar's Star button has no room on a phone
       item(LINKS.releases, "bell", "feedback.releases", "feedback.releases.hint"),
     );
   }
@@ -122,6 +127,19 @@ export function feedbackMenu(getVersion) {
   paint();
   onLangChange(paint);
   return root;
+}
+
+/** "Star" in the top bar: a plain link to the repository. No star count is fetched. */
+export function starLink() {
+  const a = outLink(LINKS.star, "btn outline small star-btn");
+  function paint() {
+    clear(a).append(icon("github", 15), h("span", { class: "star-icons-star" }, icon("star", 15)), h("span", { class: "bar-label" }, t("star.button")));
+    a.setAttribute("aria-label", t("feedback.star"));
+    a.title = t("feedback.star");
+  }
+  paint();
+  onLangChange(paint);
+  return a;
 }
 
 function nudgeDismissed() {
