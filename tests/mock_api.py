@@ -293,6 +293,10 @@ async def state(request: web.Request) -> web.Response:
         "people_url": f"{request.scheme}://{request.host}",
         "password_generated": STATE.password_generated,
         "onboarding": dict(STATE.onboarding),
+        # One open secret request, two days old, so the card's "when and where" line shows.
+        "secret_requests": [{"box": "research", "name": "bank-account", "site": "https://connect.stripe.com",
+                             "note": "Account number for the payout form", "created": int(time.time()) - 2 * 86400}]
+        if "research" in STATE.boxes else [],
     }
     return web.json_response({**base, "authenticated": True, "sandbox": False, "public_host": host,
                               "public_port": int(port or 80), "public_rdp_base": 3389, **extra, "boxes": boxes})

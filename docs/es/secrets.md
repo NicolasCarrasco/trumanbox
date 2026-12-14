@@ -41,7 +41,7 @@ valor y presionas **Guardar secreto**; después el agente lo encuentra con `box_
 `box_fill_secret`. El enlace no lleva ningún valor y no sirve sin la contraseña del panel. Las solicitudes
 abiertas también aparecen en la tarjeta de la box (**Un agente pide un secreto**) y arriba en su pantalla de
 Secretos, donde puedes descartarlas; guardar ese secreto responde la solicitud. `box_request_secret` también
-sirve para reemplazar un valor guardado que resultó estar malo. Las solicitudes duran 7 días, 20 como máximo.
+sirve para reemplazar un valor guardado que resultó estar malo. Las solicitudes duran 24 horas, 20 como máximo. La tarjeta de la box muestra cuándo y para qué sitio se hizo cada una, con **Descartar** junto a **Guardarlo**.
 
 Si igual pegas un valor en el chat, ya llegó al proveedor del modelo: cámbialo en el sitio.
 

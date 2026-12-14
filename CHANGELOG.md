@@ -190,6 +190,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Changed
 
+- **A secret request says when and where, and goes after a day.** The box's card shows how long ago an agent asked
+  and for which site, with **Dismiss** next to **Store it**; open requests now expire after 24 hours instead of 7
+  days. From a real case: a request left open after the person typed the value another way looked, two days later,
+  like something odd going on.
+- **A (?) on the card's requests.** The secret request and the handoff on a box's card each have a small (?)
+  that opens one paragraph saying what it means and what to do. Tap or click; no hover needed.
 - **The Docker reference turns Chromium's sandbox on.** The `docker run` in the README and the quick start now
   downloads `docker/seccomp.json` and passes `--security-opt seccomp=seccomp.json`, as the installer and Compose
   already did. Without it Chromium runs unsandboxed, which is not what a box with real sign-ins should do.

@@ -41,7 +41,7 @@ and press **Store secret**; the agent then finds it with `box_secrets` and fills
 link carries no value and is useless without the panel's password. Open requests also show on the box's card
 (**An agent asks for a secret**) and at the top of its Secrets screen, where you can dismiss them; storing that
 secret answers the request. `box_request_secret` also serves to replace a stored value that turned out wrong.
-Requests are kept for 7 days, at most 20.
+Requests are kept for 24 hours, at most 20. The box's card shows when and for which site each one was made, with **Dismiss** next to **Store it**.
 
 If you paste a value into the chat anyway, it has already reached the model's provider: change it on the site.
 

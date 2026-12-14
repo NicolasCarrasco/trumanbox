@@ -866,7 +866,7 @@ async def reveal_for_fill(box_name: str, name: str) -> str:
 # never collides with a box's file), in the same private directory.
 
 REQUESTS_MAX = 20
-REQUEST_TTL_S = 7 * 24 * 3600
+REQUEST_TTL_S = 24 * 3600  # an old request with no context looks suspicious: it goes after a day
 NOTE_MAX = 200
 
 

@@ -3,6 +3,11 @@
 import { api, ApiError, NAME_RE, isWorking } from "./api.js";
 import { t } from "./i18n.js";
 import { h, append, clear, icon, spinner, toast, openDialog, field, ago, mascot, formatMemory, segmented } from "./ui.js";
+
+/** A small (?) that opens one paragraph saying what a request on the card means. Tap or click, no hover. */
+function askHelp(key) {
+  return h("details", { class: "ask-help" }, h("summary", { "aria-label": t("card.whatIsThis"), title: t("card.whatIsThis") }, "?"), h("p", null, t(key)));
+}
 import { openConnectSheet, clientTabs } from "./connect.js";
 import { openVaultDialog, openUnlockDialog, openEventsDialog, alertText } from "./vault.js";
 import { starNudge } from "./feedback.js";
@@ -292,7 +297,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
               h(
                 "div",
                 null,
-                h("strong", null, t("card.handoff", { text: handoffs[0].text || t(`handoff.kind.${handoffs[0].kind}`) })),
+                h("strong", null, t("card.handoff", { text: handoffs[0].text || t(`handoff.kind.${handoffs[0].kind}`) }), " ", askHelp("card.handoff.help")),
                 h("a", { class: "btn human small", href: `/h/${handoffs[0].id}`, dataset: { act: "handoff" } }, icon("hand", 14), t("card.handoff.go")),
               ),
             )
@@ -305,13 +310,37 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
               h(
                 "div",
                 null,
-                h("strong", null, t("card.secretAsk", { names: asks.map((r) => r.name).join(", ") })),
+                h("strong", null, t("card.secretAsk", { names: asks.map((r) => r.name).join(", ") }), " ", askHelp("card.secretAsk.help")),
                 asks[0].note ? h("p", null, asks[0].note) : null,
+                // When and for which site: a request with no context looks like something odd going on.
+                h("p", { class: "secret-ask-meta mono" }, [asks[0].created ? ago(asks[0].created * 1000) : "", asks[0].site.replace(/^https?:\/\//, "")].filter(Boolean).join(" · ")),
                 h(
-                  "button",
-                  { class: "btn human small", type: "button", dataset: { act: "secret-ask" }, onclick: () => openSecrets(name, asks[0]) },
-                  icon("key", 14),
-                  t("card.secretAsk.go"),
+                  "div",
+                  { class: "secret-ask-actions" },
+                  h(
+                    "button",
+                    { class: "btn human small", type: "button", dataset: { act: "secret-ask" }, onclick: () => openSecrets(name, asks[0]) },
+                    icon("key", 14),
+                    t("card.secretAsk.go"),
+                  ),
+                  h(
+                    "button",
+                    {
+                      class: "btn ghost small",
+                      type: "button",
+                      dataset: { act: "secret-ask-dismiss" },
+                      onclick: async () => {
+                        try {
+                          for (const r of asks) await api.dismissSecretRequest(name, r.name);
+                          toast(t("card.secretAsk.dismissed"));
+                        } catch (err) {
+                          toast(err instanceof ApiError && err.message ? err.message : t("card.secretAsk.dismissFailed"), "error");
+                        }
+                        refresh();
+                      },
+                    },
+                    t("card.secretAsk.dismiss"),
+                  ),
                 ),
               ),
             )
