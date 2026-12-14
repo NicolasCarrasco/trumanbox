@@ -160,7 +160,7 @@ async def test_the_tool_list_carries_every_box_tool_with_a_box_argument(http, fa
     assert "boxes_list" in text and "use that first" in text and "viewer_url" in text and "box_release" in text
     assert "work (Work accounts, autonomy ask)" in text and "personal (Personal accounts, autonomy full)" in text
     assert "wait for their yes" in text and "report what you did" in text, "both rules: autonomy differs per box"
-    assert "Deleting a box" in text and len(text) < 5200  # with the pace and the box memory sections
+    assert "Deleting a box" in text and len(text) < 5500  # with the pace, box memory and link sections
 
     _, reply = await c.post("tools/list")
     listed = {t["name"]: t for t in reply["result"]["tools"]}
@@ -545,3 +545,27 @@ async def test_the_tools_query_trims_the_hub_list(http, fake):  # noqa: F811
     assert browser_only == {n for n in everything if not n.startswith("screen_")}
     await full.delete()
     await trimmed.delete()
+
+
+@pytest.mark.asyncio
+async def test_the_link_to_watch_through_the_endpoints(http, monkeypatch):
+    """share_link "always": the instructions say it, and the client's first browser call in each box carries the
+    viewer link, then the wall's once (tracked per client of /mcp, not per box session)."""
+    await setup(http, WORK, HOME)
+
+    async def fake_run(session, name, args):
+        return {"content": [{"type": "text", "text": "done"}], "isError": False}
+    monkeypatch.setattr(tools, "_run", fake_run)
+    a = Hub(http, "agent-a")
+    assert tools.LINK_RULES["always"] in (await a.initialize())["instructions"]
+    one = Hub(http, "agent-box", path="/mcp/work")
+    assert tools.LINK_RULES["always"] in (await one.initialize())["instructions"]
+
+    first = await a.tool("browser_snapshot", {"box": "work"})
+    assert "First time in box 'work'" in first["content"][-1]["text"] and "/viewer/work" in first["content"][-1]["text"]
+    assert len((await a.tool("browser_snapshot", {"box": "work"}))["content"]) == 1
+    wall = await a.tool("browser_snapshot", {"box": "personal"})
+    assert wall["content"][-1]["text"].endswith("/#wall") and "(work, personal)" in wall["content"][-1]["text"]
+    await a.tool("box_release")  # the box sessions end; the client's own session remembers
+    assert len((await a.tool("browser_snapshot", {"box": "work"}))["content"]) == 1
+    assert "/viewer/work" in (await one.tool("browser_snapshot"))["content"][-1]["text"]

@@ -90,6 +90,19 @@
         "es"
       ]
     },
+    "share_link": {
+      "description": "When an agent starts working in a box, it gives you the link to watch: always (the viewer link, or the wall link when it uses several boxes), when_needed (only when it needs you: a sign-in, a code, a decision) or never (only if you ask). What you tell the agent in the chat wins. Environment: TRUMANBOX_SHARE_LINK.",
+      "type": "string",
+      "enum": [
+        "always",
+        "when_needed",
+        "never"
+      ],
+      "default": "always",
+      "examples": [
+        "when_needed"
+      ]
+    },
     "update_check": {
       "description": "Let the panel ask GitHub, from your browser and at most once a day, whether a newer TrumanBox exists. The server itself never calls out. Environment: TRUMANBOX_UPDATE_CHECK.",
       "type": "boolean",

@@ -8,6 +8,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 
+- **Agents give you the link to watch.** When an agent starts working in a box, the first result it gets carries
+  the box's viewer link with a line asking it to pass the link on once; if it goes on to a second box, it gets
+  the wall's link once instead. This works the same with any model or MCP client. The new setting `share_link`
+  (panel: **Send me the link when an agent starts**) picks `always` (default), `when_needed` (only when the agent
+  needs you: a sign-in, a code, a decision) or `never` (only if you ask). The server's instructions say the same
+  in one sentence, and what you tell the agent in the chat wins.
 - **WebGL in the boxes.** Before, the boxes had no WebGL at all, and some sites (bank logins among them) treated them
   as bots. Now the box's Chromium renders WebGL through ANGLE on Mesa: on the real GPU when the container has one (on
   Linux the installer passes `/dev/dri` when there is one, and the box's screen gets DRI3), in software otherwise
@@ -239,6 +245,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Fixed
 
+- **A site listed by another box no longer pushes the agent to the wrong account.** Opening `docs.google.com`
+  in a box signed in to a work Google account returned "belongs to box personal ... use box "personal" instead",
+  because `personal` lists `google.com`. Now nothing is said when the box the agent is in is signed in to that
+  site (or learned a sign-in there before), and otherwise it is a hint, once per session: another box also
+  lists the site; use it if that is the account you meant. Two boxes can hold the same site with different
+  accounts.
 - **`install.sh --uninstall` only removes the Claude Code connection of the install it removes.** Before, removing a
   second install (another `--name` and port) also took away the connection to the first one.
 - **The installer no longer hangs at the end on a Linux desktop.** It opens the panel with `xdg-open` in the

@@ -86,6 +86,7 @@ settings.json, panel / config.toml o valor por defecto.
 | `screen` | texto `ANCHOxALTO` | `"1600x1000"` | sí | `TRUMANBOX_SCREEN` | El tamaño en píxeles de la pantalla de una box; la ventana del navegador la llena. Se aplica cuando la box vuelve a iniciar. |
 | `memory_pressure_percent` | entero 0–100 | `80` | | `TRUMANBOX_MEMORY_PRESSURE_PERCENT` | Cuando el contenedor usa más que esta proporción de su memoria, las boxes sin uso se duermen antes. `0` lo desactiva. |
 | `locale` | `auto` \| `en` \| `es` | `"auto"` | | `TRUMANBOX_LOCALE` | El idioma del panel cuando el navegador no tiene uno guardado. `auto` sigue al navegador. |
+| `share_link` | `always` \| `when_needed` \| `never` | `"always"` | | `TRUMANBOX_SHARE_LINK` | Si los agentes te dan el enlace para mirar. `always`: cuando un agente empieza a trabajar en una box, te da una vez el enlace del visor de esa box, o el del muro (`/#wall` en el panel: todas las boxes despiertas lado a lado) cuando trabaja en varias. `when_needed`: solo cuando te necesita ahí (iniciar sesión, un código, una decisión). `never`: solo si lo pides. Lo que le digas al agente en el chat manda sobre este ajuste. |
 | `update_check` | true/false | `true` | | `TRUMANBOX_UPDATE_CHECK` | Deja que el panel le pregunte a GitHub, desde tu navegador y como mucho una vez al día, si hay una versión más nueva. GitHub ve tu IP y nada más; el servidor de TrumanBox no hace ninguna petición. `false` (o `TRUMANBOX_UPDATE_CHECK=0`) lo apaga; **Buscar actualizaciones**, abajo en el panel, sigue funcionando al hacer clic. Ver [actualizar](updating.md#hay-una-versión-nueva). |
 | `allow_run_code` | true/false | `false` | | `TRUMANBOX_ALLOW_RUN_CODE` | Ofrece a los agentes `browser_run_code_unsafe`, que ejecuta código fuera de la página con todos los poderes del navegador y puede llegar a las contraseñas guardadas. Déjalo apagado salvo que sepas para qué lo necesitas. |
 | `agent_allow_pages` | lista de textos | `[]` | | `TRUMANBOX_AGENT_ALLOW_PAGES` (separadas por comas) | Páginas del navegador que los agentes pueden abrir además de las incluidas (pestaña nueva, historial, descargas, versión), por ejemplo `chrome://gpu`. Las páginas que muestran credenciales guardadas siguen cerradas para los agentes, pongas lo que pongas aquí. |
@@ -118,7 +119,7 @@ Una clave con punto en la tabla, como `activity.max_mb`, es un objeto anidado en
 ### Qué ven los agentes
 
 `box_info` trae un objeto `settings` con los valores de esa box que los agentes pueden leer: `pace`, `autonomy`,
-`show_pointer`, `image_quality`, `idle_sleep_minutes`, `screen` y `activity.enabled`. Los agentes no pueden cambiar los ajustes. La única
+`show_pointer`, `image_quality`, `idle_sleep_minutes`, `screen`, `share_link` y `activity.enabled`. Los agentes no pueden cambiar los ajustes. La única
 excepción es el ritmo de la box, que un agente puede cambiar (`box_update`) salvo que lo hayas fijado.
 
 ## Registro de actividad

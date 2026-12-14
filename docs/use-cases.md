@@ -175,9 +175,10 @@ Tools: `box_exclusive`. Tested: 2026-12-12, the-internet.herokuapp.com.
 
 > "Check the secure area from the qa box."
 
-In the clean `qa` box the same address sent the agent to the login page, and the result added: "the-internet.herokuapp.com
-belongs to box work (its sites), not to 'qa'. If you need the signed-in account, use box "work" instead."
-Boxes do not share cookies.
+In the clean `qa` box the same address sent the agent to the login page, and the result added a hint: box "work"
+also lists the site, `qa` shows no sign-in there, so if that is the account it meant, use that box. Boxes do not
+share cookies. A box that is signed in to the site gets no hint, so two boxes can hold the same site with
+different accounts (a personal and a work Google).
 
 Tools: `browser_navigate`. Tested: 2026-12-12, the-internet.herokuapp.com.
 

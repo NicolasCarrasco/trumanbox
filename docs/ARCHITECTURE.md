@@ -260,8 +260,17 @@ Agents start each session blind, so each box remembers, in `boxes/<name>/memory.
   sites (below) signed in without an agent ever opening them (the person, through the viewer).
 - **Which box for a site.** `memory.owner_of(host)`: the boxes whose sites cover the host (`google.com`
   covers `mail.google.com`), or else whose seen_sites do. After a `browser_navigate` to a host owned by other
-  boxes and not by this one, the result carries one more text line naming the box. A box token only ever hears
-  about its own boxes.
+  boxes and not by this one, the result carries one hint line naming them (`tools._owner_hint`), at most once
+  per session and site, and never when this box's seen_sites cover the host or its browser holds a sign-in
+  there right now (`Storage.getCookies`, judged like the sign-in check): shared sites such as `google.com`
+  often live in several boxes, one account each. The hint never tells the agent to switch. A box token only
+  ever hears about its own boxes.
+- **The link to watch** (setting `share_link`, default `always`). The first successful `browser_*` or `screen_*`
+  result of an MCP session in a box carries one line with the box's viewer link, for the agent to give the
+  person once; when the same session goes on to a second box, one line with the wall's (`<people_url>/#wall`),
+  once. `box_view` counts as given. Tracked per MCP session: the hub session for `/mcp`, the box session for
+  `/mcp/<box>` (`tools.link_line`). The instructions carry one sentence for the setting in force
+  (`tools.LINK_RULES`); `when_needed` and `never` add no line to results.
 - **The sign-in check** (`trumanbox/logins.py`) is read-only and loads no page. A running box is asked over
   CDP (`Storage.getCookies`, one call); a sleeping one is not woken: its cookie database
   (`profile/Default/Network/Cookies`) is opened read-only (`immutable=1`; names and expiry are in clear). Per

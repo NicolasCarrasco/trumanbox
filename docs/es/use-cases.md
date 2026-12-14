@@ -181,9 +181,10 @@ Herramientas: `box_exclusive`. Probado: 2026-12-12, the-internet.herokuapp.com.
 
 > "Revisa el área segura desde la box qa."
 
-En la box limpia `qa`, la misma dirección llevó al agente a la página de login, y el resultado agregó:
-"the-internet.herokuapp.com belongs to box work (its sites), not to 'qa'. If you need the signed-in account, use
-box "work" instead." Las boxes no comparten cookies.
+En la box limpia `qa`, la misma dirección llevó al agente a la página de login, y el resultado agregó una pista:
+la box "work" también tiene ese sitio, `qa` no tiene sesión ahí, así que si esa era la cuenta, que use esa box. Las
+boxes no comparten cookies. Una box con sesión iniciada en el sitio no recibe la pista, así que dos boxes pueden
+tener el mismo sitio con cuentas distintas (un Google personal y uno del trabajo).
 
 Herramientas: `browser_navigate`. Probado: 2026-12-12, the-internet.herokuapp.com.
 

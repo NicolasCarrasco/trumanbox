@@ -90,7 +90,9 @@ block of the instructions: pick the box whose `sites` or `seen_sites` include th
 starting, save what it learned with `box_note` (never a secret), tell the person first when a site it needs
 is `signed_out` or `expiring`, and work in one tab. The single server's list of boxes carries each box's sites;
 `/mcp/<box>` adds the box's sites and the first line of its notes. Results of `browser_*` calls may carry one
-more text item from TrumanBox: the box a just-opened site belongs to, a reminder past 6 tabs, and the box's
+more text item from TrumanBox: the viewer link to give the person, the first time the session works in the box (or
+the wall's, once, when it goes on to a second box; setting `share_link`), a hint when another box also lists a
+just-opened site and this one shows no sign-in there, a reminder past 6 tabs, and the box's
 note for a site (`site_notes`), the first time the session lands on it (once per session and note). Agents add
 site notes with `box_note {site, note, scope: "site"}` (same secret checks as notes), and are told to check on
 screen that the selected account is the intended one before confirming an account chooser or a sign-in.

@@ -22,6 +22,13 @@ function help(spec) {
   return text === key ? spec.description : text;
 }
 
+/** An enum value's label: "conf.opt.<key>.<value>" in i18n, else the value itself. */
+function choice(spec, value) {
+  const key = `conf.opt.${spec.key}.${value}`;
+  const text = t(key);
+  return text === key ? value : text;
+}
+
 function sourceText(item, spec) {
   if (!item) return "";
   if (item.source === "env") return t("conf.source.env", { env: spec.env || "" });
@@ -73,7 +80,7 @@ export function mountSettings(main, { state, onUnauthed }) {
       input = h(
         "select",
         { id, class: "input select", disabled: locked, onchange: (e) => set(e.target.value) },
-        spec.choices.map((c) => h("option", { value: c, selected: c === value }, c)),
+        spec.choices.map((c) => h("option", { value: c, selected: c === value }, choice(spec, c))),
       );
     } else if (spec.type === "int" || spec.type === "number") {
       input = h("input", {

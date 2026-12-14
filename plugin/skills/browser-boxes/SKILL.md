@@ -13,13 +13,14 @@ If the service has its own API, CLI or MCP server available to you, use that fir
 ## Pick the box, or make one
 
 - Each box is a different identity. Call `boxes_list` and choose by `purpose`, so each account does its own work. It also gives each box's autonomy, state, who is using it and the viewer link, and it wakes nothing.
+- When you start working in a box, the first result hands you its viewer link: give it to the person once, in one line, so they can watch (TrumanBox gives the wall link instead once you use several boxes). The person's `share_link` setting decides whether this happens; if they say in the chat they don't want links, stop.
 - If no box fits, create one with `box_create` (`name`, `purpose`): it works at once, in this same session. Ask first when it is unclear whose accounts would go there. The person signs in to their sites through the box's `viewer_url`.
 - `box_update` changes a box's purpose, autonomy or idle limit (autonomy only when the person asked), `box_sleep` and `box_wake` stop and start its browser. There is no tool to delete a box or read a password: deleting destroys saved logins, so that stays with the person, in the TrumanBox panel.
 - A box nobody has used for a while is asleep (a new one too, until its first use): its browser is stopped, its logins and open pages are kept. Your first `browser_*` or `screen_*` call there wakes it and takes a moment longer. `box_info` gives the paths for downloads and output.
 
 ## Remember which box holds what
 
-- `boxes_list` gives each box's `sites` (where it is signed in, or what it is for), `seen_sites` (sites agents used there signed in, learned by TrumanBox), the first line of its notes and `logins`. Before opening a site, pick the box whose `sites` or `seen_sites` include it; if none does, choose by purpose or ask. If you open a site that belongs to another box, the result says so.
+- `boxes_list` gives each box's `sites` (where it is signed in, or what it is for), `seen_sites` (sites agents used there signed in, learned by TrumanBox), the first line of its notes and `logins`. Before opening a site, pick the box whose `sites` or `seen_sites` include it; if none does, choose by purpose or ask. If you open a site another box also lists, and this box shows no sign-in there, the result adds a hint; several boxes can hold the same site with different accounts (a personal and a work Google), and the box the person named wins.
 - Read the box's notes (`box_notes` in `box_info`) before you start there: earlier sessions and the person wrote them for you.
 - After a handoff or a discovery (the person signed in for you, the site asks for a code by SMS, a setting hides somewhere), save one short line with `box_note`; add the site with `box_note` `site` once a sign-in there works. Never write passwords, codes or tokens in a note: they are refused (`note_refused`).
 - `logins` says per site `ok`, `expiring` (within 48 h), `signed_out` or `unknown`, from cookies, without visiting anything. If a site you need is `signed_out` or `expiring`, tell the person before you start, with the `viewer_url`.
