@@ -205,7 +205,9 @@ with box_note, never a secret. Register a box's site with box_note site, or box_
 
 _SITE_RULE = ("- A site's note reaches you when you open it (box_note scope \"site\" adds one). Before confirming "
               "an account chooser or sign-in, check on screen that it is the right account. Never switch Chrome "
-              "profiles or turn sync on or off; if the account looks wrong, tell the person.")
+              "profiles or turn sync on or off; if the account looks wrong, tell the person.\n"
+              "- \"Sign in with Google\": click the site's button, not the one in Google's iframe (ref f...): that "
+              "click is ignored and kills the button until a reload.")
 _MEMORY_RULES_ONE = _MEMORY_RULES_ONE.replace("{site_rule}", _SITE_RULE)
 _MEMORY_RULES_HUB = _MEMORY_RULES_HUB.replace("{site_rule}", _SITE_RULE)
 

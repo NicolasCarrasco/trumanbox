@@ -279,6 +279,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Fixed
 
+- **"Continue with Google" that opened nothing (x.com and other sites).** Many sites lay Google's sign-in
+  iframe, transparent, over their own button. The snapshot offers the button inside that iframe; an agent's
+  click there is ignored by Google, opens no popup, and leaves the page's button dead for every later click,
+  the person's in the viewer included, until the page is reloaded. Not a TrumanBox fault (plain Playwright on
+  plain Chrome does the same), and popups themselves were never blocked; the server instructions now tell
+  agents to click the site's own button, which opens the popup as usual.
 - **`logins` no longer comes back empty for a box that is signed in.** It covered only the box's `sites`, so a
   box signed in to Google that nobody had registered answered `logins: []` in `boxes_list` and `box_info`, and
   an agent asked the person to sign in for nothing. It now also lists the box's `seen_sites`, judged by the same

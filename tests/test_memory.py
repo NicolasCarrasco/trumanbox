@@ -332,5 +332,14 @@ def test_the_instructions_carry_the_box_memory(boxes):
     assert "box_note" in tools.instructions(boxes["qa"]) and "Sites of this box" not in tools.instructions(boxes["qa"])
 
 
+def test_the_instructions_say_where_to_click_sign_in_with_google(boxes):
+    # x.com and many others lay Google's button iframe, transparent, over their own button. Playwright's click on
+    # the iframe's button (the ref the snapshot offers) is ignored by Google and leaves the page's button dead for
+    # every later click, a real mouse included, until the page is reloaded (measured 2026-12-14, plain Chrome too).
+    for text in (tools.instructions(boxes["personal"]), tools.hub_instructions(config.load()),
+                 tools.hub_instructions(config.load(), scope=frozenset({"personal"}))):
+        assert "click the site's button, not the one in Google's iframe" in text and "until a reload" in text
+
+
 def test_a_token_is_refused_as_a_token():
     assert memory.secret_reason("ghp_" + "a1B2" * 9) == "it contains what looks like an API key or token"
