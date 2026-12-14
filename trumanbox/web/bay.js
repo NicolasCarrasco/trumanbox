@@ -297,7 +297,8 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
         ? h("ul", { class: "sessions", "aria-label": t("card.sessions") }, box.sessions.map(sessionRow))
         : h("p", { class: "sessions-none muted" }, t(asleep ? "card.noSessions.asleep" : "card.noSessions"));
 
-      const signIns = box.logins.filter((l) => l.state === "signed_out" || l.state === "expiring");
+      // Only the box's registered sites warn: a seen site (one agents happened to open) is not a promise.
+      const signIns = box.logins.filter((l) => !l.seen && (l.state === "signed_out" || l.state === "expiring"));
       const asks = requestsOf(name);
       const handoffs = (state.handoffs || []).filter((r) => r.box === name);
       const lastAlert = box.alerts[0] && box.alerts[0].at && Date.now() - box.alerts[0].at < ALERT_FRESH_MS ? box.alerts[0] : null;

@@ -81,11 +81,12 @@ def has_bearer(request: web.Request) -> bool:
 
 def _scope(request: web.Request) -> frozenset | None:
     """The boxes this request may see: None (all of them) with the panel cookie or the installation's
-    token; a box token's boxes otherwise."""
+    token; a box token's boxes otherwise; none at all without either (deny by default, should a route ever
+    call this before checking who is asking)."""
     if has_cookie(request):
         return None
     grant = bearer_grant(request)
-    return grant.boxes if grant is not None else None
+    return grant.boxes if grant is not None else frozenset()
 
 
 def origin_ok(request: web.Request, cfg: Config | None = None) -> bool:
@@ -817,6 +818,12 @@ async def screenshot(request: web.Request) -> web.Response:
     except ValueError:
         return _error(400, "w is a number of pixels")
     width = max(0, min(width, 8192))
+    if not has_cookie(request):  # a token (an agent): the same rule as MCP screen_capture
+        from .mcp import tools as mcp_tools
+        open_now = await mcp_tools.credential_pages_open(box.cdp_port)
+        if open_now:
+            return _error(409, mcp_tools.credentials_open_message(box.name, open_now[0]),
+                          code="credentials_page_open")
     cached = _shots.get((box.name, width))
     if cached and time.monotonic() - cached[0] < 1.0:  # several panels polling the same thumbnail
         png = cached[1]

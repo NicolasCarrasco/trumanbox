@@ -414,15 +414,20 @@ def cmd_secret(args) -> None:
                 command, shell = vault.bitwarden_command(args.bitwarden, args.bitwarden_field), True
             else:
                 command = [args.from_] if args.shell else shlex.split(args.from_)
+            try:  # a re-link that fails its check must leave the working one in place
+                previous = vault.backend().entry(args.box, args.secret)
+            except vault.VaultError:
+                previous = None
             saved = vault.backend().link(args.box, args.secret, command, sites, any_site=args.any_site,
                                          shell=shell, env_file=args.env_file, json_field=args.json_field)
             if not args.no_check:
                 why = _check_link(args.box, saved["name"])  # runs the command once; prints nothing of it
                 if why:
-                    vault.backend().remove(args.box, saved["name"])
+                    vault.backend().restore(args.box, saved["name"], previous)
                     hint = ("\n  Unlock it first: trumanbox secret env set BW_SESSION --run \"bw unlock --raw\""
                             if args.bitwarden and "locked" in why else "")
-                    sys.exit(f"trumanbox: the link was not kept: {why}{hint}")
+                    kept = f"\n  Secret {saved['name']} is as it was before." if previous else ""
+                    sys.exit(f"trumanbox: the link was not kept: {why}{hint}{kept}")
             print(f"secret {saved['name']} linked in box {args.box} (experimental); TrumanBox runs the command each "
                   f"time an agent fills it, on: {_where(saved)}" + ("" if args.no_check else "; the command works"))
             return

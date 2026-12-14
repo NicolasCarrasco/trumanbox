@@ -10,6 +10,8 @@
 #     -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 \
 #     -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox
 #
+# optionally with -e TZ=Europe/Madrid and, on Linux with a GPU, --device /dev/dri (see the end of this file).
+#
 # Ports are published on 127.0.0.1 only. To reach TrumanBox from another machine use a private network
 # (Tailscale, WireGuard), an SSH tunnel, or a reverse proxy with TLS. Do not publish them to the internet:
 # a box's screen password is 8 characters, and a box is logged in to your accounts.
@@ -38,7 +40,7 @@ services:
       # TRUMANBOX_PUBLIC_SCHEME: https     # when a TLS proxy stands in front of the panel
       # TRUMANBOX_SCREEN: 1600x1000        # size of every box's screen
       # TRUMANBOX_IDLE_SLEEP_MINUTES: "30" # a box nobody uses stops its browser after this long; 0 = never
-      # TZ: Europe/Madrid
+      # TZ: Europe/Madrid                # the boxes' time zone (UTC without it); the installer sets it
     # Chromium's own sandbox needs unprivileged user namespaces, which Docker's default seccomp profile
     # blocks. This profile is Docker's default plus the three system calls that create namespaces; TrumanBox
     # notices at start-up and runs Chromium sandboxed. Remove the two lines and it still works: Chromium

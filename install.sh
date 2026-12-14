@@ -19,7 +19,7 @@
 #   --public-host NAME  the name other devices use (default: the MagicDNS name, or the --bind address)
 #   --local             back to this machine only: undoes --remote and --bind
 #   --no-gpu            don't pass the GPU (/dev/dri) to the boxes (on Linux it is passed when there is one);
-#                       WebGL then runs in software
+#                       WebGL then runs in software; kept on later runs until --gpu
 #   --uninstall         stop and remove the container; the data stays unless --purge is added
 #   --help              show this text
 #
@@ -43,6 +43,7 @@ VOLUME="trumanbox-data"
 YES=0
 NO_AGENT=0
 NO_GPU=0
+GPU_SET=0
 NO_RDP=0
 NO_OPEN=0
 UNINSTALL=0
@@ -93,6 +94,7 @@ Options:
   --public-host NAME  the name other devices use (default: the MagicDNS name, or the --bind address)
   --local             back to this machine only: undoes --remote and --bind
   --no-gpu            don't pass the GPU (/dev/dri) to the boxes; WebGL then runs in software
+  --gpu               pass the GPU again after an earlier --no-gpu
   --uninstall         stop and remove the container; the data stays unless --purge is added
   --help              show this text
 USAGE
@@ -106,7 +108,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --yes | -y) YES=1 ;;
     --no-agent) NO_AGENT=1 ;;
-    --no-gpu) NO_GPU=1 ;;
+    --no-gpu) NO_GPU=1; GPU_SET=1 ;;
+    --gpu) NO_GPU=0; GPU_SET=1 ;;
     --no-rdp) NO_RDP=1; RDP_SET=1 ;;
     --no-open) NO_OPEN=1 ;;
     --uninstall) UNINSTALL=1 ;;
@@ -544,6 +547,12 @@ if dk inspect "$NAME" >/dev/null 2>&1; then
     [ "$(dk inspect --format '{{.State.Running}}' "$NAME" 2>/dev/null || true)" = true ]; then
     NO_RDP=1
   fi
+  # --no-gpu is remembered by a label set when the container was made with it. The missing device alone
+  # cannot tell: a container made before the installer passed the GPU (0.2.0 and older) has none either, and
+  # that update must add it. So: label `trumanbox.gpu=off` -> keep it off; no label -> the default (on).
+  if [ "$GPU_SET" = 0 ] && [ "$(dk inspect --format '{{index .Config.Labels "trumanbox.gpu"}}' "$NAME" 2>/dev/null || true)" = off ]; then
+    NO_GPU=1
+  fi
 fi
 
 # What the container should look like: where it is published and the name it shows.
@@ -644,6 +653,7 @@ start_container() {
   set -- run -d --name "$NAME" --restart unless-stopped --shm-size=1g --stop-timeout 30
   if [ -n "$profile" ]; then set -- "$@" --security-opt "seccomp=$profile"; fi
   if [ "$GPU" = 1 ]; then set -- "$@" --device /dev/dri; fi
+  if [ "$NO_GPU" = 1 ]; then set -- "$@" --label trumanbox.gpu=off; fi
   set -- "$@" -p "127.0.0.1:$PORT:6900"
   if [ "$NO_RDP" = 0 ]; then set -- "$@" -p 127.0.0.1:3390-3399:3390-3399; fi
   if [ -n "$BIND" ]; then

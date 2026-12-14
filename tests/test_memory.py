@@ -147,6 +147,18 @@ def test_other_sites_by_cookie_names_that_look_like_a_sign_in():
     assert logins.judge("old.example.cl", [cookie("old.example.cl", "auth", now - 10)], now)["signed_in"] is False
 
 
+def test_analytics_cookies_are_not_a_sign_in():
+    now = 1_800_000_000
+    jar = [cookie("news.example.com", "optimizelySession", None), cookie("news.example.com", "_ga", now + DAY),
+           cookie("docs.example.org", "rl_session", now + DAY), cookie("docs.example.org", "ajs_user_id", now + DAY),
+           cookie("lab.example.net", "amplitude_id_abc", now + DAY), cookie("lab.example.net", "_hjSessionUser_1", now + DAY),
+           cookie("lab.example.net", "intercom-session-x", now + DAY), cookie("lab.example.net", "mp_x_mixpanel", now + DAY),
+           cookie("work.example.com", "rl_session", now + DAY), cookie("work.example.com", "session", now + DAY)]
+    for site in ("news.example.com", "docs.example.org", "lab.example.net"):
+        assert logins.judge(site, jar, now)["signed_in"] is None, site
+    assert logins.judge("work.example.com", jar, now)["signed_in"] is True, "a real session cookie still counts"
+
+
 def _profile_db(box: config.Box, rows: list[tuple]) -> None:
     db = box.profile_dir / "Default" / "Network" / "Cookies"
     db.parent.mkdir(parents=True)

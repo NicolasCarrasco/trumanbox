@@ -33,31 +33,31 @@ Source and docs: {REPO}
 """
 
 
-def _download(name: str) -> str:
+def _download(name: str, folder: str) -> str:
     url = f"{RAW}/{name}"
     print(f"Downloading {url}", file=sys.stderr)
     with urllib.request.urlopen(url, timeout=60) as resp:
         data = resp.read()
-    fd, path = tempfile.mkstemp(prefix="trumanbox-", suffix=os.path.splitext(name)[1])
-    with os.fdopen(fd, "wb") as f:
+    path = os.path.join(folder, name)
+    with open(path, "wb") as f:
         f.write(data)
     return path
 
 
 def install(args: list[str]) -> int:
-    if os.name == "nt":
-        path = _download("install.ps1")
-        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path, *args]
-    else:
-        path = _download("install.sh")
-        cmd = ["sh", path, *args]
+    # A private folder of its own (0700), never the shared temp dir itself: install.sh looks for
+    # docker/seccomp.json next to itself, and in /tmp anyone on the machine could have put one there.
+    folder = tempfile.mkdtemp(prefix="trumanbox-")
     try:
+        if os.name == "nt":
+            path = _download("install.ps1", folder)
+            cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path, *args]
+        else:
+            path = _download("install.sh", folder)
+            cmd = ["sh", path, *args]
         return subprocess.call(cmd)
     finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def forward(args: list[str]) -> int:

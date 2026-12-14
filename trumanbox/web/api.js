@@ -129,7 +129,7 @@ function normBox(raw) {
     siteNotes: raw.site_notes && typeof raw.site_notes === "object" && !Array.isArray(raw.site_notes) ? { ...raw.site_notes } : null,
     seenSites: (raw.seen_sites || []).map((s) => String(s.site)),
     alerts: (raw.alerts || []).map(normAlert), // sensitive actions, newest first
-    logins: (raw.logins || []).map((l) => ({ site: String(l.site), state: String(l.state), expires: l.expires || null, why: String(l.why || "") })),
+    logins: (raw.logins || []).map((l) => ({ site: String(l.site), state: String(l.state), expires: l.expires || null, why: String(l.why || ""), seen: l.seen === true })),
     // Chrome profiles in the box's browser and the one agents use (absent on an older daemon).
     chromeProfile: raw.chrome_profile && typeof raw.chrome_profile === "object" ? normProfile(raw.chrome_profile) : null,
     chromeProfiles: (raw.chrome_profiles || []).map(normProfile),

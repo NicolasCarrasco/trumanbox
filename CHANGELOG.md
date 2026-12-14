@@ -205,6 +205,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Security
 
+- **`GET /api/boxes/<box>/screenshot.png` with a token is refused (`credentials_page_open`) while a page with
+  saved credentials is open in the box**, the same rule as `screen_capture`. The panel still shows it to you.
+- Requests that reach a box-scoped route with neither the panel's session nor a valid token see no boxes
+  (before, the fallback was every box; every such route already checked who was asking first).
 - **Agents can no longer open the browser's password manager.** On Linux the box's browser shows saved
   passwords in clear to anyone who opens `chrome://password-manager`, and a script in that page or in
   `chrome://settings` reads them all; an agent could do both. Now `browser_navigate`, new tabs and popups to
@@ -321,6 +325,18 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   lost its session cookies, the logins without an expiry date, for good. Boxes are now set to "continue where
   you left off", which is what makes Chromium and Google Chrome keep those cookies, and the blank start sets
   the old window list aside instead. Sleep, wake and container restarts already kept them, and still do.
+- Analytics and tracking cookies (`optimizelySession`, `rl_session`, `ajs_user_id`, `_hjSession...`, `amplitude...`,
+  `intercom-session-...` and the like) no longer count as a sign-in: an anonymous visit put the site in
+  `seen_sites` as `ok`. The panel now warns about `signed_out` or `expiring` only for a box's own sites, not
+  for seen ones.
+- Running the installer again keeps `--no-gpu` (it re-added `/dev/dri` on a machine with a GPU); `--gpu` turns it
+  back on. Installations made before the GPU option still get the GPU on update.
+- A `trumanbox secret link` over an existing secret that fails its check (Bitwarden locked, say) puts the
+  previous one back instead of deleting it.
+- A linked command that is not installed in the container (exit status 127) now says so and points to
+  [docs/secrets.md](docs/secrets.md).
+- `pipx`'s `trumanbox install` runs the installer from a private temporary folder instead of straight from
+  `/tmp`, where another user could have planted the `docker/seccomp.json` it looks for next to itself.
 
 ## [0.2.0] - 2026-12-10
 

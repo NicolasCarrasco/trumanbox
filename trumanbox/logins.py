@@ -67,6 +67,18 @@ _GENERIC = re.compile(r"(?i)sess|auth|token|login|logged|jwt|remember|^sid$|_sid
 # Names that look like a sign-in but are given to every visitor (server sessions, CSRF, bot checks).
 _ANONYMOUS = {"phpsessid", "jsessionid", "asp.net_sessionid", "aspsessionid", "csrftoken", "xsrf-token",
               "_csrf", "csrf_token", "__cf_bm", "cf_clearance", "aws-waf-token", "sessionid_anon"}
+# Analytics and tracking cookies, also given to every visitor; some carry "session" or "user_id" in the
+# name (optimizelySession, rl_session, ajs_user_id, amplitude_id...). Matched as a prefix, case ignored.
+_ANALYTICS = ("optimizely", "_hj", "rl_", "ajs_", "amplitude", "amp_", "intercom-", "mp_", "_mkto",
+              "_pk_", "_ga", "_gid", "_gat", "_fbp", "_fbc", "_gcl", "__utm", "__hs", "hubspot", "_clck",
+              "_clsk", "_uet", "_ttp", "_tt_", "_scid", "_rdt_", "_pin_", "__qca", "_dc_gtm", "ab.storage",
+              "mixpanel", "segment", "heap", "_lr_", "_vwo", "_cs_", "fs_", "drift", "__stripe_",
+              "datadome", "_dd_s", "sentry", "_sp_", "s_sess", "s_vi", "s_fid", "s_cc")
+
+
+def _anonymous(name: str) -> bool:
+    low = name.lower()
+    return low in _ANONYMOUS or low.startswith(_ANALYTICS)
 
 _EPOCH_1601 = 11644473600  # seconds between 1601-01-01 (Chromium's cookie clock) and 1970-01-01
 
@@ -110,7 +122,7 @@ def judge(site: str, cookies: list[dict], now: float | None = None) -> dict:
                     "why": f"its sign-in cookie ({sorted(names)[0]}) is not there"}
     else:
         auth = [c for c in mine if _GENERIC.search(str(c.get("name") or ""))
-                and str(c.get("name") or "").lower() not in _ANONYMOUS]
+                and not _anonymous(str(c.get("name") or ""))]
         if not auth:
             return {"site": site, "signed_in": None, "expires": None,
                     "why": "it has cookies, but none looks like a sign-in"}

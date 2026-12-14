@@ -334,6 +334,23 @@ async def test_screenshot(client, fake):
 
 
 @pytest.mark.asyncio
+async def test_screenshot_for_a_token_is_refused_while_a_credentials_page_is_open(client, fake, monkeypatch):
+    from trumanbox.mcp import tools as mcp_tools
+
+    async def open_pages(port):
+        return ["chrome://password-manager/passwords"]
+
+    monkeypatch.setattr(mcp_tools, "credential_pages_open", open_pages)
+    await do_setup(client)
+    async with await anonymous(client) as anon:
+        r = await anon.get("/api/boxes/work/screenshot.png", headers=bearer())
+        assert r.status == 409 and (await r.json())["code"] == "credentials_page_open"
+        assert not [c for c in fake.calls if c[0] == "screenshot"]
+    r = await client.get("/api/boxes/work/screenshot.png")  # the person's own panel still sees it
+    assert r.status == 200
+
+
+@pytest.mark.asyncio
 async def test_secrets_gives_what_a_person_needs_to_reach_the_screen(client):
     await do_setup(client)
     r = await client.get("/api/boxes/work/secrets")
@@ -705,3 +722,11 @@ async def test_reset_wipes_a_box_and_keeps_name_settings_and_password(client, fa
     assert secrets.box_password("work") == password and done["box"]["rdp_port"] == 13390
     assert (await client.post("/api/boxes/nope/reset")).status == 404
     assert (await client.post("/api/boxes/work/reset", headers={"Origin": "http://evil.example"})).status == 403
+
+
+def test_scope_denies_when_nobody_is_signed_in(fake):
+    from aiohttp.test_utils import make_mocked_request
+
+    assert api._scope(make_mocked_request("GET", "/api/state")) == frozenset()
+    bad = make_mocked_request("GET", "/api/state", headers={"Authorization": "Bearer tb_not-a-token"})
+    assert api._scope(bad) == frozenset()

@@ -115,6 +115,20 @@ def test_cli_links_bitwarden_and_says_how_to_unlock(bw, capsys):
         cli.main(["secret", "link", "work", "x", "--any-site", "--bitwarden", ITEM, "--shell"])
 
 
+def test_a_failed_relink_keeps_the_working_secret(bw):
+    vault.set_link_env("BW_SESSION", SESSION)
+    cli.main(["secret", "link", "work", "shop", "--site", "https://shop.example.com", "--bitwarden", ITEM])
+    before = vault.backend().entry("work", "shop")
+    vault.clear_link_env("BW_SESSION")  # Bitwarden locked again; the re-link's check fails
+    with pytest.raises(SystemExit) as refused:
+        cli.main(["secret", "link", "work", "shop", "--site", "https://other.example.com", "--bitwarden", ITEM])
+    assert "not kept" in str(refused.value) and "as it was before" in str(refused.value)
+    assert vault.backend().entry("work", "shop") == before
+    vault.set_link_env("BW_SESSION", SESSION)
+    vault.forget_linked("work")
+    assert vault.backend().reveal("work", "shop") == PASSWORD, "the old link still runs (its mac is intact)"
+
+
 def test_cli_env_set_runs_the_unlock_command_and_sends_only_to_the_daemon(bw, monkeypatch, capsys):
     sent = []
     monkeypatch.setattr(cli, "_call", lambda method, route, body=None: sent.append((method, route, body)) or {})

@@ -958,6 +958,24 @@ async def _screen(s: "Session"):
     s.screen_before = (before, s.filter.blocked_count)
 
 
+async def credential_pages_open(cdp_port: int) -> list[str]:
+    """The pages with saved credentials (``guard.is_credential_page``) open in a box right now, in any tab.
+    Empty when the browser does not answer. Agents get no picture of the screen while there is one: the
+    screen_* tools here, and the REST screenshot for a token (api.py)."""
+    try:
+        async with windows.Cdp(cdp_port, timeout=3) as cdp:
+            urls = [t.get("url") or "" for t in await cdp.pages()]
+    except BoxError:
+        return []
+    return sorted({u for u in urls if guard.is_credential_page(u)})
+
+
+def credentials_open_message(box_name: str, url: str) -> str:
+    return (f"A page with saved credentials is open in box '{box_name}' ({url[:80]}): the screen is not shown "
+            f"to agents until it is closed. If the person is using it, wait; otherwise ask them to close it "
+            f"(box_view).")
+
+
 async def _page_urls(s: "Session") -> dict[str, str]:
     """target id -> URL of every tab of the box (all sessions and the person). Empty when the browser does
     not answer: the screen tools then work as before (they need the screen, not the browser)."""

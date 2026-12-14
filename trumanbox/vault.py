@@ -630,6 +630,9 @@ def run_link(entry: dict) -> str:
     if done.returncode != 0 or (locked and not done.stdout.strip()):
         if locked:
             raise VaultUnavailable("the person's password manager is locked or signed out", locked=True)
+        if done.returncode == 127:  # the shell's "command not found" (Bitwarden preset, --shell links)
+            raise VaultUnavailable("the command was not found in the container (exit status 127): install its "
+                                   "CLI there first, see docs/secrets.md")
         raise VaultUnavailable(f"the command failed (exit status {done.returncode})")
     try:
         out = done.stdout.decode("utf-8")
@@ -851,6 +854,17 @@ class LocalVault:
         with contextlib.suppress(OSError):
             drop_request(box_name, name)  # an agent asked for it (box_request_secret): it is answered now
         return next(x for x in self.list(box_name) if x["name"] == name)
+
+    def restore(self, box_name: str, name: str, entry: dict | None) -> None:
+        """Put back an entry exactly as ``entry(...)`` returned it (None: remove it). For undoing a change
+        that failed its check, such as a re-link whose vault is locked."""
+        if entry is None:
+            self.remove(box_name, name)
+            return
+        with _locked(box_name) as data:
+            data["secrets"][name] = dict(entry)
+        self._cache.pop(box_name, None)
+        forget_linked(box_name, name)
 
     def remove(self, box_name: str, name: str) -> bool:
         with _locked(box_name) as data:

@@ -2,7 +2,7 @@
 
 Lo que un agente puede hacer con una box de TrumanBox y que con una herramienta de navegador común no podía, o
 prefería no hacer. Cada caso se ejecutó el 2026-12-12 en una instalación nueva construida desde la rama `next`
-(la próxima 0.3.0), en sitios públicos de práctica y una página de prueba local, con datos falsos. Un cliente MCP
+(lo que llegó a ser la 0.3.0), en sitios públicos de práctica y una página de prueba local, con datos falsos. Un cliente MCP
 con guion hizo las mismas llamadas que hace un agente; los prompts son lo que le escribirías a tu agente. Las
 cifras salen de esas ejecuciones, no son estimaciones.
 

@@ -415,6 +415,9 @@ def test_json_field_and_failures_say_nothing_of_the_output(data, tmp_path, monke
     with pytest.raises(vault.VaultUnavailable, match="exit status 3") as e:
         store.reveal("work", "fails")
     assert PASSWORD not in str(e.value)
+    store.link("work", "noshellcli", ["no-such-vault-cli get"], any_site=True, shell=True)
+    with pytest.raises(vault.VaultUnavailable, match="docs/secrets.md"):
+        store.reveal("work", "noshellcli")
     store.link("work", "missing", ["no-such-vault-cli", "get"], any_site=True)
     with pytest.raises(vault.VaultUnavailable, match="not installed"):
         store.reveal("work", "missing")

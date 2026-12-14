@@ -1,7 +1,7 @@
 # Use cases
 
 What an agent can do with a TrumanBox box that it could not do, or would rather not do, with a plain browser tool.
-Every case below was run on 2026-12-12 against a fresh installation built from the `next` branch (the coming
+Every case below was run on 2026-12-12 against a fresh installation built from the `next` branch (what became
 0.3.0), on public practice sites and a local test page, with fake data. A scripted MCP client made the same calls
 an agent makes; the prompts are what you would type to your agent. Numbers are from those runs, not estimates.
 

@@ -158,6 +158,9 @@ curl -fsSLO https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/doc
 docker run -d --name trumanbox --restart unless-stopped --shm-size=1g --security-opt seccomp=seccomp.json -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox:latest
 ```
 
+Opcional: `-e TZ=America/Santiago` (tu zona horaria; sin ella las boxes dicen UTC) y, en Linux con GPU,
+`--device /dev/dri` (WebGL en la GPU en vez de por software). El instalador agrega los dos solo.
+
 `docker exec trumanbox trumanbox status` debería decir `sandbox on` (un equipo que bloquea los espacios de
 nombres de usuario lo deja apagado). Después abre <http://trumanbox.localhost:6900>: un asistente te pide una contraseña de administrador y tus
 primeras boxes, y el panel muestra el comando que conecta tu agente.

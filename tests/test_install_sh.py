@@ -61,3 +61,14 @@ def test_help_lists_the_remote_options():
     out = subprocess.run(["sh", str(SCRIPT), "--help"], capture_output=True, text=True, check=True).stdout
     for option in ("--remote tailscale", "--bind ADDRESS", "--public-host NAME", "--local"):
         assert option in out
+
+
+def test_no_gpu_is_remembered_by_a_label_not_by_the_missing_device():
+    # A container made with --no-gpu carries trumanbox.gpu=off and a re-run keeps it off; one made before the
+    # GPU existed has no label and gets the GPU on update. Checked for real (disposable container) before
+    # 0.3.0; here, that the pieces stay in the script.
+    text = SCRIPT.read_text()
+    assert "--label trumanbox.gpu=off" in text
+    assert '{{index .Config.Labels "trumanbox.gpu"}}' in text
+    out = subprocess.run(["sh", str(SCRIPT), "--help"], capture_output=True, text=True, check=True).stdout
+    assert "--gpu " in out and "--no-gpu" in out
