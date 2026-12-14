@@ -843,6 +843,8 @@ if [ "$NO_OPEN" = 0 ] && [ -z "${SSH_CONNECTION:-}" ] && [ -z "${SSH_TTY:-}" ]; 
   if [ "$OS" = Darwin ]; then
     open "$PANEL" >/dev/null 2>&1 || true
   elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && have xdg-open; then
-    xdg-open "$PANEL" >/dev/null 2>&1 || true
+    # In the background and detached: xdg-open can wait for the browser it starts (seen on a desktop reached
+    # over remote desktop), and the installer would never finish.
+    (xdg-open "$PANEL" >/dev/null 2>&1 </dev/null &) || true
   fi
 fi

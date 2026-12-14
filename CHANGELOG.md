@@ -218,6 +218,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Fixed
 
+- **The installer no longer hangs at the end on a Linux desktop.** It opens the panel with `xdg-open` in the
+  background now; before, it waited for the browser it started, so a run over remote desktop or from an agent
+  never finished (the container was up and working all along).
 - `browser_snapshot`, `browser_take_screenshot` and the other tools that take a `filename` write that file in
   the box's `output` folder under its own name, scrubbed like every other file; a path elsewhere on the machine
   is no longer followed. `browser_file_upload` takes files from the box's `downloads` and `output` folders only.
