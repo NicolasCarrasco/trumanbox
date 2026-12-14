@@ -10,7 +10,7 @@ agent reads.
 docker exec -i trumanbox trumanbox secret set work rut --site https://app.example.com < rut.txt
 # or type it without echo
 docker exec -it trumanbox trumanbox secret set work shop-password --site https://shop.example.com
-# or keep it in your own vault and let TrumanBox fetch it when needed (experimental, see below)
+# or keep it in your own vault and let TrumanBox fetch it when needed (Bitwarden tested, see below)
 docker exec trumanbox trumanbox secret link work shop-password --site https://shop.example.com \
   --from "op read op://Agents/Shop/password"
 ```
@@ -153,7 +153,8 @@ docker exec -it trumanbox trumanbox secret passphrase remove  # back to the key 
 - **Linked secrets keep working while locked**: their values are never in the vault. Their tamper check uses a
   separate random key kept in clear in `_key.json`, and their env file (with your vault's credentials, by
   default `/data/vault/env`) is not covered by the passphrase: keep it on a mounted file outside the volume if
-  that matters.
+  that matters. Locking (by hand or auto-lock) also forgets the session keys held in memory for them
+  (`trumanbox secret env`), so a Bitwarden link stops until you unlock Bitwarden again.
 - **Scrubbing while locked** hides the values the service learned while it was open since its last start. After a
   restart, until you unlock, a page that shows a stored value on its own is not scrubbed.
 - With a passphrase, `trumanbox secret set` hands the value to the service (which holds the key), so the vault
@@ -174,7 +175,7 @@ session): the time, the secret's name, the page's origin and which agent session
 - The last 200 per box are kept in `/data/events/<box>.json`; deleting the box deletes them.
 - Values the browser's own password manager fills in are not detected.
 
-## Linked secrets: bring your own vault (experimental)
+## Linked secrets: bring your own vault (experimental; Bitwarden and pass tested)
 
 A linked secret stores no value, only a command that prints it from the vault you already use. When an agent
 fills it, or first uses the box, the TrumanBox service runs the command (as its own user, never as the box's user, and never because
@@ -190,7 +191,8 @@ docker exec trumanbox trumanbox secret link <box> <name> --site https://app.exam
 - **The command** is split like a shell would (`shlex`) and run **without a shell**, standard input closed,
   for at most 15 s (`TRUMANBOX_VAULT_LINK_TIMEOUT_S`). Its standard output, without one final newline, is the
   value; `--json-field value` takes one field of JSON output (a dotted path such as `data.value` works).
-  `--shell` runs it with `/bin/sh -c` instead, for pipes and variables. Standard error is discarded.
+  `--shell` runs it with `/bin/sh -c` instead, for pipes and variables. Standard error is only searched for
+  words that mean "locked", never kept or shown.
 - **If it fails** (exit status not 0, timeout, not installed, empty output), the agent gets
   `vault_unavailable` with the reason (for example `exit status 1`), never the command's output.
 - **Credentials for the command** (a service-account token, a session key) go in an environment file:
@@ -202,7 +204,15 @@ docker exec trumanbox trumanbox secret link <box> <name> --site https://app.exam
   ```bash
   docker exec -i trumanbox sh -c 'umask 077; cat > /data/vault/env' < my-vault.env
   ```
-- `link` runs the command once to check it works (it prints nothing of the value); `--no-check` skips that.
+- **Session keys in memory.** A vault CLI that must be unlocked (Bitwarden's `BW_SESSION`, 1Password's
+  `OP_SESSION_<account>`) can get its key from TrumanBox's memory instead of the env file:
+  `trumanbox secret env set NAME` (typed without echo, from standard input, or `--run "COMMAND"`, which may ask
+  you for a password on the terminal and whose output is kept). The name must contain SESSION, TOKEN, PASSWORD or
+  SECRET. It is gone on restart, `trumanbox secret lock` or auto-lock; `trumanbox secret env list|clear`.
+- **Locked vaults are told apart.** When the command fails and its standard error says the vault is locked or
+  signed out, the agent gets `vault_unavailable` with `locked: true`, and is told to ask you to unlock it.
+- `link` runs the command once to check it works (it prints nothing of the value), in the TrumanBox service when it
+  is running; `--no-check` skips that.
   `trumanbox secret list` shows each link's command, env file and field, never what the env file holds.
 - **The vault's CLI must be in the container.** The default image does not carry them. Build a small image on
   top of it and install with it (`install.sh --image my-trumanbox`, or `image:` in your compose file):
@@ -221,12 +231,89 @@ docker exec trumanbox trumanbox secret link <box> <name> --site https://app.exam
   The command runs as the daemon's user (root in the container): its own files (`~/.password-store`,
   `~/.gnupg`, a `.kdbx`) go in `/data/vault/` or another place the box user cannot read.
 
+### Bitwarden (tested)
+
+Bitwarden's CLI (`bw`) needs your master password to unlock, and that password must never go through an agent's
+chat. So you unlock it yourself, from a terminal, and TrumanBox keeps only the resulting session key, **in memory**:
+never on disk, gone when TrumanBox restarts or you run `trumanbox secret lock`. Tested with Bitwarden CLI 2026.11.2
+against a self-hosted Vaultwarden; Bitwarden cloud uses the same CLI and the same steps, without `bw config server`.
+
+1. **Put `bw` in the image** (so it survives updates), and install with it:
+
+   ```dockerfile
+   FROM ghcr.io/nicolascarrasco/trumanbox:latest
+   RUN npm install -g @bitwarden/cli
+   ```
+
+   `docker build -t my-trumanbox .`, then `install.sh --image my-trumanbox` (or `image:` in your compose file).
+   The npm package runs on amd64 and arm64 (Node is in the image); Bitwarden's standalone `bw` binary for Linux
+   is amd64 only. To try it without an image, `docker exec trumanbox npm install -g @bitwarden/cli` works until
+   the container is recreated (an update).
+
+2. **Keep `bw`'s data in the volume**, where the box's browser cannot read it, and sign in once:
+
+   ```bash
+   docker exec trumanbox sh -c 'umask 077; mkdir -p /data/vault/bitwarden; echo BITWARDENCLI_APPDATA_DIR=/data/vault/bitwarden >> /data/vault/env'
+   # self-hosted or EU only: docker exec -e BITWARDENCLI_APPDATA_DIR=/data/vault/bitwarden trumanbox bw config server https://vault.example.com
+   docker exec -it -e BITWARDENCLI_APPDATA_DIR=/data/vault/bitwarden trumanbox bw login
+   ```
+
+   `bw login` asks for your email, master password and two-step code on your terminal. The sign-in is kept in
+   `/data/vault/bitwarden` (encrypted by Bitwarden; it survives restarts and updates).
+
+3. **Unlock** (again after every TrumanBox restart):
+
+   ```bash
+   docker exec -it trumanbox trumanbox secret env set BW_SESSION --run "bw unlock --raw"
+   ```
+
+   `bw` asks for your master password on your terminal; the session key it prints goes straight to TrumanBox's
+   memory. `trumanbox secret env list` shows it is held (the name, never the value); `trumanbox secret lock` or
+   `trumanbox secret env clear` forgets it. `bw lock` (with the same `-e BITWARDENCLI_APPDATA_DIR=...`) also
+   makes it useless.
+
+4. **Link a secret to an item**, by its id (in the web vault it is the `itemId` in the address when you open the
+   item; or `bw list items --search shop` once unlocked):
+
+   ```bash
+   docker exec trumanbox trumanbox secret link work shop-password --site https://shop.example.com \
+     --bitwarden 2f1c5a0e-...   # add --bitwarden-field username or totp for those fields
+   ```
+
+   `--bitwarden ITEM` stands for `timeout 8 bw sync; bw get password ITEM`: `bw` never syncs on its own, so
+   without it a password you changed in Bitwarden would be typed stale. A sync that fails or does not answer in
+   8 s falls back to the copy `bw` already has. The check that `link` runs goes through TrumanBox (which holds the
+   session key), so unlock first.
+
+**When Bitwarden is locked** (after a restart, `secret lock`, `bw lock`), `box_fill_secret` types nothing and
+answers `vault_unavailable` with `locked: true` and a message that tells the agent to ask you to unlock it, and
+never to ask for your master password in the chat. TrumanBox runs `bw` with `BW_NOINTERACTION=true`, so a locked
+`bw` says so instead of waiting for a password.
+
+**What was measured** (throwaway Vaultwarden, fake account and items): a fill takes about 1.5 s (`sync` ≈ 0.8 s,
+`get` ≈ 0.7 s); the page received the right password (checked on the page by comparing a hash, OK/FAIL only);
+every MCP result, the saved snapshot and the console log showed `[secret:<name>]` or `[password]`, never the
+value; a password changed from another client was filled new on the next fill; with the server not answering,
+the fill still worked from `bw`'s copy in about 9 s; after a restart the fill was refused as locked.
+
+**Unattended (API key) login.** `bw login --apikey` with `BW_CLIENTID` and `BW_CLIENTSECRET` (from the web vault,
+Settings, Security, Keys) signs in without the two-step prompt, but it does **not** unlock: `bw unlock` still
+needs the master password. Unlocking without you would mean keeping the master password next to the vault's
+data (`bw unlock --passwordenv`), which gives whoever copies the volume your whole vault. Not recommended. The API
+key is fine for step 2 if your two-step method is awkward on a terminal. If you need TrumanBox to fill secrets
+after unattended restarts, use **Bitwarden Secrets Manager** (`bws`, a machine-account token limited to the
+secrets you choose, below) or stored secrets with no passphrase.
+
+Use a Bitwarden account or organization collection that holds only what the agents need: while it is unlocked,
+anyone who can run `docker exec` in the container (root there can read TrumanBox's memory) can read that whole
+vault, as with any session key.
+
 ### Recipes
 
 | Vault | Link | Credentials (env file) |
 |---|---|---|
 | 1Password | `--from "op read op://Vault/Item/password"` | `OP_SERVICE_ACCOUNT_TOKEN=ops_...` (a service account limited to the vaults the agent needs) |
-| Bitwarden Password Manager | `--from "bw get password <item id>"` | `BW_SESSION=...` from `bw unlock --raw` (expires when the vault locks; `BITWARDENCLI_APPDATA_DIR` if its data lives elsewhere) |
+| Bitwarden Password Manager (tested) | `--bitwarden <item id>` (above) | `BITWARDENCLI_APPDATA_DIR=/data/vault/bitwarden`; the session key with `trumanbox secret env set BW_SESSION --run "bw unlock --raw"`, in memory only |
 | Bitwarden Secrets Manager | `--from "bws secret get <secret id>" --json-field value` (it prints JSON) | `BWS_ACCESS_TOKEN=...` (a machine account) |
 | KeePassXC | `--shell --from 'printf %s "$KPXC_PASSWORD" \| keepassxc-cli show -q -s -a Password /data/vault/agents.kdbx "Shop"'` (it asks for the database password on standard input; with a key file only: `keepassxc-cli show --no-password -k /data/vault/agents.keyx -s -a Password ...` without `--shell`) | `KPXC_PASSWORD=...` |
 | pass / gopass | `--from "pass show web/shop"` (or `gopass show -o web/shop`) | `PASSWORD_STORE_DIR=/data/vault/password-store`, `GNUPGHOME=/data/vault/gnupg` (a key without a passphrase, or a running agent) |

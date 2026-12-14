@@ -920,6 +920,48 @@ async def vault_lock(request: web.Request) -> web.Response:
     return _json({"ok": True, **vault.status()})
 
 
+# Session keys for linked secrets (vault.set_link_env): `trumanbox secret env set BW_SESSION --run "bw unlock --raw"`
+# hands the daemon the key of the person's own password manager, kept in memory only. Panel session only; no
+# route answers with a value, only names.
+
+async def put_link_env(request: web.Request) -> web.Response:
+    """``PUT /api/vault/env/<NAME>`` ``{value}``."""
+    _need(request, mutate=True)
+    value = (await _body(request)).get("value")
+    try:
+        vault.set_link_env(request.match_info["name"], value)
+    except vault.VaultError as exc:
+        return _error(400, str(exc))
+    log.info("session key %s held in memory for linked secrets", request.match_info["name"])
+    return _json({"ok": True, "link_env": vault.link_env_names()})
+
+
+async def delete_link_env(request: web.Request) -> web.Response:
+    """``DELETE /api/vault/env/<NAME>``, or ``DELETE /api/vault/env`` for all of them."""
+    _need(request, mutate=True)
+    gone = vault.clear_link_env(request.match_info.get("name"))
+    if gone:
+        log.info("session key(s) %s forgotten", ", ".join(gone))
+    return _json({"ok": True, "removed": gone, "link_env": vault.link_env_names()})
+
+
+async def check_link(request: web.Request) -> web.Response:
+    """``POST /api/boxes/<box>/vault/<name>/check``: run a linked secret's command here, in the daemon (which holds
+    the session keys), and say whether it gave a value. Never the value."""
+    _need(request, mutate=True)
+    box = _box(request, config.load())
+    try:
+        await asyncio.get_running_loop().run_in_executor(None, vault.backend().reveal, box.name,
+                                                         request.match_info["name"])
+    except vault.VaultUnavailable as exc:
+        return _error(424, str(exc), locked=exc.locked)
+    except vault.VaultLocked as exc:
+        return _error(423, str(exc), locked=True)
+    except vault.VaultError as exc:
+        return _error(404, str(exc))
+    return _json({"ok": True})
+
+
 async def vault_settings(request: web.Request) -> web.Response:
     """``PATCH /api/vault`` ``{auto_lock_minutes}``: 0 never locks on its own."""
     _need(request, mutate=True)
@@ -1355,6 +1397,10 @@ def setup(app: web.Application) -> None:
         web.patch("/api/vault", vault_settings),
         web.post("/api/vault/unlock", vault_unlock),
         web.post("/api/vault/lock", vault_lock),
+        web.put("/api/vault/env/{name:[A-Z][A-Za-z0-9_]{0,63}}", put_link_env),
+        web.delete("/api/vault/env/{name:[A-Z][A-Za-z0-9_]{0,63}}", delete_link_env),
+        web.delete("/api/vault/env", delete_link_env),
+        web.post(f"/api/boxes/{box}/vault/{{name:[a-z0-9][a-z0-9_.-]{{0,39}}}}/check", check_link),
         web.put(f"/api/boxes/{box}/vault/{{name:[a-z0-9][a-z0-9_.-]{{0,39}}}}", put_vault),
         web.delete(f"/api/boxes/{box}/vault/{{name:[a-z0-9][a-z0-9_.-]{{0,39}}}}", delete_vault),
         web.delete(f"/api/boxes/{box}/secret-requests/{{name:[a-z0-9][a-z0-9_.-]{{0,39}}}}", dismiss_secret_request),

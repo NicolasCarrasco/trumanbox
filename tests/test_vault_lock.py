@@ -50,7 +50,7 @@ def test_a_passphrase_wraps_the_key_and_locks_the_vault(data, tmp_path):  # noqa
     assert ADMIN not in json.dumps(meta)
     _no_value_on_disk(data, VALUE, PASSWORD, PHRASE)
     assert vault.status() == {"passphrase": True, "locked": True, "auto_lock_minutes": 0,
-                              "auto_lock_fixed": False, "locks_at": None}
+                              "auto_lock_fixed": False, "locks_at": None, "link_env": []}
     with pytest.raises(vault.VaultLocked):
         store.reveal("work", "rut")
     with pytest.raises(vault.VaultLocked):
