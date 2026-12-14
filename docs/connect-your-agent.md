@@ -141,7 +141,7 @@ works in `permissions.allow` in `settings.json`).
 |---|---|
 | `boxes_list` | Every box: name, purpose, autonomy and its rule, state (`running`, `asleep`, `stopped`, `down`), memory, who is using it, who holds the screen, viewer URL, RDP address. Never wakes a box |
 | `box_create {name, purpose?, autonomy?}` | A new box, asleep until its first use and usable in the same session. Names: lowercase letters, digits and dashes, starting with a letter, up to 24 characters (capitals and spaces are accepted and stored as lowercase and dashes, with a `note` in the result); at most 10 boxes. Errors: `invalid_name`, `box_exists`, `too_many_boxes`, `invalid_arguments` |
-| `box_update {box, purpose?, autonomy?, idle_sleep_minutes?}` | Change a box's settings |
+| `box_update {box, purpose?, sites?, autonomy?, pace?, idle_sleep_minutes?}` | Change a box's settings; `sites` replaces its list of sites |
 | `box_sleep {box}`, `box_wake {box}` | Stop a box's browser to free memory (`box_in_use` while somebody uses it), or start it |
 | `browser_*`, `screen_*`, `box_info`, `box_view`, `box_focus`, `box_exclusive`, `box_revive` | The per-box tools, each with a required `box` argument. An unknown name is error `unknown_box`, with the names that exist |
 | `box_release {box?}` | End this session's work in that box and close its windows; without `box`, in every box the session touched |

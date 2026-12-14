@@ -144,7 +144,7 @@ patrón sirve en `permissions.allow` de `settings.json`).
 |---|---|
 | `boxes_list` | Todas las boxes: nombre, propósito, autonomía y su regla, estado (`running`, `asleep`, `stopped`, `down`), memoria, quién la usa, quién tiene la pantalla, dirección del visor y de RDP. Nunca despierta una box |
 | `box_create {name, purpose?, autonomy?}` | Una box nueva, dormida hasta su primer uso y utilizable en la misma sesión. Nombres: minúsculas, dígitos y guiones, empezando con una letra, hasta 24 caracteres (se aceptan mayúsculas y espacios, que se guardan como minúsculas y guiones, con una `note` en el resultado); máximo 10 boxes. Errores: `invalid_name`, `box_exists`, `too_many_boxes`, `invalid_arguments` |
-| `box_update {box, purpose?, autonomy?, idle_sleep_minutes?}` | Cambia los ajustes de una box |
+| `box_update {box, purpose?, sites?, autonomy?, pace?, idle_sleep_minutes?}` | Cambia los ajustes de una box; `sites` reemplaza su lista de sitios |
 | `box_sleep {box}`, `box_wake {box}` | Detiene el navegador de una box para liberar memoria (`box_in_use` mientras alguien la usa), o lo inicia |
 | `browser_*`, `screen_*`, `box_info`, `box_view`, `box_focus`, `box_exclusive`, `box_revive` | Las herramientas de cada box, todas con el argumento obligatorio `box`. Un nombre que no existe da el error `unknown_box`, con los nombres que sí existen |
 | `box_release {box?}` | Termina el trabajo de esta sesión en esa box y cierra sus ventanas; sin `box`, en todas las boxes que la sesión tocó |

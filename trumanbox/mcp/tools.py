@@ -189,7 +189,7 @@ _TAB_RULE = ("- Work in one tab: browser_navigate reuses it. Open another only t
              "close tabs you are done with (browser_tabs close).")
 
 _MEMORY_RULES_ONE = """\
-- This box remembers its sites, notes for agents (box_notes in box_info: read them first) and logins (per \
+- This box remembers its sites (box_note site adds one), notes for agents (box_notes in box_info: read them first) and logins (per \
 site ok, expiring, signed_out or unknown, from cookies). After a handoff or a discovery (a code by SMS, a \
 hidden setting), save one short line with box_note, never a password, code or token. If a site you need is \
 signed_out or expiring, tell the person first, with the viewer link.
@@ -198,7 +198,7 @@ signed_out or expiring, tell the person first, with the viewer link.
 _MEMORY_RULES_HUB = """\
 - Which box for a site: the one whose sites or seen_sites (boxes_list) include it, else whose purpose fits, or \
 ask. Two boxes may hold one site with different accounts: the box the person named wins. Read box_notes (box_info) first; after a handoff or discovery (an SMS code, a hidden setting) save one line \
-with box_note, never a secret. If logins says a site you need is signed_out or expiring, tell the person first.
+with box_note, never a secret. Register a box's site with box_note site, or box_update sites. If logins says a site you need is signed_out or expiring, tell the person first.
 - Work in one tab (browser_navigate reuses it); close tabs you are done with.
 {site_rule}
 """
@@ -345,7 +345,8 @@ OWN_TOOLS = [
 OWN_TOOLS.append(_tool(
     "box_note",
     "Remember something about this box for the sessions that come after you (it persists): one short line "
-    "added to the box's notes (dated), and/or a site this box is signed in to. Use it after a handoff or a "
+    "added to the box's notes (dated), and/or a site this box is signed in to (site alone registers it: "
+    "agents then pick this box for it and logins checks it). Use it after a handoff or a "
     "discovery: which account is signed in, that a site asks for a code by SMS, where a setting hides, "
     "what to avoid. box_info and boxes_list show the notes and sites. With scope \"site\" and a site, the note is "
     "about that site and reaches whoever opens it. NEVER write passwords, one-time "
@@ -356,7 +357,8 @@ OWN_TOOLS.append(_tool(
                  "description": f"One line, at most {memory.NOTE_ADD_MAX} characters (or the whole notes with "
                                 f"replace). What the next agent needs to know; no secrets."},
         "site": {"type": "string", "description": "A domain this box is signed in to or meant for, e.g. "
-                                                  "mail.google.com. Added to the box's sites."},
+                                                  "mail.google.com. Added to the box's sites (box_update "
+                                                  "sites sets the whole list)."},
         "replace": {"type": "boolean", "default": False,
                     "description": "Rewrite all the notes (or, with scope site, that site's note) with note instead "
                                    "of adding a line. With scope site an empty note removes it."},
@@ -1884,12 +1886,17 @@ MANAGE_TOOLS = [
               "autonomy": {**_AUTONOMY_ARG, "default": "ask"},
               "pace": {**pace.BOX_PACE_ARG, "default": "natural"}}}),
     _tool("box_update",
-          "Change a box's purpose, autonomy, pace or idle limit. Only the properties sent change. Change "
+          "Change a box's purpose, sites, autonomy, pace or idle limit. Only the properties sent change. "
+          "sites is the whole list of domains this box is signed in to or meant for (it replaces the list; "
+          "box_note with site adds one): agents pick boxes by it and logins checks each. Change "
           "autonomy only when the person asked for it: it is their setting. Pace you may switch yourself "
           "when the work calls for it.",
           {"type": "object", "additionalProperties": False, "required": ["box"], "properties": {
               "box": _BOX_ARG,
               "purpose": {"type": "string", "maxLength": 200},
+              "sites": {"type": "array", "items": {"type": "string"}, "maxItems": memory.SITES_MAX,
+                        "description": "Every site of the box, e.g. [\"google.com\", \"github.com\"]: replaces "
+                                       "the current list ([] empties it). Send the current sites too when adding."},
               "autonomy": _AUTONOMY_ARG,
               "pace": pace.BOX_PACE_ARG,
               "idle_sleep_minutes": {"type": ["integer", "null"], "minimum": 0,
@@ -2024,7 +2031,7 @@ async def _listed(hub: "HubSession", cfg: config.Config, box: config.Box) -> dic
         "seen_sites": [s["site"] for s in memory.seen_sites(mem, 5)],
         "note": memory.summary(mem["notes"]),
         "site_notes": sorted(mem.get("site_notes") or {}),
-        "logins": logins.report(mem),
+        "logins": logins.report(mem, seen_limit=5),
         "secrets": [x["name"] for x in vault.names(box.name)],
         "autonomy": box.autonomy,
         "autonomy_rule": autonomy_rule(box),
@@ -2050,7 +2057,8 @@ async def _boxes_list(hub: "HubSession", args: dict) -> dict:
                   "notes": "Pass a box's name as \"box\" to the browser_*, screen_* and box_* tools. A sleeping "
                            "box wakes on its first browser_* call. The person signs in to sites, and watches, "
                            "at viewer_url. For a site, use the box whose sites or seen_sites include it; "
-                           "logins says whether its sign-in is ok, expiring, signed_out or unknown."}
+                           "logins says whether its sign-in is ok, expiring, signed_out or unknown (seen: true "
+                           "for a seen site). Register a site with box_update sites or box_note site."}
     if getattr(hub, "scope", None) is not None:
         data["notes"] += " " + _SCOPED_NOTE
     elif not boxes:
@@ -2107,9 +2115,9 @@ async def _box_create(hub: "HubSession", args: dict) -> dict:
 
 async def _box_update(hub: "HubSession", args: dict) -> dict:
     box = _the_box(_cfg(hub), args, "box_update")
-    unknown = sorted(set(args) - {"purpose", "autonomy", "pace", "idle_sleep_minutes"})
+    unknown = sorted(set(args) - {"purpose", "sites", "autonomy", "pace", "idle_sleep_minutes"})
     if unknown or not args:
-        raise BoxError("invalid_arguments", "Send any of purpose, autonomy, pace, idle_sleep_minutes"
+        raise BoxError("invalid_arguments", "Send any of purpose, sites, autonomy, pace, idle_sleep_minutes"
                        + (f"; unknown: {', '.join(unknown)}." if unknown else "."))
     try:
         cfg, box = await hub.gateway.manager.change_box(box.name, args)

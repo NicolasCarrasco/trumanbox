@@ -87,7 +87,8 @@ guidance for the model, not enforcement.
 
 The box memory (ARCHITECTURE.md, "Box memory and sign-ins") is part of what the agent is told, in its own
 block of the instructions: pick the box whose `sites` or `seen_sites` include the site, read its notes before
-starting, save what it learned with `box_note` (never a secret), tell the person first when a site it needs
+starting, save what it learned with `box_note` (never a secret), register a box's site with `box_note {site}`
+(adds one) or `box_update {box, sites}` (the whole list), tell the person first when a site it needs
 is `signed_out` or `expiring`, and work in one tab. The single server's list of boxes carries each box's sites;
 `/mcp/<box>` adds the box's sites and the first line of its notes. Results of `browser_*` calls may carry one
 more text item from TrumanBox: the viewer link to give the person, the first time the session works in the box (or

@@ -14,7 +14,10 @@ elsewhere). Sites it knows (Google, GitHub, Microsoft...) are judged by the cook
 sign-in; others by cookie names that look like one (``session``, ``auth``, ``token``...).
 
 It also learns ``seen_sites``: of the hosts agents opened in the box, the ones with a sign-in, plus the
-known sites signed in by the person directly.
+known sites signed in by the person directly. Those are judged by the same check and ``report`` lists them
+after the box's own sites (marked ``"seen": true``, at most ``memory.SEEN_SHOWN``): a box signed in to Google
+that nobody registered as a Google box still says so. A seen site that loses its sign-in stays listed, as
+``signed_out``, while agents keep using it.
 
 The result is kept in ``memory.json`` with the moment it was taken. It is taken again when the box's
 browser has changed since (it woke up, or restarted), when its sites change, and otherwise at most every
@@ -230,20 +233,27 @@ async def check(box: Box, *, force: bool = False, max_age_s: float | None = None
             return data
         now = time.time()
         sites = [judge(site, cookies, now) for site in data["sites"]]
-        seen = [h for h in data["visits"] if judge(h, cookies, now).get("signed_in")]
+        before = {x.get("site") for x in rec.get("seen") or [] if isinstance(x, dict)}
+        seen = []
+        for h in data["visits"]:  # opened by agents: signed in now, or signed in at the last check
+            item = judge(h, cookies, now)
+            if item.get("signed_in") or (h in before and item.get("signed_in") is False):
+                seen.append(item)
         for parent in KNOWN:  # signed in by the person, through the viewer
-            if not any(memory.covers(parent, h) for h in seen) and judge(parent, cookies, now).get("signed_in"):
-                seen.append(parent)
+            if not any(memory.covers(parent, x["site"]) for x in seen) \
+                    and (item := judge(parent, cookies, now)).get("signed_in"):
+                seen.append(item)
         data = memory.load(box)  # what changed while the cookies were read stays
-        data["logins"] = {"checked": now, "key": source[1], "source": source[0], "sites": sites,
-                          "seen": [{"site": h} for h in seen]}
+        data["logins"] = {"checked": now, "key": source[1], "source": source[0], "sites": sites, "seen": seen}
         memory.save(box, data)
         return data
 
 
-def report(data: dict, now: float | None = None) -> list[dict]:
+def report(data: dict, now: float | None = None, seen_limit: int = memory.SEEN_SHOWN) -> list[dict]:
     """``logins`` as boxes_list, box_info and the panel show it: one entry per site of the box, in the
-    order of ``sites``; a site the last check did not cover is ``unknown``."""
+    order of ``sites`` (a site the last check did not cover is ``unknown``), then up to ``seen_limit`` of
+    its ``seen_sites``, most recently used first, marked ``"seen": true``. A seen site that is, contains or
+    lies under one of the box's sites is the same sign-in and is not repeated."""
     rec = data.get("logins") or {}
     judged = {x.get("site"): x for x in rec.get("sites") or []}
     out = []
@@ -251,12 +261,23 @@ def report(data: dict, now: float | None = None) -> list[dict]:
         item = judged.get(site)
         out.append(state_of(item, now) if item else
                    {"site": site, "state": "unknown", "expires": None, "why": "not checked yet"})
+    seen = {x.get("site"): x for x in rec.get("seen") or [] if isinstance(x, dict) and x.get("site")}
+    for s in memory.seen_sites(data, memory.VISITS_KEPT):
+        if len(out) - len(data["sites"]) >= seen_limit:
+            break
+        host = s["site"]
+        if any(memory.covers(site, host) or memory.covers(host, site) for site in data["sites"]):
+            continue
+        item = seen.get(host) or {}
+        if "signed_in" not in item:  # learned before seen sites were judged: signed in at that check
+            item = {"site": host, "signed_in": True, "expires": None, "why": "sign-in cookie found"}
+        out.append({**state_of(item, now), "seen": True})
     return out
 
 
 def checked_at(data: dict) -> str | None:
     t = (data.get("logins") or {}).get("checked")
-    return _clock(t) if t else None
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t)) if t else None
 
 
 def refresh_soon(box: Box, spawn) -> None:

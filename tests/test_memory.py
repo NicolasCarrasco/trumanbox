@@ -6,6 +6,7 @@ The same check against a real browser is in test_mcp_browser.py.
 """
 from __future__ import annotations
 
+import shutil
 import sqlite3
 import time
 from types import SimpleNamespace
@@ -180,7 +181,8 @@ async def test_a_sleeping_box_is_checked_from_its_profile_without_waking(boxes, 
     memory.record_visit(box, "https://mail.google.com/mail/u/0/")
     memory.record_visit(box, "https://docs.python.org/3/")
     data = await logins.check(box)
-    assert [(x["site"], x["state"]) for x in logins.report(data)] == [("mail.google.com", "ok"), ("github.com", "signed_out")]
+    assert [(x["site"], x["state"], x.get("seen", False)) for x in logins.report(data)] == [
+        ("mail.google.com", "ok", False), ("github.com", "signed_out", False), ("instagram.com", "expiring", True)]
     assert data["logins"]["source"] == "profile" and asked == [box.cdp_port] * 2
     assert [s["site"] for s in memory.seen_sites(data)] == ["mail.google.com", "instagram.com"], \
         "visited and signed in, then known sites the person signed in to; never a public page"
@@ -191,6 +193,65 @@ async def test_a_sleeping_box_is_checked_from_its_profile_without_waking(boxes, 
     data = await logins.check(box)
     assert data["logins"]["checked"] > before, "new sites are checked at once"
     assert logins.report(data)[2]["state"] == "expiring"
+
+
+@pytest.mark.asyncio
+async def test_seen_sites_are_in_logins_even_when_nobody_registered_them(boxes, monkeypatch):
+    """A box signed in to Google with no sites at all: logins says so, instead of an empty list that sends
+    the agent to ask the person to sign in for nothing."""
+    box = boxes["work"]
+
+    async def no_browser(port, timeout=3):
+        return None
+    monkeypatch.setattr("trumanbox.mcp.windows.debugger_url", no_browser)
+    now = time.time()
+    _profile_db(box, [(".google.com", "SID", now + 400 * DAY), ("app.example.cl", "auth_token", now + 30 * DAY),
+                      ("old.example.cl", "auth", now + 30 * DAY)])
+    memory.record_visit(box, "https://app.example.cl/inicio")
+    memory.record_visit(box, "https://old.example.cl/")
+    data = await logins.check(box)
+    assert data["sites"] == []
+    listed = [(x["site"], x["state"], x["seen"]) for x in logins.report(data)]
+    assert sorted(listed) == [("app.example.cl", "ok", True), ("google.com", "ok", True), ("old.example.cl", "ok", True)]
+    assert logins.report(data, seen_limit=1) == logins.report(data)[:1], "capped"
+
+    # A seen site that loses its sign-in stays, as signed_out: the agent learns it must ask the person.
+    shutil.rmtree(box.profile_dir / "Default")
+    _profile_db(box, [(".google.com", "SID", now + 400 * DAY), ("app.example.cl", "auth_token", now + 30 * DAY)])
+    data = await logins.check(box, force=True)
+    states = {x["site"]: x["state"] for x in logins.report(data)}
+    assert states == {"app.example.cl": "ok", "google.com": "ok", "old.example.cl": "signed_out"}
+
+    # Registered, a seen site is listed once, as a site (the same sign-in under a parent domain too).
+    memory.add_note(box, None, site="mail.google.com")
+    data = await logins.check(box)
+    assert [x["site"] for x in logins.report(data) if not x.get("seen")] == ["mail.google.com"]
+    assert "google.com" not in [x["site"] for x in logins.report(data) if x.get("seen")]
+
+
+@pytest.mark.asyncio
+async def test_a_site_added_by_a_note_is_checked_at_once(boxes, monkeypatch):
+    box = boxes["personal"]
+
+    async def no_browser(port, timeout=3):
+        return None
+    monkeypatch.setattr("trumanbox.mcp.windows.debugger_url", no_browser)
+    _profile_db(box, [("intranet.example.cl", "auth_token", time.time() + 30 * DAY)])
+    data = await logins.check(box)
+    before = data["logins"]["checked"]
+    assert logins.report(data) == [], "not seen: no agent opened it and it is not a known site"
+    memory.add_note(box, None, site="intranet.example.cl")
+    data = await logins.check(box, max_age_s=300)
+    assert data["logins"]["checked"] > before, "a new site is checked at once, whatever the age of the last check"
+    assert [(x["site"], x["state"]) for x in logins.report(data)] == [("intranet.example.cl", "ok")]
+
+
+def test_seen_sites_judged_before_they_were_stored_read_as_signed_in(boxes):
+    box = boxes["qa"]
+    data = memory.load(box)
+    data["logins"] = {"checked": 1, "sites": [], "seen": [{"site": "notion.so"}]}
+    item = logins.report(data)
+    assert [(x["site"], x["state"], x["seen"]) for x in item] == [("notion.so", "ok", True)]
 
 
 @pytest.mark.asyncio

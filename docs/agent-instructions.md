@@ -35,7 +35,7 @@ argument. Use the box that matches the account:
 - Start with `boxes_list`: it gives every box's purpose, autonomy setting, state and who is using it,
   without waking any. Choose by purpose. `box_info` gives the details of one box.
 - If no box fits and I ask for one, create it with `box_create` (name, purpose) and use it right
-  away. `box_update` changes a box's purpose or settings; `box_sleep` and `box_wake` stop and start
+  away. `box_update` changes a box's purpose, sites or settings; `box_sleep` and `box_wake` stop and start
   its browser. Deleting a box is mine to do, in the panel.
 - You work in your own windows and only see tabs you opened. Other sessions may share the box.
 - When you start working in a box, give me its viewer link once so I can watch (the wall link if you

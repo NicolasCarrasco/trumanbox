@@ -335,8 +335,9 @@ def forget_learned(box: Box) -> None:
 # ---------------------------------------------------------------------- reading
 
 def seen_sites(data: dict, limit: int = SEEN_SHOWN) -> list[dict]:
-    """Hosts agents used in this box that had a sign-in at the last check, most recent first:
-    ``[{"site", "last_used": "YYYY-MM-DD"}]``. A host never checked is left out until it is."""
+    """Hosts agents used in this box that had a sign-in at a check (``trumanbox.logins``: one that lost it
+    since stays, judged signed_out there), most recent first: ``[{"site", "last_used": "YYYY-MM-DD"}]``. A
+    host never checked is left out until it is."""
     signed = {(x.get("site")) for x in ((data.get("logins") or {}).get("seen") or [])}
     out = []
     for host, v in sorted(data["visits"].items(), key=lambda kv: kv[1].get("last_used") or 0, reverse=True):

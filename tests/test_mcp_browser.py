@@ -565,7 +565,7 @@ async def test_the_sign_in_check_reads_a_running_browser_over_cdp(browser_rig):
         assert data["logins"]["source"] == "browser"
         assert [(x["site"], x["state"]) for x in logins.report(data)] == [
             ("mail.google.com", "ok"), ("linkedin.com", "expiring"), ("github.com", "signed_out"), ("notion.so", "signed_out")]
-        assert {"site": "google.com"} in data["logins"]["seen"], "a known sign-in the person made is learned"
+        assert "google.com" in [x["site"] for x in data["logins"]["seen"]], "a known sign-in the person made is learned"
         client = await rig.client("agent-c")
         info = (await client.tool("box_info"))["structuredContent"]
         assert [x["state"] for x in info["logins"]] == ["ok", "expiring", "signed_out", "signed_out"]

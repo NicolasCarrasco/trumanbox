@@ -8,6 +8,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 
+- **`box_update` takes `sites`**: the whole list of a box's sites (it replaces the list; `[]` empties it), the
+  same as the panel and `PATCH /api/boxes/<box>`. Before, an agent could only add one with `box_note`, as a side
+  effect. The tool descriptions and the server instructions now say how to register a site.
 - **Bitwarden, tested, for linked secrets.** `trumanbox secret link <box> <name> --site ... --bitwarden <item id>`
   (`--bitwarden-field username|totp` for those) syncs and fills from your own Bitwarden. You unlock it yourself
   with `trumanbox secret env set BW_SESSION --run "bw unlock --raw"`: `bw` asks for the master password on your
@@ -272,6 +275,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Fixed
 
+- **`logins` no longer comes back empty for a box that is signed in.** It covered only the box's `sites`, so a
+  box signed in to Google that nobody had registered answered `logins: []` in `boxes_list` and `box_info`, and
+  an agent asked the person to sign in for nothing. It now also lists the box's `seen_sites`, judged by the same
+  cookie check and marked `"seen": true` (up to 10; 5 in `boxes_list`); a seen site that loses its sign-in stays
+  as `signed_out`. Still read from the cookies without waking a sleeping box. `logins_checked` now has seconds,
+  so a check right after another (a site was just added) shows it ran.
 - **The browser guard policy is written for Google Chrome too.** Its package creates no `/etc/opt/chrome`, so with
   the Chrome image the policy that keeps agent tabs off the boxes' debugging ports and other boxes' files was only
   written for Chromium. TrumanBox's own filter on agent actions was not affected.

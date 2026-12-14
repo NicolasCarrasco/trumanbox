@@ -291,6 +291,15 @@ async def test_update_sleep_and_wake(http, fake):  # noqa: F811
         assert (await c.tool("box_update", args))["code"] == "invalid_arguments", args
     assert (await c.tool("box_update", {"box": "nope", "purpose": "x"}))["code"] == "unknown_box"
 
+    # sites: the whole list, replaced; logins then covers each of them.
+    done = await c.tool("box_update", {"box": "work", "sites": ["https://www.Google.com/", "github.com"]})
+    assert done["data"]["updated"]["sites"] == ["google.com", "github.com"], done
+    assert [x["site"] for x in done["data"]["updated"]["logins"]] == ["google.com", "github.com"]
+    assert memory.load(config.load().boxes["work"])["sites"] == ["google.com", "github.com"]
+    assert (await c.tool("box_update", {"box": "work", "sites": ["not a domain"]}))["code"] == "invalid_arguments"
+    assert memory.load(config.load().boxes["work"])["sites"] == ["google.com", "github.com"], "nothing written"
+    assert (await c.tool("box_update", {"box": "work", "sites": []}))["data"]["updated"]["sites"] == []
+
     fake.calls.clear()
     assert (await c.tool("box_wake", {"box": "work"}))["isError"] is False and fake.calls == [("ensure_up", "work")]
     assert (await c.tool("box_sleep", {"box": "work"}))["data"]["slept"] is True and ("sleep", "work") in fake.calls

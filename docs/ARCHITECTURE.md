@@ -242,7 +242,8 @@ Agents start each session blind, so each box remembers, in `boxes/<name>/memory.
  "visits": {"mail.google.com": {"last_used": 1765500000.0}},
  "logins": {"checked": 1765500000.0, "key": "<browser id or cookie file mtime>", "source": "browser",
             "sites": [{"site": "mail.google.com", "signed_in": true, "expires": 1782000000.0, "why": "..."}],
-            "seen": [{"site": "mail.google.com"}, {"site": "github.com"}]}}
+            "seen": [{"site": "mail.google.com", "signed_in": true, "expires": 1782000000.0, "why": "..."},
+                     {"site": "github.com", "signed_in": true, "expires": null, "why": "..."}]}}
 ```
 
 - **notes** (up to 2000 characters) and **sites** (up to 20 host names; a URL or `www.` is reduced to the host)
@@ -250,6 +251,7 @@ Agents start each session blind, so each box remembers, in `boxes/<name>/memory.
   `box_note`: one line of up to 300 characters, appended with the date, or the whole notes with `replace`, and
   one site. Text that looks like a secret is refused (`memory.secret_reason`: a 6-8 digit number, `password:`
   followed by a value with a digit or symbol, API key and JWT shapes, long random strings, private keys).
+  `box_update {box, sites}` sets the whole list (it replaces it, like `PATCH`; `[]` empties it).
   Heuristics: they catch slips, they are not a guarantee.
 - **site_notes** (up to 40 sites, 500 characters each, the same checks) are one note per host. The person sets
   them as `{site: text}` (`PATCH` `site_notes`, `trumanbox memory --site-note SITE TEXT`, the panel's box
@@ -258,8 +260,9 @@ Agents start each session blind, so each box remembers, in `boxes/<name>/memory.
   and note (`tools._site_notes`).
 - **visits** are learned: every successful `browser_*` result is scanned for `- Page URL:` lines and the host
   is remembered with the time (written at most every 10 minutes per host; the 40 most recent are kept).
-  `seen_sites` is the visited hosts that had a sign-in at the last check, most recent first, plus the known
-  sites (below) signed in without an agent ever opening them (the person, through the viewer).
+  `seen_sites` is the visited hosts that had a sign-in at a check, most recent first, plus the known
+  sites (below) signed in without an agent ever opening them (the person, through the viewer). A visited host
+  that loses its sign-in stays, judged `signed_out`, until it falls out of the 40 visits kept.
 - **Which box for a site.** `memory.owner_of(host)`: the boxes whose sites cover the host (`google.com`
   covers `mail.google.com`), or else whose seen_sites do. After a `browser_navigate` to a host owned by other
   boxes and not by this one, the result carries one hint line naming them (`tools._owner_hint`), at most once
@@ -284,6 +287,10 @@ Agents start each session blind, so each box remembers, in `boxes/<name>/memory.
   longest-lived sign-in cookie ends within `TRUMANBOX_LOGIN_EXPIRING_HOURS` (48); `signed_out` (no cookies,
   the known sign-in cookie missing, GitHub's `logged_in=no`, or expired); `unknown` (cookies, none looks like a
   sign-in: the site may keep it elsewhere; or never checked). A session cookie counts as `ok` with no date.
+  `logins` lists the box's sites, then its seen sites judged the same way, marked `"seen": true` (up to 10;
+  5 in `boxes_list`), leaving out a seen site that is, contains or lies under a listed site (the same
+  sign-in). So a box signed in to Google that nobody registered still says so, and an agent does not ask
+  the person to sign in for nothing.
 - **When it runs.** A check is kept with what identified the cookies then (the browser's websocket URL, new
   on every start; or the database's modification time) and is taken again when that changed (the box woke or
   restarted), when the sites changed, or after `TRUMANBOX_LOGIN_CHECK_MINUTES` (60); `box_info` accepts one up
@@ -651,7 +658,7 @@ and no boxes. With either credential:
    "tokens": {"tokens": 48210, "calls": 63, "top": [{"tool": "browser_snapshot", "tokens": 30120}]},
    "seen_sites": [{"site": "mail.google.com", "last_used": "2026-12-12"}],
    "logins": [{"site": "mail.google.com", "state": "ok", "expires": "2027-06-30 00:13", "why": "sign-in cookie found"}],
-   "logins_checked": "2026-12-12 10:40",
+   "logins_checked": "2026-12-12 10:40:07",
    "autonomy": "ask", "idle_sleep_minutes": 30, "idle_sleep_default": true, "show_pointer": true, "memory_mb": 612.4, "freed_mb": null,
    "status": {"up": true, "stopped": false, "asleep": false, "fresh": false,
               "display": true, "browser": true, "rdp": true},
@@ -811,7 +818,7 @@ required `box` argument:
 |---|---|
 | `boxes_list` | The running `version`, and every box: name, purpose, `sites`, `seen_sites` (5), `note` (first line of the notes), `logins`, `secrets` (names), autonomy, pace, state (`running`, `asleep`, `stopped`, `down`), memory, who is using it, viewer URL, RDP address. Wakes nothing |
 | `box_create` | `{name, purpose?, autonomy?, pace?}` a new box, asleep until its first use, usable in the same session |
-| `box_update` | `{box, purpose?, autonomy?, pace?, idle_sleep_minutes?}` |
+| `box_update` | `{box, purpose?, sites?, autonomy?, pace?, idle_sleep_minutes?}`; `sites` replaces the box's whole list of sites |
 | `box_sleep`, `box_wake` | `{box}` stop or start the box's browser; logins and open pages are kept |
 | `browser_*` | Everything `@playwright/mcp` exposes but `browser_run_code_unsafe`, filtered so a session only sees its own tabs and never the browser's credential pages. `browser_snapshot` is compact unless `full: true` (`changes: true`: a diff); `browser_take_screenshot` adds `quality` and `region` (docs/MCP.md, "Token use") |
 | `box_info` | Box name, purpose, `box_notes`, `sites`, `seen_sites`, `logins`, `logins_checked`, `secrets` (`[{name, sites}]`), autonomy, pace, `settings` (the values agents may read, never a security setting), paths, viewer URL, RDP address, state, who else is using it. Never wakes the box |
