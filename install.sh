@@ -18,8 +18,8 @@
 #                       setting that keeps TrumanBox up after a reboot
 #   --public-host NAME  the name other devices use (default: the MagicDNS name, or the --bind address)
 #   --local             back to this machine only: undoes --remote and --bind
-#   --no-gpu            don't pass the GPU (/dev/dri) to the boxes; on Linux it is passed when there is one,
-#                       so that Chromium has WebGL
+#   --no-gpu            don't pass the GPU (/dev/dri) to the boxes (on Linux it is passed when there is one);
+#                       WebGL then runs in software
 #   --uninstall         stop and remove the container; the data stays unless --purge is added
 #   --help              show this text
 #
@@ -622,7 +622,7 @@ else
   fi
 fi
 
-# The GPU, on Linux when there is one: without it Chromium has no WebGL, and many sites treat that as a bot.
+# The GPU, on Linux when there is one: WebGL on it instead of in software (some sites check for WebGL).
 GPU=0
 if [ "$NO_GPU" = 0 ] && [ "$OS" = Linux ] && ls /dev/dri/renderD* >/dev/null 2>&1; then GPU=1; fi
 
@@ -665,10 +665,10 @@ create() {
   fi
   if start_container "" >/dev/null; then return 0; fi
   dk rm "$NAME" >/dev/null 2>&1 || true
-  if [ "$GPU" = 1 ]; then # Docker Desktop and some setups cannot pass a device: go on without WebGL
+  if [ "$GPU" = 1 ]; then # some setups cannot pass a device: go on without it (WebGL then runs in software)
     GPU=0
-    say "Note: Docker could not pass the GPU; trying without it (no WebGL in the boxes)." \
-      "Nota: Docker no pudo pasar la GPU; se intenta sin ella (las boxes quedan sin WebGL)."
+    say "Note: Docker could not pass the GPU; trying without it (WebGL will run in software, slower)." \
+      "Nota: Docker no pudo pasar la GPU; se intenta sin ella (WebGL irá por software, más lento)."
     create
     return
   fi
@@ -695,8 +695,8 @@ if [ "$EXISTS" = 1 ]; then
     create
     UPDATED=1
   elif [ "$RECREATE" = 1 ]; then
-    say "Applying the new network settings: the container is made again; the data stays in the volume $VOLUME." \
-      "Aplicando los ajustes de red nuevos: el contenedor se vuelve a crear; los datos quedan en el volumen $VOLUME."
+    say "Applying the new settings: the container is made again; the data stays in the volume $VOLUME." \
+      "Aplicando los ajustes nuevos: el contenedor se vuelve a crear; los datos quedan en el volumen $VOLUME."
     dk stop "$NAME" >/dev/null 2>&1 || true
     dk rm -f "$NAME" >/dev/null
     create

@@ -115,13 +115,27 @@ def test_browser_args():
     assert not any(a.startswith("--remote-debugging-address=0.0.0.0") for a in args)
 
 
-def test_browser_uses_the_gpu_only_when_it_is_there(monkeypatch, tmp_path):
+def test_browser_always_has_webgl_and_uses_the_gpu_when_it_is_there(monkeypatch, tmp_path):
     monkeypatch.setattr(runtime, "gpu_render_node", lambda: None)
-    assert not any(a.startswith("--use-gl") for a in runtime.browser_args(BOX, 800, 600, sandbox=True))
+    args = runtime.browser_args(BOX, 800, 600, sandbox=True)
+    assert "--use-gl=angle" in args and "--use-angle=gl-egl" in args  # software WebGL (Mesa), never none
+    assert "--enable-gpu-rasterization" not in args and "--disable-gpu-compositing" in args
     monkeypatch.setattr(runtime, "gpu_render_node", lambda: tmp_path)
     args = runtime.browser_args(BOX, 800, 600, sandbox=True)
-    assert "--use-gl=angle" in args and "--use-angle=gl-egl" in args
+    assert "--use-gl=angle" in args and "--enable-gpu-rasterization" in args
+    assert "--disable-gpu-compositing" not in args
     assert not any("swiftshader" in a for a in args)
+
+
+def test_the_gpu_group_is_never_root(monkeypatch, tmp_path):
+    node = tmp_path / "renderD128"
+    node.touch()
+    monkeypatch.setattr(runtime, "gpu_render_node", lambda: node)
+    monkeypatch.setattr(runtime, "_as_user", lambda box: {"user": 20001, "group": 20001, "extra_groups": []})
+    monkeypatch.setattr(runtime.Path, "stat", lambda self, **kw: type("S", (), {"st_gid": 0})())
+    assert runtime._gpu_user(BOX)["extra_groups"] == []
+    monkeypatch.setattr(runtime.Path, "stat", lambda self, **kw: type("S", (), {"st_gid": 991})())
+    assert runtime._gpu_user(BOX)["extra_groups"] == [991]
 
 
 def test_gpu_can_be_turned_off(monkeypatch):

@@ -132,11 +132,11 @@ dirección nueva.
 
 ## Un sitio dice que el navegador no es compatible, o rechaza una clave correcta
 
-Algunos sitios (entre ellos los de bancos) revisan si hay WebGL y a un navegador sin él lo tratan como bot. Las
-boxes tienen WebGL cuando el contenedor tiene la GPU del equipo: en Linux el instalador pasa `/dev/dri` si existe
-(se revisa con `docker exec trumanbox ls /dev/dri`). Con `docker compose`, descomenta `devices` en
-`compose.yaml`. Docker Desktop en Mac y Windows no puede pasar una GPU, así que ahí las boxes no tienen WebGL.
-`--no-gpu` o `TRUMANBOX_GPU=off` lo apagan.
+Algunos sitios (entre ellos los de bancos) revisan si hay WebGL y a un navegador sin él lo tratan como bot. Desde
+la 0.3.0 las boxes siempre tienen WebGL: en la GPU del equipo cuando el contenedor la tiene, y por software si no.
+En Linux el instalador pasa `/dev/dri` si existe (se revisa con `docker exec trumanbox ls /dev/dri`); con
+`docker compose`, descomenta `devices` en `compose.yaml`. Docker Desktop en Mac y Windows no puede pasar una GPU,
+así que ahí WebGL va por software: funciona, más lento. Si tu TrumanBox es más antigua, actualízala con el instalador.
 
 ## Una box no llega a un servicio de mi propia máquina
 

@@ -128,11 +128,11 @@ viewer. If it happens right after you moved TrumanBox to another server, the sit
 
 ## A site says the browser is not supported, or rejects a correct password
 
-Some sites (bank logins among them) check for WebGL and treat a browser without it as a bot. The boxes have
-WebGL when the container has the machine's GPU: on Linux the installer passes `/dev/dri` when there is one
-(check with `docker exec trumanbox ls /dev/dri`). With `docker compose`, uncomment `devices` in `compose.yaml`.
-Docker Desktop on Mac and Windows cannot pass a GPU, so there the boxes have no WebGL. `--no-gpu` or
-`TRUMANBOX_GPU=off` turns it off.
+Some sites (bank logins among them) check for WebGL and treat a browser without it as a bot. Since 0.3.0 the boxes
+always have WebGL: on the machine's GPU when the container has it, in software otherwise. On Linux the installer
+passes `/dev/dri` when there is one (check with `docker exec trumanbox ls /dev/dri`); with `docker compose`,
+uncomment `devices` in `compose.yaml`. Docker Desktop on Mac and Windows cannot pass a GPU, so there WebGL runs in
+software, which works but is slower. Update with the installer if your TrumanBox is older.
 
 ## A box cannot reach a service on my own machine
 

@@ -690,8 +690,8 @@ async def _start_display(box: Box) -> None:
 def gpu_render_node() -> Path | None:
     """The host GPU's render node when it was passed in (``--device /dev/dri``), else None.
 
-    Without it Chromium has no WebGL at all: there is no software fallback any more, and many sites (bank
-    logins among them) treat a browser without WebGL as a bot. TRUMANBOX_GPU=off turns it off.
+    Without it WebGL is rendered in software (llvmpipe): it works, slower. TRUMANBOX_GPU=off leaves the GPU
+    unused even when it is there.
     """
     if os.environ.get("TRUMANBOX_GPU", "auto").lower() in ("off", "0", "no", "false"):
         return None
@@ -705,9 +705,11 @@ def _gpu_user(box: Box) -> dict:
     node = gpu_render_node()
     if kw and node is not None:
         try:
-            kw["extra_groups"] = [node.stat().st_gid]
+            gid = node.stat().st_gid
         except OSError:
-            pass
+            return kw
+        if gid != 0:  # never the root group (a device left as root:root, mode 666, needs no group anyway)
+            kw["extra_groups"] = [gid]
     return kw
 
 
@@ -729,8 +731,14 @@ def browser_args(box: Box, width: int, height: int, sandbox: bool, restore: bool
     ]
     if not sandbox:
         args.append("--no-sandbox")
-    if gpu_render_node() is not None:  # WebGL on the real GPU, through ANGLE on EGL (Mesa)
-        args += ["--use-gl=angle", "--use-angle=gl-egl", "--ignore-gpu-blocklist", "--enable-gpu-rasterization"]
+    # WebGL through ANGLE on EGL (Mesa): on the GPU when the container has one (gpu_render_node), else in
+    # software (llvmpipe), as on any Linux machine without a graphics card. Without these flags there is no
+    # WebGL at all, and some sites (bank logins among them) treat that as a bot.
+    args += ["--use-gl=angle", "--use-angle=gl-egl", "--ignore-gpu-blocklist"]
+    if gpu_render_node() is not None:
+        args.append("--enable-gpu-rasterization")
+    else:  # software WebGL only: drawing every page through llvmpipe costs about ten times the CPU
+        args += ["--disable-gpu-compositing", "--disable-gpu-rasterization"]
     args += shlex.split(os.environ.get("TRUMANBOX_CHROMIUM_ARGS", ""))
     if restore:  # the windows the browser had when it last exited, and no extra blank one
         return args + ["--restore-last-session"]

@@ -8,10 +8,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 
-- **WebGL in the boxes, on the real GPU.** On Linux the installer passes the GPU (`/dev/dri`) to the container when
-  there is one, and the box's Chromium renders WebGL through it (ANGLE on Mesa). Before, the boxes had no WebGL at
-  all, and some sites (bank logins among them) treated them as bots. `--no-gpu` or `TRUMANBOX_GPU=off` turns it off;
-  without a GPU nothing changes.
+- **WebGL in the boxes.** Before, the boxes had no WebGL at all, and some sites (bank logins among them) treated them
+  as bots. Now the box's Chromium renders WebGL through ANGLE on Mesa: on the real GPU when the container has one (on
+  Linux the installer passes `/dev/dri` when there is one, and the box's screen gets DRI3), in software otherwise
+  (Docker Desktop on Mac and Windows, servers without a graphics card). `--no-gpu` or `TRUMANBOX_GPU=off` leaves the
+  GPU out.
 - **The boxes use the machine's time zone.** The installer passes it to the container (`TZ`); before, every box
   said UTC.
 - **`pipx install trumanbox` and `npx trumanbox`.** A small launcher on PyPI and npm: `trumanbox install` downloads

@@ -306,12 +306,20 @@ function Main {
         }
     }
 
+    # The machine's time zone as an IANA name (PowerShell 7 / .NET 6 and later), so the boxes don't say UTC.
+    $HostTz = $null
+    try {
+        $iana = $null
+        if ([System.TimeZoneInfo]::TryConvertWindowsIdToIanaId([System.TimeZoneInfo]::Local.Id, [ref]$iana)) { $HostTz = $iana }
+    } catch { }
+
     function StartContainer([string]$Profile) {
         $a = @('run', '-d', '--name', $Name, '--restart', 'unless-stopped', '--shm-size=1g', '--stop-timeout', '30')
         if ($Profile) { $a += @('--security-opt', "seccomp=$Profile") }
         $a += @('-p', "127.0.0.1:${Port}:6900")
         if (-not $NoRdp) { $a += @('-p', '127.0.0.1:3390-3399:3390-3399') }
         if ($Port -ne 6900) { $a += @('-e', "TRUMANBOX_PUBLIC_PORT=$Port") }
+        if ($HostTz) { $a += @('-e', "TZ=$HostTz") }
         $a += @('-v', "${Volume}:/data", $Image)
         $out = Run docker @a
         return @{ Ok = ($script:LastCode -eq 0); Out = $out }
