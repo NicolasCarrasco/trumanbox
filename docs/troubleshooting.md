@@ -126,6 +126,14 @@ clipboard works the way your RDP client handles it.
 That is the site's decision (session timeout, a new location, "sign out everywhere"). Sign in again through the
 viewer. If it happens right after you moved TrumanBox to another server, the site noticed the new address.
 
+## A site says the browser is not supported, or rejects a correct password
+
+Some sites (bank logins among them) check for WebGL and treat a browser without it as a bot. The boxes have
+WebGL when the container has the machine's GPU: on Linux the installer passes `/dev/dri` when there is one
+(check with `docker exec trumanbox ls /dev/dri`). With `docker compose`, uncomment `devices` in `compose.yaml`.
+Docker Desktop on Mac and Windows cannot pass a GPU, so there the boxes have no WebGL. `--no-gpu` or
+`TRUMANBOX_GPU=off` turns it off.
+
 ## A box cannot reach a service on my own machine
 
 Inside a box, `localhost` is the container, not your computer. A dev server on your machine's port 3000 is not

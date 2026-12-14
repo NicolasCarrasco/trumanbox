@@ -32,6 +32,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 python3-aiohttp \
         tigervnc-standalone-server xrdp \
         xdotool xclip x11-apps x11-utils netpbm \
+        libegl1 libegl-mesa0 libgles2 \
         chromium fonts-liberation fonts-noto-color-emoji fonts-wqy-zenhei fonts-freefont-ttf \
     && rm -rf /var/lib/apt/lists/* \
     && chromium --version \

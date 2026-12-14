@@ -130,6 +130,14 @@ Es decisión del sitio (sesión vencida, una ubicación nueva, "cerrar sesión e
 sesión de nuevo por el visor. Si pasa justo después de mudar TrumanBox a otro servidor, el sitio notó la
 dirección nueva.
 
+## Un sitio dice que el navegador no es compatible, o rechaza una clave correcta
+
+Algunos sitios (entre ellos los de bancos) revisan si hay WebGL y a un navegador sin él lo tratan como bot. Las
+boxes tienen WebGL cuando el contenedor tiene la GPU del equipo: en Linux el instalador pasa `/dev/dri` si existe
+(se revisa con `docker exec trumanbox ls /dev/dri`). Con `docker compose`, descomenta `devices` en
+`compose.yaml`. Docker Desktop en Mac y Windows no puede pasar una GPU, así que ahí las boxes no tienen WebGL.
+`--no-gpu` o `TRUMANBOX_GPU=off` lo apagan.
+
 ## Una box no llega a un servicio de mi propia máquina
 
 Dentro de una box, `localhost` es el contenedor, no tu computador. Un servidor de desarrollo en el puerto 3000

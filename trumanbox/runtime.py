@@ -672,11 +672,43 @@ async def _start_display(box: Box) -> None:
         "-AcceptSetDesktopSize=0",   # a viewer must not resize the screen under the agent
         "-desktop", f"trumanbox-{box.name}",
     ]
-    await _spawn(box, "display", argv, _env(box), _as_user(box))
+    node = gpu_render_node()
+    if node is not None:  # DRI3 on the GPU: without it Mesa falls back to software (llvmpipe) on this screen
+        argv += ["-rendernode", str(node)]
+    await _spawn(box, "display", argv, _env(box), _gpu_user(box))
+    if node is not None and not await _wait(lambda: _display_ok(box), 15):
+        log.warning("box %s: the screen did not start with the GPU (%s); starting it without", box.name,
+                    _tail(_logs(box) / "display.log"))
+        await _kill(box, "display")
+        await _spawn(box, "display", argv[:-2], _env(box), _as_user(box))
     if not await _wait(lambda: _display_ok(box), 15):
         detail = _tail(_logs(box) / "display.log")
         await _kill(box, "display")
         raise BoxError(f"the screen of box {box.name} did not start: {detail}")
+
+
+def gpu_render_node() -> Path | None:
+    """The host GPU's render node when it was passed in (``--device /dev/dri``), else None.
+
+    Without it Chromium has no WebGL at all: there is no software fallback any more, and many sites (bank
+    logins among them) treat a browser without WebGL as a bot. TRUMANBOX_GPU=off turns it off.
+    """
+    if os.environ.get("TRUMANBOX_GPU", "auto").lower() in ("off", "0", "no", "false"):
+        return None
+    nodes = sorted(Path("/dev/dri").glob("renderD*"))
+    return nodes[0] if nodes else None
+
+
+def _gpu_user(box: Box) -> dict:
+    """_as_user, plus the GPU device's group, for the two processes that render on it: the screen and the browser."""
+    kw = _as_user(box)
+    node = gpu_render_node()
+    if kw and node is not None:
+        try:
+            kw["extra_groups"] = [node.stat().st_gid]
+        except OSError:
+            pass
+    return kw
 
 
 def browser_args(box: Box, width: int, height: int, sandbox: bool, restore: bool = True) -> list[str]:
@@ -697,6 +729,8 @@ def browser_args(box: Box, width: int, height: int, sandbox: bool, restore: bool
     ]
     if not sandbox:
         args.append("--no-sandbox")
+    if gpu_render_node() is not None:  # WebGL on the real GPU, through ANGLE on EGL (Mesa)
+        args += ["--use-gl=angle", "--use-angle=gl-egl", "--ignore-gpu-blocklist", "--enable-gpu-rasterization"]
     args += shlex.split(os.environ.get("TRUMANBOX_CHROMIUM_ARGS", ""))
     if restore:  # the windows the browser had when it last exited, and no extra blank one
         return args + ["--restore-last-session"]
@@ -788,7 +822,7 @@ async def _start_browser(box: Box, restore: bool = True) -> None:
         if not attempt:
             _set_session_aside(box)
         argv = [browser_path()] + browser_args(box, width, height, bool(_sandbox), attempt)
-        await _spawn(box, "browser", argv, _env(box), _as_user(box))
+        await _spawn(box, "browser", argv, _env(box), _gpu_user(box))
         if await _wait(answering, 60, 0.5):
             if attempt:  # in the background: a wake answers as soon as the browser does
                 task = asyncio.ensure_future(_window_check(box))

@@ -18,6 +18,8 @@
 #                       setting that keeps TrumanBox up after a reboot
 #   --public-host NAME  the name other devices use (default: the MagicDNS name, or the --bind address)
 #   --local             back to this machine only: undoes --remote and --bind
+#   --no-gpu            don't pass the GPU (/dev/dri) to the boxes; on Linux it is passed when there is one,
+#                       so that Chromium has WebGL
 #   --uninstall         stop and remove the container; the data stays unless --purge is added
 #   --help              show this text
 #
@@ -40,6 +42,7 @@ NAME="trumanbox"
 VOLUME="trumanbox-data"
 YES=0
 NO_AGENT=0
+NO_GPU=0
 NO_RDP=0
 NO_OPEN=0
 UNINSTALL=0
@@ -102,6 +105,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --yes | -y) YES=1 ;;
     --no-agent) NO_AGENT=1 ;;
+    --no-gpu) NO_GPU=1 ;;
     --no-rdp) NO_RDP=1; RDP_SET=1 ;;
     --no-open) NO_OPEN=1 ;;
     --uninstall) UNINSTALL=1 ;;
@@ -618,11 +622,23 @@ else
   fi
 fi
 
+# The GPU, on Linux when there is one: without it Chromium has no WebGL, and many sites treat that as a bot.
+GPU=0
+if [ "$NO_GPU" = 0 ] && [ "$OS" = Linux ] && ls /dev/dri/renderD* >/dev/null 2>&1; then GPU=1; fi
+
+# The machine's time zone, so the boxes' clocks and sites see the local time instead of UTC.
+HOST_TZ="${TZ:-}"
+if [ -z "$HOST_TZ" ] && [ -L /etc/localtime ]; then
+  HOST_TZ="$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p')"
+fi
+case "$HOST_TZ" in *[!A-Za-z0-9_+/-]*) HOST_TZ="" ;; esac
+
 start_container() {
   # start_container SECCOMP_FILE_OR_EMPTY
   profile="$1"
   set -- run -d --name "$NAME" --restart unless-stopped --shm-size=1g --stop-timeout 30
   if [ -n "$profile" ]; then set -- "$@" --security-opt "seccomp=$profile"; fi
+  if [ "$GPU" = 1 ]; then set -- "$@" --device /dev/dri; fi
   set -- "$@" -p "127.0.0.1:$PORT:6900"
   if [ "$NO_RDP" = 0 ]; then set -- "$@" -p 127.0.0.1:3390-3399:3390-3399; fi
   if [ -n "$BIND" ]; then
@@ -633,6 +649,7 @@ start_container() {
   fi
   if [ "$PORT" != 6900 ]; then set -- "$@" -e "TRUMANBOX_PUBLIC_PORT=$PORT"; fi
   if [ -n "$PUBLIC_HOST" ]; then set -- "$@" -e "TRUMANBOX_PUBLIC_HOST=$PUBLIC_HOST"; fi
+  if [ -n "$HOST_TZ" ]; then set -- "$@" -e "TZ=$HOST_TZ"; fi
   set -- "$@" -v "$VOLUME:/data" "$IMAGE"
   dk "$@"
 }
@@ -648,10 +665,22 @@ create() {
   fi
   if start_container "" >/dev/null; then return 0; fi
   dk rm "$NAME" >/dev/null 2>&1 || true
+  if [ "$GPU" = 1 ]; then # Docker Desktop and some setups cannot pass a device: go on without WebGL
+    GPU=0
+    say "Note: Docker could not pass the GPU; trying without it (no WebGL in the boxes)." \
+      "Nota: Docker no pudo pasar la GPU; se intenta sin ella (las boxes quedan sin WebGL)."
+    create
+    return
+  fi
   die "docker run failed (see the message above)." "docker run falló (mira el mensaje de arriba)."
 }
 
 if [ "$EXISTS" = 1 ]; then
+  has_gpu=0
+  case "$(dk inspect --format '{{json .HostConfig.Devices}}' "$NAME" 2>/dev/null || true)" in *"/dev/dri"*) has_gpu=1 ;; esac
+  if [ "$has_gpu" != "$GPU" ]; then RECREATE=1; fi
+  if [ -n "$HOST_TZ" ] && ! dk inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$NAME" 2>/dev/null |
+    grep -qx "TZ=$HOST_TZ"; then RECREATE=1; fi
   say "TrumanBox is already installed: checking for a newer image..." \
     "TrumanBox ya está instalado: buscando una imagen más nueva..."
   dk pull "$IMAGE" >/dev/null 2>&1 || true # an image built on this machine has no registry to pull from

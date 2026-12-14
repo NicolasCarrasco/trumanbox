@@ -46,6 +46,10 @@ services:
     # (docs/ARCHITECTURE.md, "Security model").
     security_opt:
       - seccomp=./seccomp.json
+    # The GPU, for WebGL (Linux with /dev/dri only; Docker Desktop on Mac and Windows cannot pass it).
+    # Without it Chromium has no WebGL, and some sites (bank logins among them) treat that as a bot.
+    # devices:
+    #   - /dev/dri:/dev/dri
 
 volumes:
   trumanbox-data:

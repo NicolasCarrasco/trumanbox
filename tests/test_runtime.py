@@ -115,6 +115,20 @@ def test_browser_args():
     assert not any(a.startswith("--remote-debugging-address=0.0.0.0") for a in args)
 
 
+def test_browser_uses_the_gpu_only_when_it_is_there(monkeypatch, tmp_path):
+    monkeypatch.setattr(runtime, "gpu_render_node", lambda: None)
+    assert not any(a.startswith("--use-gl") for a in runtime.browser_args(BOX, 800, 600, sandbox=True))
+    monkeypatch.setattr(runtime, "gpu_render_node", lambda: tmp_path)
+    args = runtime.browser_args(BOX, 800, 600, sandbox=True)
+    assert "--use-gl=angle" in args and "--use-angle=gl-egl" in args
+    assert not any("swiftshader" in a for a in args)
+
+
+def test_gpu_can_be_turned_off(monkeypatch):
+    monkeypatch.setenv("TRUMANBOX_GPU", "off")
+    assert runtime.gpu_render_node() is None
+
+
 def test_browser_extra_args_from_env(monkeypatch):
     monkeypatch.setenv("TRUMANBOX_CHROMIUM_ARGS", "--lang=es --proxy-server='http://127.0.0.1:3128'")
     args = runtime.browser_args(BOX, 800, 600, sandbox=True)
