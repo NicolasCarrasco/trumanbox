@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trumanbox"
+dynamic = ["version"]
+description = "Launcher for TrumanBox: give every AI agent its own computer (real Chromium boxes over MCP)."
+readme = "README.md"
+license = "Apache-2.0"
+authors = [{ name = "Nicolás Carrasco" }]
+requires-python = ">=3.9"
+dependencies = []
+keywords = ["mcp", "ai-agents", "browser", "chromium", "claude-code", "codex"]
+
+[project.urls]
+Homepage = "https://nicocarrasco.dev/en/trumanbox/"
+Source = "https://github.com/NicolasCarrasco/trumanbox"
+Changelog = "https://github.com/NicolasCarrasco/trumanbox/blob/main/CHANGELOG.md"
+
+[project.scripts]
+trumanbox = "trumanbox_launcher:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "trumanbox_launcher.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]

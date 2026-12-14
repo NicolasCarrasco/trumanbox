@@ -8,6 +8,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 
+- **`pipx install trumanbox` and `npx trumanbox`.** A small launcher on PyPI and npm: `trumanbox install` downloads
+  and runs the official installer, and any other command runs inside the container. TrumanBox itself still runs
+  in Docker. Published by `.github/workflows/packages.yml` on each version tag.
 - **The panel says when a new version is out.** Once a day at most, your browser asks GitHub for the latest
   release (no cookies, no referrer; the server makes no request). If it is newer, a small **v0.X.Y available**
   button appears in the top bar, opening what's new and the command to update; **Remind me later** hides that

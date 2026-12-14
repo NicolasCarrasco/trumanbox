@@ -877,8 +877,9 @@ their choice in the container (published ports, `TRUMANBOX_PUBLIC_HOST`), so a l
 `tests/test_install_sh.py` covers the checks that run before Docker.
 
 The version is written in `trumanbox/__init__.py` and nowhere else by hand except
-`plugin/.claude-plugin/plugin.json`, which CI compares with it. Pushing a tag `vX.Y.Z` builds the image for
-amd64 and arm64 and publishes it to GHCR as `X.Y.Z`, `X.Y` and `latest` (`.github/workflows/image.yml`);
+`plugin/.claude-plugin/plugin.json` and the two launchers in `packaging/` (PyPI and npm), which tests compare
+with it. Pushing a tag `vX.Y.Z` builds the image for amd64 and arm64 and publishes it to GHCR as `X.Y.Z`, `X.Y`
+and `latest` (`.github/workflows/image.yml`), and publishes the launchers (`.github/workflows/packages.yml`);
 pushing to `main` publishes `site/` to GitHub Pages (`.github/workflows/pages.yml`).
 
 ## Later
