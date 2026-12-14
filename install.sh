@@ -459,7 +459,11 @@ if [ "$UNINSTALL" = 1 ]; then
     say "The data stays in the Docker volume $VOLUME (boxes, logins, settings). Add --purge to delete it too." \
       "Los datos quedan en el volumen de Docker $VOLUME (boxes, sesiones, ajustes). Agrega --purge para borrarlos también."
   fi
-  if [ "$NO_AGENT" = 0 ] && have claude; then
+  # Only the connection that points at this install: a second install (another --name and port, a test)
+  # must not take away the agent's connection to the first one.
+  mcp_port="${old_port:-$PORT}"
+  if [ "$NO_AGENT" = 0 ] && have claude &&
+    claude mcp get trumanbox 2>/dev/null | grep -q "localhost:$mcp_port/mcp"; then
     if claude mcp remove trumanbox -s user >/dev/null 2>&1; then
       say "Removed the trumanbox MCP server from Claude Code." "Se quitó el servidor MCP trumanbox de Claude Code."
     fi

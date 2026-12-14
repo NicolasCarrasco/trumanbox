@@ -239,6 +239,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Fixed
 
+- **`install.sh --uninstall` only removes the Claude Code connection of the install it removes.** Before, removing a
+  second install (another `--name` and port) also took away the connection to the first one.
 - **The installer no longer hangs at the end on a Linux desktop.** It opens the panel with `xdg-open` in the
   background now; before, it waited for the browser it started, so a run over remote desktop or from an agent
   never finished (the container was up and working all along).
