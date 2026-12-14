@@ -16,7 +16,7 @@ import time
 
 from aiohttp import web
 
-from . import activity, api, config, runtime, secrets, settings, vault
+from . import activity, api, config, handoff, runtime, secrets, settings, vault
 
 log = logging.getLogger("trumanbox.daemon")
 SUPERVISOR: web.AppKey[asyncio.Task] = web.AppKey("trumanbox_supervisor", asyncio.Task)
@@ -74,7 +74,7 @@ async def _rdp_presence(cfg: config.Config, box: config.Box) -> None:
     if clients:
         passes = _rdp_passes[box.name] = _rdp_passes.get(box.name, 0) + 1
         if passes >= 2:
-            runtime.touch(box)
+            runtime.touch(box, person=True)
             await api.person_focus(box.name, "rdp", cfg.focus_minutes)
     elif _rdp_passes.pop(box.name, 0) >= 2 and not api.viewers(box.name):
         await api.person_focus(box.name, "rdp", 0)
@@ -121,7 +121,8 @@ async def pressure_check(cfg: config.Config) -> list[str]:
     quiet sessions are stopped (their windows stay); if there was none, the box that has gone unused
     the longest is put to sleep. Never a box somebody is on (viewer or RDP), one with a call running
     or a session used in the last two minutes, or one set never to sleep. One action per pass, then
-    the numbers are read again a few seconds later.
+    the numbers are read again a few seconds later. Nor a box with a handoff waiting for the person: they
+    may be mid sign-in on its screen, and a sleep would reload the page under them.
     """
     global _pressure_acted, _pressure_stuck
     limit = cfg.memory_pressure_percent
@@ -141,7 +142,7 @@ async def pressure_check(cfg: config.Config) -> list[str]:
     for box in cfg.boxes.values():
         if not runtime.wanted(box) or runtime.asleep(box) or cfg.idle_sleep(box) <= 0:
             continue
-        if api.viewers(box.name) or runtime.screen_clients(box):
+        if api.viewers(box.name) or runtime.screen_clients(box) or handoff.pending(box.name):
             continue
         if any(s.get("busy") or now - (s.get("last_used") or 0) < PRESSURE_QUIET_S for s in api.sessions(box.name)):
             continue

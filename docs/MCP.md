@@ -57,13 +57,18 @@ CDP endpoint (loopback only). Ending a session closes its windows, never the bro
 A session ends:
 
 - on `DELETE`;
-- after `session_idle_minutes` without a call (default 20), if it has windows open;
+- after `session_idle_minutes` without a call (default 20), if it has windows open. Not while the person
+  may be working in them: a handoff of the session (`box_view {ask}`) still waiting for an answer, or a person
+  holding the box's screen (viewer or RDP), keeps it open; and the clock counts from the last of the session's
+  calls (any call naming that box, `box_handoff_status` included, and a call still running such as a `wait`),
+  the end of its last handoff (answered or expired) and the person's last input on that screen. Ending a
+  session whose handoff is still open, or that expired unanswered, is logged;
 - sooner, when its client has plainly left it behind: when a client starts a new session on a box and
   already holds three or more sessions there that have been quiet for 2 minutes, only the two most
   recently used of those stay. "The same client" is the same `clientInfo.name` from the same remote
   address. `claude -p` never says goodbye, so without this every run left a session and its windows in
-  the box for the full idle time. A session used in the last 2 minutes, or with a call running, is never
-  ended this way, and neither is one a stateless client named itself (`Trumanbox-Session`);
+  the box for the full idle time. A session used in the last 2 minutes, with a call running or waiting for
+  the person (above), is never ended this way, and neither is one a stateless client named itself (`Trumanbox-Session`);
 - after 15 minutes without a call (`TRUMANBOX_EMPTY_SESSION_IDLE_S`), if it holds nothing: no windows and no
   Playwright process. Most clients never send `DELETE`, so this is how their sessions end. A client that
   is still there gets `404` on its next request and initializes again, having lost nothing.

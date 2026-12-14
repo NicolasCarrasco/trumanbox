@@ -582,3 +582,101 @@ async def test_the_link_to_watch_through_the_endpoints(http, monkeypatch):
     await a.tool("box_release")  # the box sessions end; the client's own session remembers
     assert len((await a.tool("browser_snapshot", {"box": "work"}))["content"]) == 1
     assert "/viewer/work" in (await one.tool("browser_snapshot"))["content"][-1]["text"]
+
+
+@pytest.mark.asyncio
+async def test_a_session_waiting_for_the_person_keeps_its_windows(http, fake, caplog):  # noqa: F811
+    """The agent asked for a takeover and waits in box_handoff_status while the person signs in on their
+    phone, in the agent's window. The idle reaper must not close that window under them (seen live: a
+    2FA page lost at 20 minutes). Waiting counts as use; a pending handoff and a person on the screen hold
+    the session; once the handoff ends, the idle clock counts from then."""
+    import asyncio
+    import logging
+    import time
+    from trumanbox import handoff
+    await setup(http, WORK)
+    gateway = mcp._gateway
+    a = Hub(http, "agent-a")
+    await a.initialize()
+    view = (await a.tool("box_view", {"box": "work", "ask": "takeover", "question": "Sign in to x.com"}))["data"]
+    hid = view["handoff_id"]
+    (inner,) = gateway.sessions.values()
+    hub = gateway.hubs[a.sid]
+
+    # Waiting is use: the call holds the session (busy) and touches it.
+    inner.last_used -= 25 * 60
+    waiting = asyncio.ensure_future(a.tool("box_handoff_status", {"box": "work", "id": hid, "wait": 1}))
+    for _ in range(50):
+        if inner.busy:
+            break
+        await asyncio.sleep(0.02)
+    assert inner.busy, "a box_handoff_status wait holds the session"
+    assert await gateway.reap(now=time.time() + 60 * 60) == 0 and inner.secret in gateway.sessions
+    assert (await waiting)["data"]["status"] == "pending"
+    assert time.time() - inner.last_used < 5, "and it counts as use of the session"
+
+    # Long after the agent's last call, a pending handoff keeps the session and its client's session.
+    inner.last_used -= 25 * 60
+    hub.last_used -= 25 * 60
+    assert await gateway.reap() == 0 and inner.secret in gateway.sessions and a.sid in gateway.hubs
+    assert gateway.left_behind(inner.box, inner.identity, now=time.time()) == []
+
+    # Answered: the idle clock starts at the answer, not at the agent's last call.
+    handoff.answer(hid, "done")
+    assert await gateway.reap() == 0 and inner.secret in gateway.sessions
+    with caplog.at_level(logging.INFO, logger="trumanbox"):
+        assert await gateway.reap(now=time.time() + 21 * 60) == 1
+    assert not gateway.sessions
+    assert f"its handoff {hid} (takeover) was answered: done" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_a_person_on_the_screen_and_an_expired_handoff(http, fake, caplog):  # noqa: F811
+    import logging
+    import time
+    from trumanbox import handoff
+    await setup(http, WORK)
+    gateway = mcp._gateway
+    a = Hub(http, "agent-a")
+    await a.initialize()
+    hid = (await a.tool("box_view", {"box": "work", "ask": "code"}))["data"]["handoff_id"]
+    (inner,) = gateway.sessions.values()
+    box = inner.box
+
+    # Nobody answered: the handoff expires after 30 min and the session's idle clock counts from then.
+    items = handoff._load()
+    items[-1]["at"] -= handoff.TTL_S + 60
+    handoff._save(items)
+    inner.last_used -= handoff.TTL_S + 60
+    assert await gateway.reap() == 0, "expired a minute ago: the usual idle limit starts there"
+    with caplog.at_level(logging.INFO, logger="trumanbox"):
+        assert await gateway.reap(now=time.time() + 20 * 60) == 1
+    assert f"its handoff {hid} (code) expired unanswered" in caplog.text
+
+    # A person in the viewer (or on RDP) holds the screen: every session of the box stays while they do,
+    # and their last input counts as use.
+    a.sid = None  # its client's session ended too (it held nothing): it initializes again
+    await a.initialize()
+    assert not (await a.tool("box_focus", {"box": "work", "action": "release"}))["isError"]
+    (inner,) = gateway.sessions.values()
+    inner.last_used -= 60 * 60
+    await gateway.take_focus("work", "viewer", 5)
+    assert gateway.keep_open(inner) and await gateway.reap() == 0
+    await gateway.take_focus("work", "viewer", 0)
+    runtime.touch(box, person=True)
+    assert gateway.keep_open(inner) is None and await gateway.reap() == 0, "the person typed a moment ago"
+    runtime._person_activity.pop("work")
+    assert await gateway.reap() == 1
+
+
+@pytest.mark.asyncio
+async def test_closing_a_session_with_a_pending_handoff_is_logged(http, fake, caplog):  # noqa: F811
+    import logging
+    await setup(http, WORK)
+    gateway = mcp._gateway
+    a = Hub(http, "agent-a")
+    await a.initialize()
+    hid = (await a.tool("box_view", {"box": "work", "ask": "takeover"}))["data"]["handoff_id"]
+    with caplog.at_level(logging.WARNING, logger="trumanbox"):
+        await gateway.stop()
+    assert f"handoff {hid} (takeover) still waits for the person" in caplog.text

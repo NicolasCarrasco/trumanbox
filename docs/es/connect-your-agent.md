@@ -199,7 +199,7 @@ pantalla.
 - **Una box dormida despierta con la primera llamada que necesita su navegador.** Esa llamada tarda un momento
   más. Listar las herramientas, `boxes_list` y `box_info` nunca despiertan una box.
 - **Las sesiones terminan solas** después de 20 minutos sin uso (15 si no tienen ventanas abiertas), y sus
-  ventanas se cierran.
+  ventanas se cierran. No mientras un pedido suyo ([desde el teléfono](handoff.md)) te espera o tú estás en la pantalla de la box.
 - **Los clientes que usan la revisión más nueva de MCP, sin estado,** tienen que ponerle nombre a su sesión con
   un encabezado `Trumanbox-Session: <nombre>` (dos agentes, dos nombres). Los que todavía usan `initialize`, que
   hoy son casi todos, no necesitan nada. Detalle en [MCP.md](../MCP.md) (en inglés).

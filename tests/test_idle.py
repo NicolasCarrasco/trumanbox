@@ -64,6 +64,7 @@ def rec(monkeypatch, tmp_path):
     monkeypatch.setattr(api, "person_focus", person_focus)
     daemon._rdp_passes.clear()
     runtime._activity.clear()
+    runtime._person_activity.clear()
     api.ws_box.clear()
     return r
 
@@ -249,3 +250,35 @@ async def test_memory_pressure_can_be_turned_off_and_waits_between_actions(rec, 
     monkeypatch.setattr(daemon, "PRESSURE_EVERY_S", 60)
     await daemon.pressure_check(cfg), await daemon.pressure_check(cfg)
     assert rec.calls == [("sleep", "qa")], "the numbers are read again before the next box goes"
+
+
+@pytest.mark.asyncio
+async def test_a_handoff_waiting_for_the_person_keeps_its_box_awake(rec):
+    """The person may be mid sign-in on the box's screen from a phone, with the viewer closed for a moment:
+    neither the idle sleep nor memory pressure may reload the page under them. Once answered, sleep resumes."""
+    from trumanbox import handoff
+    cfg = cfg_with()
+    item = handoff.create("work", "takeover", "Sign in to x.com", session="s1")
+    idle_for("work", 500), idle_for("qa", 10)
+    await daemon.idle_check(cfg)
+    assert ("sleep", "work") not in rec.calls and ("sleep", "qa") not in rec.calls
+
+    short_of_memory(rec)
+    done = await daemon.pressure_check(cfg)
+    assert ("sleep", "work") not in rec.calls, "pressure picks another box, even one used more recently"
+    assert rec.calls[-1] == ("sleep", "qa") and "qa" in done[0]
+
+    handoff.answer(item["id"], "done")
+    idle_for("work", 500)
+    rec.memory = {"used_mb": 1000.0, "limit_mb": 4096.0, "percent": 24.4}
+    await daemon.idle_check(cfg)
+    assert ("sleep", "work") in rec.calls, "answered: the box sleeps by the usual rules"
+
+
+@pytest.mark.asyncio
+async def test_an_agent_cannot_put_to_sleep_a_box_with_a_pending_handoff(rec):
+    from trumanbox import handoff
+    cfg = cfg_with()
+    handoff.create("work", "code", "SMS code", session="s1")
+    slept, reason = await api.sleep_box(cfg.boxes["work"])
+    assert not slept and "handoff" in reason and rec.calls == []

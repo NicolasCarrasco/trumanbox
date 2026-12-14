@@ -2009,17 +2009,29 @@ async def hub_call(hub: "HubSession", name: str, args: dict | None) -> dict:
             return ok({"closed_windows": sum(closed.values()), "boxes": closed,
                        "message": "Windows closed, focus and exclusive lock released. The browsers stay logged in."})
         box = _the_box(cfg, args, name)
-        if name == "box_info" and hub.existing(box) is None:
-            return ok(await describe(hub.gateway, cfg, box, None))  # asking opens no session in the box
-        if name == "box_note":
-            return note_box(box, args)  # nor does writing a note
-        if name == "box_secrets":
-            return ok(secrets_of(box))  # nor does listing the names of its secrets
-        if name == "box_request_secret":
-            return request_secret(box, args)  # nor does asking the person for one
-        if name == "box_handoff_status":
-            return await handoff_status(box, args)  # nor does reading the person's answer
-        return await call(hub.session(box), name, args, holder=hub)
+        # Any call about a box is a sign of life of this client's session there, and it holds the session
+        # while it runs: an agent blocked in box_handoff_status {wait} is not idle, and the windows the
+        # person is working in must not be closed under them.
+        inner = hub.existing(box)
+        if inner is not None:
+            inner.touch()
+            inner.busy += 1
+        try:
+            if name == "box_info" and inner is None:
+                return ok(await describe(hub.gateway, cfg, box, None))  # asking opens no session in the box
+            if name == "box_note":
+                return note_box(box, args)  # nor does writing a note
+            if name == "box_secrets":
+                return ok(secrets_of(box))  # nor does listing the names of its secrets
+            if name == "box_request_secret":
+                return request_secret(box, args)  # nor does asking the person for one
+            if name == "box_handoff_status":
+                return await handoff_status(box, args)  # nor does reading the person's answer
+            return await call(hub.session(box), name, args, holder=hub)
+        finally:
+            if inner is not None:
+                inner.busy -= 1
+                inner.touch()
     except BoxError as e:
         return error(e)
     except asyncio.CancelledError:

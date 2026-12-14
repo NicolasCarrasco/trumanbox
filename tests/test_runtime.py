@@ -467,6 +467,7 @@ async def test_memory_is_the_pss_of_the_box_processes(monkeypatch):
 
 def test_idle_clock(monkeypatch):
     runtime._activity.clear()
+    runtime._person_activity.clear()
     assert runtime.idle_seconds(BOX) < 1, "a box seen for the first time counts from now"
     runtime._activity[BOX.name] -= 120
     assert 119 < runtime.idle_seconds(BOX) < 122

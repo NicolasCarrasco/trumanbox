@@ -173,6 +173,9 @@ def in_use(box: Box) -> str | None:
         return "a person is in the viewer"
     if runtime.screen_clients(box):
         return "a client is connected to the screen"
+    waiting = handoff.pending(box.name)
+    if waiting:  # the person may be mid sign-in on its screen (and back in a moment, from a phone)
+        return f"handoff {waiting[0].get('id')} waits for the person"
     for session in sessions(box.name):
         if session.get("busy") or session.get("windows"):
             return f"session {session.get('id')} has work open"
@@ -1171,7 +1174,7 @@ async def vnc_websocket(request: web.Request) -> web.StreamResponse:
     cfg = config.load()
     box = _box(request, cfg)
     await runtime.ensure_up(box)  # a person opening the viewer counts as using the box: it wakes it
-    runtime.touch(box)
+    runtime.touch(box, person=True)
     try:
         reader, writer = await runtime.vnc_connect(box)
     except (OSError, ConnectionError, asyncio.TimeoutError) as exc:
@@ -1218,7 +1221,7 @@ async def vnc_websocket(request: web.Request) -> web.StreamResponse:
             # Keys (4) and pointer events (5) mean the person is still there: keep the screen theirs.
             if msg.data[:1] in (b"\x04", b"\x05") and time.monotonic() - renewed > 30:
                 renewed = time.monotonic()
-                runtime.touch(box)
+                runtime.touch(box, person=True)
                 await viewer_focus(cfg.focus_minutes)
     except (ConnectionError, asyncio.TimeoutError, OSError):
         pass

@@ -191,7 +191,7 @@ The web viewer and RDP are how a **person** gets that same real mouse and keyboa
 - **A sleeping box wakes on the first call that needs its browser.** That call takes a moment longer. Listing
   the tools, `boxes_list` and `box_info` never wake a box.
 - **Sessions end by themselves** after 20 minutes without use (15 if they have no windows open), and their
-  windows close.
+  windows close. Not while a request of theirs ([handoff](handoff.md)) waits for you or you are on the box's screen.
 - **Clients on the newest, stateless MCP revision** must name their session with a `Trumanbox-Session: <name>`
   header (two agents need two names). Clients that still use `initialize`, which is nearly all of them today,
   need nothing. Details in [MCP.md](MCP.md), which also describes the advanced per-box endpoints

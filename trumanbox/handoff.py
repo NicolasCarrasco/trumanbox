@@ -150,6 +150,31 @@ def pending(box_name: str | None = None) -> list[dict]:
     return [r for r in items if r.get("status") == "pending" and (box_name is None or r.get("box") == box_name)]
 
 
+def of_session(box_name: str, session_id: str) -> dict | None:
+    """The newest request a session made in a box (any status), or None. The session reaper reads it: a
+    session whose request is pending keeps its windows (the person is working in them), and once it is
+    answered or expired the session's idle clock counts from then."""
+    if not session_id:
+        return None
+    items = _load()
+    if _expire(items, time.time()):
+        try:
+            _save(items)
+        except OSError:
+            pass
+    mine = [r for r in items if r.get("box") == box_name and r.get("session") == session_id]
+    return mine[-1] if mine else None
+
+
+def ended_at(item: dict) -> float:
+    """When a request stopped being pending: the answer, or for an expired one the end of its time to live
+    (it is marked expired lazily, possibly much later;
+    one replaced by a newer request ended when it was replaced)."""
+    at = float(item.get("at") or 0)
+    answered = float(item.get("answered_at") or at)
+    return min(answered, at + TTL_S) if item.get("status") == "expired" else answered
+
+
 def answer(handoff_id: str, status: str, note: str = "") -> dict:
     """The person's answer. ``status`` is approved, denied or done. Raises ValueError when it does not fit."""
     if status not in ("approved", "denied", "done"):

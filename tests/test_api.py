@@ -79,6 +79,7 @@ def fake(monkeypatch, tmp_path):
         monkeypatch.setattr(runtime, name, getattr(recorder, name))
     monkeypatch.setattr(runtime, "screen_clients", lambda box: recorder.clients)
     runtime._activity.clear()
+    runtime._person_activity.clear()
     return recorder
 
 

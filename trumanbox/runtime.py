@@ -71,6 +71,7 @@ _locks: dict[str, asyncio.Lock] = {}
 _host_ready = False
 _sandbox: bool | None = None
 _activity: dict[str, float] = {}  # box name -> time.time() of the last sign of use
+_person_activity: dict[str, float] = {}  # box name -> time.time() of the last sign of a person on its screen
 _memory: dict[str, tuple[float, float | None]] = {}  # box name -> (monotonic, MB)
 # Managed-policy directories of the browsers TrumanBox can run (the parent exists when it is installed).
 # Each browser's managed-policy folder, and the folder that says that browser is installed. Google Chrome's package
@@ -1045,9 +1046,18 @@ def _mark_asleep(box: Box, why: str, freed_mb: float | None = None) -> None:
     _asleep_marker(box).write_text(json.dumps(info))
 
 
-def touch(box: Box) -> None:
-    """Somebody is using the box (a tool call, a person's input): the idle clock starts again."""
+def touch(box: Box, person: bool = False) -> None:
+    """Somebody is using the box (a tool call, a person's input): the idle clock starts again. ``person``:
+    it was a person on the screen (viewer input, an RDP client), which also keeps agents' windows open."""
     _activity[box.name] = time.time()
+    if person:
+        _person_activity[box.name] = _activity[box.name]
+
+
+def person_seen(box: Box) -> float | None:
+    """``time.time()`` of the last sign of a person on the box's screen (viewer input, an RDP client), or None.
+    The session reaper counts it as use of every session of the box: the person may be in any of its windows."""
+    return _person_activity.get(box.name)
 
 
 def idle_seconds(box: Box) -> float:

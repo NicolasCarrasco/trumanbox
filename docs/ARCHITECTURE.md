@@ -156,7 +156,8 @@ the session reach the disk) while its screen and its RDP listener stay up. `stat
   about 290 MB for nothing. The opt-out is the existing one: a box set never to sleep
   (`idle_sleep_minutes: 0`) starts whole.
 - **When.** Every 3 s the daemon looks at each box. A box is *in use* while a web viewer or an RDP client is
-  connected to its screen, or an MCP session has a call running or windows open. Otherwise its idle clock
+  connected to its screen, a handoff waits for the person (`handoff.pending`), or an MCP session has a call
+  running or windows open. Otherwise its idle clock
   runs (MCP tool calls, input in the viewer, `start` and a settings change reset it), and after
   `idle_sleep_minutes` it sleeps. A session that lingers with no windows (its client left without `DELETE`)
   does not keep a box awake. `POST /api/boxes/<box>/sleep` does it at once (`409` while the box is in use,
@@ -176,8 +177,8 @@ the session reach the disk) while its screen and its RDP listener stay up. `stat
   `MemTotal - MemAvailable` against `MemTotal`. At or above `memory_pressure_percent` (80) it frees memory
   one step per pass, at most every 10 s, reading the numbers again in between: first the Playwright
   processes of sessions quiet for 2 minutes (their windows stay), and when there are none, the box unused
-  the longest goes to sleep. Never a box with a person on it (viewer or RDP), with a call running or a
-  session used in the last 2 minutes, or set never to sleep. Unlike idle sleep, a quiet session with
+  the longest goes to sleep. Never a box with a person on it (viewer or RDP), a handoff waiting for the
+  person, a call running or a session used in the last 2 minutes, or set never to sleep. Unlike idle sleep, a quiet session with
   windows open does not protect its box here: after such a sleep the windows come back as nobody's. Each
   action is logged (`memory at 91 % (3727 of 4096 MB): put box qa to sleep ...`); when nothing can be
   freed that is logged once. There is no hard limit per box and nothing is killed.
@@ -470,7 +471,8 @@ await runtime.start_asleep(box)    # a new box: screen and RDP now, the browser 
 runtime.asleep(box)                # sync. True while the box sleeps
 runtime.sleep_info(box)            # sync. {"why", "since", "freed_mb"} of a sleeping box, {} otherwise
 runtime.container_memory()         # sync. {"used_mb", "limit_mb", "percent"} of the whole container
-runtime.touch(box)                 # sync. somebody used the box: its idle clock starts again
+runtime.touch(box, person=False)   # sync. somebody used the box: its idle clock starts again (person: viewer/RDP input)
+runtime.person_seen(box)           # sync. time.time() of the last person input on its screen, or None (session reaper)
 runtime.idle_seconds(box)          # sync. seconds since the last touch
 runtime.screen_clients(box)        # sync. VNC connections to the box's screen: web viewers + RDP sessions
 await runtime.glide_pointer(box, x, y, window, title="", person=False)   # see "The agent's pointer"

@@ -20,7 +20,8 @@ the agent can ask for exactly that, and you answer from your phone in a few seco
      there and tap **Done, back to the agent**; you stay on the screen.
 4. The agent reads your answer with `box_handoff_status {id, wait}`: the call waits up to two minutes for you,
    so the agent goes on as soon as you answer. `pending`, `approved`, `denied`, `done` or `expired` (nobody
-   answered in 30 minutes), plus your note.
+   answered in 30 minutes), plus your note. While the request is open, the agent's window stays open and the
+   box stays awake, however long the agent has been waiting.
 5. A step that comes in parts (a check, then a password) keeps **one link**: the agent reopens the same request
    with the next part (`box_view {handoff_id}`) and the screen or page you have open shows it, with a short
    vibration.

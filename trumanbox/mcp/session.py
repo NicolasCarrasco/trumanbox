@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .. import config, vault
+from .. import config, handoff, vault
 from . import pace as _pace, windows
 from .cdp_filter import CdpFilter, FilterHub
 from .windows import BoxError, BoxState
@@ -769,7 +769,7 @@ class Gateway:
         holds quiet sessions on this box, the ones it left behind are ended (see ``left_behind``)."""
         mine = [s for s in self.sessions.values() if s.box.name == box.name]
         if len(mine) >= MAX_SESSIONS_PER_BOX:
-            idle = sorted((s for s in mine if not s.busy), key=lambda s: s.last_used)
+            idle = sorted((s for s in mine if not s.busy), key=lambda s: (bool(self.keep_open(s)), s.last_used))
             if not idle:
                 raise BoxError("too_many_sessions", f"Box '{box.name}' has too many open sessions.")
             self.spawn(self.close(idle[0]))
@@ -793,14 +793,16 @@ class Gateway:
         ``clientInfo`` name from the same address) comes back, its sessions that have been quiet for
         ``QUIET_SESSION_S`` are candidates: the ``KEEP_QUIET_SESSIONS`` most recent stay (a person may
         have two conversations open and be reading), the older ones go. A session with a call running
-        or used in the last two minutes is never touched, nor one a stateless client named itself.
+        or used in the last two minutes is never touched, nor one a stateless client named itself, nor one
+        that is waiting for the person (``keep_open``).
         """
         if identity is None or not identity[0]:
             return []
         now = now or time.time()
         quiet = sorted((s for s in self.sessions.values()
                         if s.box.name == box.name and s.identity == identity and not s.handle
-                        and not s.busy and not s.closed and now - s.last_used >= QUIET_SESSION_S),
+                        and not s.busy and not s.closed and now - s.last_used >= QUIET_SESSION_S
+                        and not self.keep_open(s)),
                        key=lambda s: s.last_used, reverse=True)
         return quiet[KEEP_QUIET_SESSIONS:] if len(quiet) > KEEP_QUIET_SESSIONS else []
 
@@ -815,6 +817,11 @@ class Gateway:
         return s
 
     async def close(self, session: Session) -> int:
+        pending = self._handoff(session)
+        if pending is not None and pending.get("status") == "pending" and not session.closed:
+            log.warning("%s: session %s is closing while its handoff %s (%s) still waits for the person; the "
+                        "windows the person may be working in close with it", session.box.name, session.id,
+                        pending.get("id"), pending.get("kind"))
         self.sessions.pop(session.secret, None)
         if session.handle and self.by_handle.get((session.box.name, session.handle)) is session:
             self.by_handle.pop((session.box.name, session.handle))
@@ -834,14 +841,15 @@ class Gateway:
         behind are ended, beyond the ``KEEP_QUIET_SESSIONS`` most recent."""
         now = time.time()
         if len(self.hubs) >= MAX_HUB_SESSIONS:
-            idle = sorted((h for h in self.hubs.values() if not h.busy), key=lambda h: h.last_used)
+            idle = sorted((h for h in self.hubs.values() if not h.busy),
+                          key=lambda h: (bool(self.hub_keep_open(h)), h.last_used))
             if not idle:
                 raise BoxError("too_many_sessions", "TrumanBox has too many open MCP sessions.")
             self.spawn(self.close_hub(idle[0]))
         if identity and identity[0]:
             quiet = sorted((h for h in self.hubs.values()
                             if h.identity == identity and not h.handle and not h.busy and not h.closed
-                            and now - h.last_used >= QUIET_SESSION_S),
+                            and now - h.last_used >= QUIET_SESSION_S and not self.hub_keep_open(h)),
                            key=lambda h: h.last_used, reverse=True)
             for old in quiet[KEEP_QUIET_SESSIONS:]:
                 log.info("session %s was left behind by %s (quiet for %d s), closing", old.id, old.client,
@@ -875,24 +883,84 @@ class Gateway:
         Many clients never send DELETE when they exit, so this is how most sessions end. Well before
         that, a quiet session loses its Playwright child (not its windows); the next call restarts it.
         A session left with no child and no windows ends after ``EMPTY_SESSION_IDLE_S`` (15 min): its
-        client, if it is still there, gets ``404`` and initializes again, losing nothing.
+        client, if it is still there, gets ``404`` and initializes again, losing nothing. A session waiting
+        for the person is never ended here (``keep_open``), and its clock counts from ``idle_since``.
         """
         now = now or time.time()
         limit = self.idle_seconds if self.idle_seconds is not None else config.load().session_idle_minutes * 60
-        expired = [s for s in self.sessions.values() if not s.busy
-                   and now - s.last_used > (min(limit, EMPTY_SESSION_IDLE_S) if s.empty() else limit)]
+        expired = [s for s in self.sessions.values() if not s.busy and not self.keep_open(s)
+                   and now - self.idle_since(s) > (min(limit, EMPTY_SESSION_IDLE_S) if s.empty() else limit)]
         for s in list(self.sessions.values()):
             if s not in expired and now - s.last_used > CHILD_IDLE_S and await s.stop_idle_child():
                 log.info("%s: session %s is quiet, Playwright stopped until its next call", s.box.name, s.id)
         for s in expired:
-            log.info("%s: session %s idle for %d min, closing", s.box.name, s.id, (now - s.last_used) // 60)
+            log.info("%s: session %s idle for %d min, closing%s", s.box.name, s.id,
+                     (now - self.idle_since(s)) // 60, self._handoff_note(s))
             await self.close(s)
         # A session of the single endpoint outlives the sessions it opened in the boxes (those end by
         # the rules above); once it holds none it ends like any session with nothing open.
-        for h in [h for h in self.hubs.values()
-                  if now - h.last_used > (min(limit, EMPTY_SESSION_IDLE_S) if h.empty() else limit) and not h.busy]:
+        for h in [h for h in self.hubs.values() if not h.busy and not self.hub_keep_open(h)
+                  and now - self.hub_idle_since(h) > (min(limit, EMPTY_SESSION_IDLE_S) if h.empty() else limit)]:
             await self.close_hub(h)
         return len(expired)
+
+    # What keeps a session open past its idle limit. The person may be working in the session's windows
+    # long after the agent's last call: signing in from a phone through a handoff, a 2FA step. Closing
+    # them then throws away the page under their fingers.
+
+    @staticmethod
+    def _handoff(s: Session) -> dict | None:
+        try:
+            return handoff.of_session(s.box.name, s.id)
+        except Exception:  # noqa: BLE001 - bookkeeping must never stop the reaper
+            log.exception("%s: could not read the handoffs of session %s", s.box.name, s.id)
+            return None
+
+    def keep_open(self, s: Session) -> str | None:
+        """Why this session must not be ended for being idle right now, or None: a handoff of it still
+        waits for the person, or a person holds the box's screen (viewer or RDP, renewed by their input)."""
+        h = self._handoff(s)
+        if h is not None and h.get("status") == "pending":
+            return f"its handoff {h.get('id')} waits for the person"
+        focus = s.state.focus()
+        if focus and not focus.get("session"):
+            return f"a person is on the screen ({focus.get('who') or 'viewer'})"
+        return None
+
+    def idle_since(self, s: Session) -> float:
+        """Since when the session counts as idle: its last call, the end of its last handoff (answered or
+        expired) or the last input of a person on the box's screen, whichever came last."""
+        seen = s.last_used
+        h = self._handoff(s)
+        if h is not None and h.get("status") != "pending":
+            seen = max(seen, handoff.ended_at(h))
+        person_seen = getattr(self.runtime, "person_seen", None)
+        if person_seen is not None:
+            try:
+                seen = max(seen, person_seen(s.box) or 0)
+            except Exception:  # noqa: BLE001
+                pass
+        return seen
+
+    def _handoff_note(self, s: Session) -> str:
+        h = self._handoff(s)
+        if h is None:
+            return ""
+        status = h.get("status")
+        when = time.strftime("%H:%M", time.localtime(handoff.ended_at(h)))
+        return (f" (its handoff {h.get('id')} ({h.get('kind')}) "
+                + ("expired unanswered" if status == "expired" else f"was answered: {status}") + f" at {when})")
+
+    def hub_keep_open(self, h: HubSession) -> str | None:
+        """A session of the single endpoint stays while one of its sessions in the boxes must."""
+        for s in h.live().values():
+            why = self.keep_open(s)
+            if why:
+                return why
+        return None
+
+    def hub_idle_since(self, h: HubSession) -> float:
+        return max([h.last_used, *(self.idle_since(s) for s in h.live().values())])
 
     async def _reap_forever(self) -> None:
         while True:

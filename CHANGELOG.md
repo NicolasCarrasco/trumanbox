@@ -279,6 +279,17 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Fixed
 
+- **A sign-in in progress lost to the idle limit.** An agent asked for a takeover (`box_view {ask}`) and waited
+  in `box_handoff_status {wait}` while you signed in from your phone in its window; at 20 minutes the session
+  ended as idle and closed that window, 2FA page and all. Calls through `/mcp` that need no browser
+  (`box_handoff_status`, `box_note`, `box_secrets`, `box_request_secret`) did not count as use of the agent's
+  session in the box. Now they do, and a session is not ended for being idle while its handoff waits for you,
+  while you hold the box's screen (viewer or RDP), or within the idle limit of your last input there; once the
+  handoff is answered or expires, the idle clock counts from then. A client coming back no longer ends such a
+  session as left behind. A box with a handoff waiting is not put to sleep, idle or under memory pressure, and
+  `box_sleep` refuses it. A session that ends with its handoff still open, or after it expired unanswered, says
+  so in the log.
+
 - **"Continue with Google" that opened nothing (x.com and other sites).** Many sites lay Google's sign-in
   iframe, transparent, over their own button. The snapshot offers the button inside that iframe; an agent's
   click there is ignored by Google, opens no popup, and leaves the page's button dead for every later click,
