@@ -244,6 +244,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 - **A sleeping box is about 20 MB.** Measured again: the screen keeps about 19 MB of its own memory, plus shared
   libraries counted once for all boxes. The README and docs said 12-15 MB.
 - **README headline:** "Your AI agent, with its own computer.", and a line saying these are early versions.
+- **The viewer on a phone takes one row at the top, not two.** On a narrow or short touch screen the bar keeps
+  back, the box's state as a dot and its name, and during a handoff a hand button and **Done** (one tap, always in
+  the same place); zoom, paste, full screen, language and theme go in a "More" menu. The agent's request opens
+  whole over the top of the screen (no longer cut to two lines, and the picture does not shrink), folds away when
+  you touch the screen, and comes back with the hand button. The desktop bar is unchanged.
 - **Agents are told which Chrome profile and account they act as.** One line in `box_info`, and the instructions
   say: never switch Chrome profiles or turn sync on or off; if the account looks wrong, tell the person.
 - **First start after the update pins the profile the box already used.** A box with no pin gets the profile

@@ -187,8 +187,18 @@ def test_the_viewer_uses_its_own_touch_handling_and_says_it_in_both_languages():
     assert "capture: true, passive: false" in viewer  # before noVNC's canvas handler, and allowed to cancel
     assert "user-scalable=no" in html and "viewport-fit=cover" in html
     i18n = (ROOT / "trumanbox/web/i18n.js").read_text()
-    for key in ("viewer.touch.keyboard", "viewer.touch.right", "viewer.touch.select", "viewer.touch.hint"):
+    for key in ("viewer.touch.keyboard", "viewer.touch.right", "viewer.touch.select", "viewer.touch.hint",
+                "viewer.handoff.done.short", "viewer.handoff.show", "viewer.handoff.hide", "viewer.more"):
         assert i18n.count(f'"{key}":') == 2, key
+
+
+def test_a_phone_gets_one_compact_row_with_done_in_it():
+    """On a phone the bar is one row: Done stays in it, the request folds over the screen, the rest is a menu."""
+    viewer = (ROOT / "trumanbox/web/viewer.js").read_text()
+    css = (ROOT / "trumanbox/web/trumanbox.css").read_text()
+    assert "compactMq" in viewer and "answerDone(doneBtn)" in viewer and "answerDone(done)" in viewer
+    assert 'role: "menu"' in viewer and "setSheet(false)" in viewer
+    assert "body:not(.compact) .viewer-done" in css and ".compact .viewer-tools" in css
 
 
 def test_hold_then_move_is_a_press_hold_drag_for_sliders():

@@ -87,20 +87,26 @@ function paintBar() {
   label(fullBtn, "fullscreen", "viewer.fullscreen");
   pasteBtn.disabled = v.phase !== "connected";
   fullBtn.hidden = !document.documentElement.requestFullscreen;
+  moreBtn.setAttribute("aria-label", t("viewer.more"));
+  moreBtn.title = t("viewer.more");
+  menuEl.setAttribute("aria-label", t("viewer.more"));
   paintState();
+  paintAsk();
 }
 
+const PHASES = {
+  connecting: ["busy", "viewer.state.connecting"],
+  connected: ["running", "viewer.state.connected"],
+  reconnecting: ["busy", "viewer.state.reconnecting"],
+  stopped: ["stopped", "viewer.state.stopped"],
+  failed: ["degraded", "viewer.state.disconnected"],
+};
+
 function paintState() {
-  const map = {
-    connecting: ["busy", "viewer.state.connecting"],
-    connected: ["running", "viewer.state.connected"],
-    reconnecting: ["busy", "viewer.state.reconnecting"],
-    stopped: ["stopped", "viewer.state.stopped"],
-    failed: ["degraded", "viewer.state.disconnected"],
-  };
-  const [cls, key] = map[v.phase];
+  const [cls, key] = PHASES[v.phase];
   stateEl.className = `pill ${cls}`;
-  clear(stateEl).append(cls === "busy" ? spinner() : h("i", { "aria-hidden": "true" }), t(key, { n: v.countdown }));
+  clear(stateEl).append(cls === "busy" ? spinner() : h("i", { "aria-hidden": "true" }), h("span", { class: "pill-text" }, t(key, { n: v.countdown })));
+  stateEl.title = t(key, { n: v.countdown }); // the compact bar shows only the dot
   pasteBtn.disabled = v.phase !== "connected";
   youEl.hidden = v.phase !== "connected";
   clear(youEl).append(icon("hand", 13), h("span", null, t("viewer.you")));
@@ -108,6 +114,7 @@ function paintState() {
   screen.classList.toggle("dim", v.phase !== "connected");
   paintTouchbar();
   paintOverlay();
+  if (!menuEl.hidden) paintMenu();
 }
 
 function paintOverlay() {
@@ -172,6 +179,7 @@ function paintZoom() {
   const now = v.zoom === "fit" ? currentZoom() || 100 : v.zoom;
   outBtn.disabled = now <= ZOOMS[0];
   inBtn.disabled = now >= ZOOMS[ZOOMS.length - 1];
+  if (!menuEl.hidden) paintMenu();
 }
 
 // noVNC always scales the picture to the element it lives in, so it also maps the pointer. Zooming is
@@ -353,6 +361,148 @@ function openPaste() {
   });
   area.focus();
 }
+
+// ----- the compact bar: phones, and any window too narrow for the whole bar -----
+
+// One row: back, the box's name with its state as a dot, and during a handoff the request and Done; the
+// rest goes in a menu. The request opens over the top of the screen (the picture does not move or shrink)
+// and folds away as soon as the person touches the screen; the hand button brings it back. Done stays in
+// the bar: one tap, always in the same place.
+const compactMq = window.matchMedia("(max-width: 640px), (pointer: coarse) and (max-height: 520px)");
+const askBtn = h("button", { class: "btn small viewer-ask", type: "button", hidden: true, "aria-expanded": "false", onclick: () => setSheet(!sheetOpen) });
+const doneBtn = h("button", { class: "btn primary small viewer-done", type: "button", hidden: true, onclick: () => answerDone(doneBtn) });
+doneBtn.addEventListener("pointerdown", (e) => e.preventDefault()); // keeps the on-screen keyboard open
+const moreBtn = h("button", {
+  class: "btn ghost small icon-only viewer-more",
+  type: "button",
+  "aria-haspopup": "menu",
+  "aria-expanded": "false",
+  "aria-controls": "viewer-menu",
+  onclick: () => (menuEl.hidden ? openMenu() : closeMenu()),
+});
+const menuEl = h("div", { class: "viewer-menu", id: "viewer-menu", role: "menu", hidden: true });
+let sheetOpen = false;
+let handoffPending = false;
+
+const menuItem = (onclick, role = "menuitem") => h("button", { class: "viewer-menu-item", type: "button", role, tabindex: "-1", onclick });
+const menuHead = h("div", { class: "viewer-menu-head" });
+const mFit = menuItem(() => (setZoom("fit"), closeMenu(false)), "menuitemcheckbox");
+const mOut = h("button", { class: "btn ghost small viewer-menu-step", type: "button", role: "menuitem", tabindex: "-1", onclick: () => stepZoom(-1) }, "−");
+const mPct = h("button", { class: "btn ghost small viewer-menu-step mono", type: "button", role: "menuitem", tabindex: "-1", onclick: () => setZoom(100) });
+const mIn = h("button", { class: "btn ghost small viewer-menu-step", type: "button", role: "menuitem", tabindex: "-1", onclick: () => stepZoom(1) }, "+");
+const mZoomLabel = h("span", { class: "viewer-menu-label" });
+const mPaste = menuItem(() => (closeMenu(false), openPaste()));
+const mFull = menuItem(() => (closeMenu(false), toggleFullscreen()));
+const mBack = h("a", { class: "viewer-menu-item", href: "/", role: "menuitem", tabindex: "-1" });
+menuEl.append(
+  menuHead,
+  mFit,
+  h("div", { class: "viewer-menu-zoom" }, icon("search", 16), mZoomLabel, h("span", { class: "bar-spacer" }), mOut, mPct, mIn),
+  mPaste,
+  mFull,
+  h("div", { class: "fb-sep", role: "separator" }),
+  mBack,
+  h("div", { class: "viewer-menu-prefs" }, prefsControls()),
+);
+
+function paintMenu() {
+  const [, key] = PHASES[v.phase];
+  const state = t(key, { n: v.countdown }) + (v.phase === "connected" ? ` · ${t("viewer.you")}` : "");
+  clear(menuHead).append(h("span", { class: "viewer-menu-name mono" }, box || "?"), h("span", { class: "viewer-menu-state" }, state));
+  const item = (btn, iconName, labelKey) => clear(btn).append(icon(iconName, 16), h("span", null, t(labelKey)));
+  item(mFit, "fit", "viewer.fit");
+  mFit.setAttribute("aria-checked", String(v.zoom === "fit"));
+  mZoomLabel.textContent = t("viewer.zoom");
+  mPct.textContent = pctBtn.textContent;
+  for (const [btn, twin, labelKey] of [[mOut, outBtn, "viewer.zoom.out"], [mPct, pctBtn, "viewer.zoom.actual"], [mIn, inBtn, "viewer.zoom.in"]]) {
+    btn.disabled = twin.disabled;
+    btn.setAttribute("aria-label", t(labelKey));
+    btn.title = t(labelKey);
+  }
+  item(mPaste, "clipboard", "viewer.paste");
+  mPaste.disabled = v.phase !== "connected";
+  item(mFull, "fullscreen", "viewer.fullscreen");
+  mFull.hidden = !document.documentElement.requestFullscreen;
+  item(mBack, "arrow-left", "viewer.back");
+}
+
+function menuItems() {
+  return [...menuEl.querySelectorAll('[role^="menuitem"]')].filter((el) => !el.disabled && el.getClientRects().length > 0);
+}
+
+function openMenu() {
+  paintMenu();
+  menuEl.hidden = false;
+  moreBtn.setAttribute("aria-expanded", "true");
+  document.addEventListener("pointerdown", outsideMenu, true);
+  menuItems()[0]?.focus();
+}
+
+function closeMenu(refocus = true) {
+  if (menuEl.hidden) return;
+  menuEl.hidden = true;
+  moreBtn.setAttribute("aria-expanded", "false");
+  document.removeEventListener("pointerdown", outsideMenu, true);
+  if (refocus) moreBtn.focus();
+  else if (v.rfb && !kbdOpen()) v.rfb.focus();
+}
+
+function outsideMenu(e) {
+  if (!menuEl.contains(e.target) && !moreBtn.contains(e.target)) closeMenu(false);
+}
+
+menuEl.addEventListener("keydown", (e) => {
+  const list = menuItems();
+  const at = list.indexOf(document.activeElement);
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closeMenu();
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    list[(at + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
+  } else if (e.key === "Tab") {
+    closeMenu(false);
+  }
+});
+
+/** The request over the screen, on the compact bar: open when it arrives, folded while the person works. */
+function setSheet(open) {
+  sheetOpen = open;
+  handoffEl.classList.toggle("open", open);
+  paintAsk();
+}
+
+function paintAsk() {
+  askBtn.hidden = !handoffPending;
+  doneBtn.hidden = !handoffPending;
+  document.body.classList.toggle("asking", handoffPending);
+  const askKey = sheetOpen ? "viewer.handoff.hide" : "viewer.handoff.show";
+  clear(askBtn).append(icon("hand", 18), icon(sheetOpen ? "chevron-up" : "chevron-down", 14));
+  askBtn.setAttribute("aria-expanded", String(sheetOpen));
+  askBtn.setAttribute("aria-label", t(askKey));
+  askBtn.title = t(askKey);
+  clear(doneBtn).append(icon("check", 16), h("span", null, t("viewer.handoff.done.short")));
+  doneBtn.setAttribute("aria-label", t("viewer.handoff.done"));
+  doneBtn.title = t("viewer.handoff.done");
+}
+
+function layout() {
+  const compact = compactMq.matches;
+  document.body.classList.toggle("compact", compact);
+  // On the compact bar the request lies over the screen; on the full one it is a strip above it.
+  if (compact && handoffEl.parentNode !== stage) stage.append(handoffEl);
+  if (!compact && handoffEl.nextSibling !== stage) document.body.insertBefore(handoffEl, stage);
+  if (!compact) closeMenu(false);
+}
+
+// Touching the screen (or clicking it) folds the request away: the person has read it and is at work.
+stage.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (sheetOpen && compactMq.matches && !handoffEl.contains(e.target)) setSheet(false);
+  },
+  true,
+);
 
 // ----- an agent is working in another box -----
 
@@ -785,28 +935,44 @@ const handoffEl = h("div", { class: "viewer-handoff", role: "region", hidden: tr
 // banner comes back with the new line: one link for the whole step.
 let handoffShown = ""; // status + time of the request the banner shows
 
-function paintHandoff(item) {
-  if (item.box !== box || item.status !== "pending") {
-    handoffEl.hidden = true;
-    return;
+let handoffItem = null; // the pending request on show, repainted when the language changes
+
+function endHandoff() {
+  handoffEl.hidden = true;
+  handoffPending = false;
+  handoffItem = null;
+  setSheet(false);
+}
+
+/** Done, from the strip or from the compact bar: answers the request; the person stays on the screen. */
+async function answerDone(btn) {
+  btn.disabled = true;
+  try {
+    const answered = await api.answerHandoff(handoffId, "done");
+    if (navigator.vibrate) navigator.vibrate(20);
+    toast(t("handoff.sent.done"));
+    handoffShown = `${answered.status}:${answered.at}`;
+    endHandoff();
+  } catch {
+    window.location.assign(`/h/${handoffId}`); // answered elsewhere, or expired: the request page says which
+  } finally {
+    btn.disabled = false;
   }
-  const done = h("button", { class: "btn primary small", type: "button" }, icon("check", 16), t("viewer.handoff.done"));
+}
+
+function paintHandoff(item, open = false) {
+  if (item.box !== box || item.status !== "pending") return endHandoff();
+  handoffItem = item;
+  const done = h("button", { class: "btn primary small viewer-handoff-done", type: "button" }, icon("check", 16), t("viewer.handoff.done"));
   done.addEventListener("pointerdown", (e) => e.preventDefault());
-  done.addEventListener("click", async () => {
-    done.disabled = true;
-    try {
-      const answered = await api.answerHandoff(handoffId, "done");
-      if (navigator.vibrate) navigator.vibrate(20);
-      toast(t("handoff.sent.done"));
-      handoffShown = `${answered.status}:${answered.at}`;
-      handoffEl.hidden = true;
-    } catch {
-      window.location.assign(`/h/${handoffId}`); // answered elsewhere, or expired: the request page says which
-    }
-  });
+  done.addEventListener("click", () => answerDone(done));
+  const hide = h("button", { class: "btn ghost small icon-only viewer-handoff-hide", type: "button", "aria-label": t("viewer.handoff.hide"), title: t("viewer.handoff.hide"), onclick: () => setSheet(false) }, icon("chevron-up", 18));
   handoffEl.setAttribute("aria-label", t("viewer.handoff.label"));
-  clear(handoffEl).append(icon("hand", 16), h("span", { class: "viewer-handoff-text" }, item.text || t(`handoff.default.${item.kind}`)), done);
+  clear(handoffEl).append(icon("hand", 16), h("span", { class: "viewer-handoff-text" }, item.text || t(`handoff.default.${item.kind}`)), done, hide);
   handoffEl.hidden = false;
+  handoffPending = true;
+  if (open) setSheet(true);
+  else paintAsk();
 }
 
 async function showHandoff() {
@@ -817,7 +983,7 @@ async function showHandoff() {
     if (seen !== handoffShown) {
       const more = handoffShown !== "" && item.status === "pending";
       handoffShown = seen;
-      paintHandoff(item);
+      paintHandoff(item, true); // a new request, or the next part of one: show it whole
       if (more) {
         toast(t("handoff.more"));
         if (navigator.vibrate) navigator.vibrate([60, 60, 60]);
@@ -839,12 +1005,20 @@ clear(bar).append(
   youEl,
   h("span", { class: "bar-spacer" }),
   h("div", { class: "viewer-tools" }, fitBtn, outBtn, pctBtn, inBtn, pasteBtn, fullBtn, h("span", { class: "viewer-prefs" }, prefsControls())),
+  askBtn,
+  doneBtn,
+  moreBtn,
+  menuEl,
 );
+clear(moreBtn).append(icon("more", 20));
 paintBar();
 onLangChange(paintBar);
+onLangChange(() => handoffItem && paintHandoff(handoffItem));
 connect();
 stage.append(elsewhereEl, alertsEl, ring);
 document.body.insertBefore(handoffEl, stage);
+layout();
+compactMq.addEventListener("change", layout);
 showHandoff();
 document.body.insertBefore(touchbar, document.getElementById("toasts"));
 paintTouchbar();
