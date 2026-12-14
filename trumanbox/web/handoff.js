@@ -160,6 +160,8 @@ function paint() {
   }
   document.title = `${item.status === "pending" ? "● " : ""}${kindTitle(item.kind)} · TrumanBox`;
   if (item.status !== "pending") return root.append(top, answered());
+  // A step on the screen is done on the screen: go straight there. The viewer shows the request on top.
+  if (item.kind === "takeover") return window.location.replace(viewerHref());
   const body = item.kind === "approve" ? approveBody() : item.kind === "code" ? codeBody() : takeoverBody();
   root.append(
     top,

@@ -17,15 +17,14 @@ un "avísame cuando termines", el agente puede pedir justo eso, y tú respondes 
    - **approve**: dos botones grandes, **Aprobar** y **Rechazar**, y una nota opcional para el agente;
    - **code**: un campo que el teléfono llena desde el SMS cuando puede (`one-time-code`). TrumanBox lo escribe
      en el campo con foco de la box y, si dejas marcada la casilla, presiona Enter;
-   - **takeover**: dos pasos numerados. **Abrir la pantalla** te lleva al visor con el pedido arriba; haz el
-     paso ahí y toca **Listo, que siga el agente**. (**Ya lo hice** en la página es para un paso que ya hiciste:
-     el paso siempre se hace en la pantalla.)
+   - **takeover**: el enlace se salta la página y abre directo la pantalla de la box, con el pedido arriba. Haz
+     el paso ahí y toca **Listo, que siga el agente**; te quedas en la pantalla.
 4. El agente lee tu respuesta con `box_handoff_status {id, wait}`: la llamada te espera hasta dos minutos, así
    el agente sigue apenas respondes. `pending`, `approved`, `denied`, `done` o `expired` (nadie respondió en 30
    minutos), más tu nota.
 5. Un paso que viene en partes (una verificación y después una contraseña) usa **un solo enlace**: el agente
-   reabre el mismo pedido con la parte siguiente (`box_view {handoff_id}`) y la página que tienes abierta la
-   muestra, con una vibración corta.
+   reabre el mismo pedido con la parte siguiente (`box_view {handoff_id}`) y la pantalla o página que tienes
+   abierta la muestra, con una vibración corta.
 
 ## Lo que el agente nunca ve
 

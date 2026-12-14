@@ -10,8 +10,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 - **Handoffs that read right and finish on their own.** From a real use: the person tapped Done before doing the
   step, a check followed by a password needed a second link, and the agent had to keep asking for the answer.
-  The `takeover` page now shows two numbered steps, with **Open the screen** as the main button and **I did it**
-  as a small one; the viewer's button says **Done, back to the agent**. `box_handoff_status {id, wait: 120}`
+  A `takeover` link now opens the box's screen directly, with the request on top (in up to two lines) and
+  **Done, back to the agent**, which answers without leaving the screen. `box_handoff_status {id, wait: 120}`
   waits for the answer in the call itself. `box_view {handoff_id}` reopens the same request for the next part:
   one link, and the open page shows the new step with a short vibration.
 - **Feedback in the panel.** A **Feedback** button in the top bar opens a short menu: report a problem (an

@@ -780,30 +780,54 @@ function touchHint() {
 const handoffId = (/^[a-z2-9]{10}$/.exec(new URLSearchParams(window.location.search).get("handoff") || "") || [])[0] || "";
 const handoffEl = h("div", { class: "viewer-handoff", role: "region", hidden: true });
 
-async function showHandoff() {
-  if (!handoffId) return;
-  let item;
-  try {
-    item = await api.handoff(handoffId);
-  } catch {
+// A takeover link opens here directly. The banner says what the agent asked; Done answers it and the person
+// stays on the screen. If the agent reopens the same request for the next part (a password after a check), the
+// banner comes back with the new line: one link for the whole step.
+let handoffShown = ""; // status + time of the request the banner shows
+
+function paintHandoff(item) {
+  if (item.box !== box || item.status !== "pending") {
+    handoffEl.hidden = true;
     return;
   }
-  if (item.box !== box || item.status !== "pending") return;
   const done = h("button", { class: "btn primary small", type: "button" }, icon("check", 16), t("viewer.handoff.done"));
   done.addEventListener("pointerdown", (e) => e.preventDefault());
   done.addEventListener("click", async () => {
     done.disabled = true;
     try {
-      await api.answerHandoff(handoffId, "done");
+      const answered = await api.answerHandoff(handoffId, "done");
       if (navigator.vibrate) navigator.vibrate(20);
+      toast(t("handoff.sent.done"));
+      handoffShown = `${answered.status}:${answered.at}`;
+      handoffEl.hidden = true;
     } catch {
-      /* answered elsewhere, or expired: the request page says which */
+      window.location.assign(`/h/${handoffId}`); // answered elsewhere, or expired: the request page says which
     }
-    window.location.assign(`/h/${handoffId}`);
   });
   handoffEl.setAttribute("aria-label", t("viewer.handoff.label"));
   clear(handoffEl).append(icon("hand", 16), h("span", { class: "viewer-handoff-text" }, item.text || t(`handoff.default.${item.kind}`)), done);
   handoffEl.hidden = false;
+}
+
+async function showHandoff() {
+  if (!handoffId) return;
+  try {
+    const item = await api.handoff(handoffId);
+    const seen = `${item.status}:${item.at}`;
+    if (seen !== handoffShown) {
+      const more = handoffShown !== "" && item.status === "pending";
+      handoffShown = seen;
+      paintHandoff(item);
+      if (more) {
+        toast(t("handoff.more"));
+        if (navigator.vibrate) navigator.vibrate([60, 60, 60]);
+      }
+    }
+    if (item.status === "expired") return;
+  } catch {
+    /* the next round tries again */
+  }
+  window.setTimeout(showHandoff, 3000);
 }
 
 // ----- start -----
