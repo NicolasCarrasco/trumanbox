@@ -13,6 +13,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,23}$")
+PROFILE_RE = re.compile(r"^(Default|Profile [0-9]{1,4})$")  # Chrome's profile folder names (trumanbox/profiles.py)
 DAEMON_PORT = 6900
 # The name people are shown instead of "localhost": browsers resolve every *.localhost name to this
 # machine with nothing to install. Agents and RDP clients keep plain "localhost" (not every command-line
@@ -58,6 +59,8 @@ class Box:
     show_pointer: bool = True  # glide the screen's pointer to what the agent's page tools act on
     pace: str = "natural"  # "natural": short pauses before page loads, clicks and typing; "fast": none
     image_quality: str = "normal"  # screenshots for agents: "low" 1024 px, "normal" 1280 px JPEG, "high" as is
+    chrome_profile: str = ""  # the Chrome profile folder agents use ("Default", "Profile 1"); "": not pinned yet
+    chrome_sync: bool = True  # False: Chrome sync off and no new profiles in this box (trumanbox/profiles.py)
 
     @property
     def display(self) -> str:
@@ -216,10 +219,16 @@ def _parse(raw: dict, environment: bool = True) -> Config:
                               show_pointer=s.get("show_pointer") is not False,
                               pace=s.get("pace") if s.get("pace") in PACES else "natural",
                               image_quality=s.get("image_quality") if s.get("image_quality") in QUALITIES
-                              else "normal")
+                              else "normal",
+                              chrome_profile=_profile_dir(s.get("chrome_profile")),
+                              chrome_sync=s.get("chrome_sync") is not False)
         if environment:
             cfg.boxes[name] = _pin(cfg, cfg.boxes[name])
     return cfg
+
+
+def _profile_dir(value) -> str:
+    return value if isinstance(value, str) and PROFILE_RE.match(value) else ""
 
 
 # Installation-wide keys of config.toml that settings.json may also hold.
@@ -279,6 +288,10 @@ def save(cfg: Config) -> None:
             lines.append(f"pace = {_q(box.pace)}")
         if box.image_quality != "normal":
             lines.append(f"image_quality = {_q(box.image_quality)}")
+        if box.chrome_profile:
+            lines.append(f"chrome_profile = {_q(box.chrome_profile)}")
+        if not box.chrome_sync:
+            lines.append("chrome_sync = false")
         lines.append("")
     p = path()
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -329,7 +342,8 @@ _UNSET = object()
 
 
 def update_box(cfg: Config, name: str, *, purpose=_UNSET, autonomy=_UNSET, idle_sleep_minutes=_UNSET,
-               show_pointer=_UNSET, pace=_UNSET, image_quality=_UNSET) -> Box:
+               show_pointer=_UNSET, pace=_UNSET, image_quality=_UNSET, chrome_profile=_UNSET,
+               chrome_sync=_UNSET) -> Box:
     """Change a box's settings in ``cfg`` (validated; the caller saves). ``idle_sleep_minutes=None``
     goes back to the installation's default."""
     box = cfg.boxes[name]
@@ -368,5 +382,27 @@ def update_box(cfg: Config, name: str, *, purpose=_UNSET, autonomy=_UNSET, idle_
         if image_quality not in QUALITIES:
             raise ValueError('image_quality is "low", "normal" or "high"')
         changes["image_quality"] = image_quality
+    if chrome_profile is not _UNSET:
+        if not isinstance(chrome_profile, str) or not PROFILE_RE.match(chrome_profile):
+            raise ValueError('chrome_profile is a Chrome profile folder: "Default" or "Profile <number>"')
+        changes["chrome_profile"] = chrome_profile
+    if chrome_sync is not _UNSET:
+        if not isinstance(chrome_sync, bool):
+            raise ValueError("chrome_sync is true or false")
+        changes["chrome_sync"] = chrome_sync
     box = cfg.boxes[name] = replace(box, **changes)
     return box
+
+
+def pin_chrome_profile(name: str, folder: str) -> Box | None:
+    """Write the first pin of a box that had none (``runtime`` does it the first time it starts the browser).
+    Load, change and save in one go, with no await in between. None when the box is gone or already pinned."""
+    if not PROFILE_RE.match(folder):
+        return None
+    cfg = load()
+    box = cfg.boxes.get(name)
+    if box is None or box.chrome_profile:
+        return box
+    cfg.boxes[name] = replace(box, chrome_profile=folder)
+    save(cfg)
+    return cfg.boxes[name]

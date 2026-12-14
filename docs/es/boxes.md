@@ -119,6 +119,34 @@ páginas locales, documentación y lectura masiva de páginas públicas. Tú lo 
 tarjeta de la box. `TRUMANBOX_PACE=fast` lo apaga en todas. Es cortesía, no disfraz: las pausas cambian cada
 cuánto actúa la box, no lo que el navegador es ni lo que dice de sí mismo.
 
+## Perfiles de Chrome y sincronización
+
+Un **perfil** de Chrome es un conjunto aparte de cookies, sesiones, marcadores, contraseñas guardadas y
+extensiones. El navegador de una box puede tener varios: Chrome crea uno nuevo cuando inicias sesión en Google
+y aceptas "crear un perfil", o cuando agregas una persona desde el menú de perfiles. Los agentes siempre actúan
+en uno solo.
+
+- **TrumanBox fija un perfil por box.** El navegador arranca con ese perfil, y antes de que un agente abra una
+  pestaña TrumanBox lo vuelve a poner al frente, así que abrir a mano una ventana de otro perfil no mueve a los
+  agentes. La primera vez, el perfil fijado es el que el navegador usó por última vez (o `Default`), así que en
+  una box que ya tenías no cambia nada.
+- **Verlo y cambiarlo.** Cuando una box tiene más de un perfil, su tarjeta lo dice ("2 perfiles de Chrome · los
+  agentes usan ana@example.com") y trae un menú para elegir otro. Al cambiarlo, el navegador de esa box se
+  reinicia; las sesiones se mantienen. **Ajustes** en la tarjeta muestra la cuenta de Google con la que el
+  perfil inició sesión en Chrome, si la hay. Los agentes leen lo mismo en `box_info` (`chrome_profile`,
+  `chrome_profiles`) y tienen la instrucción de no cambiar de perfil ni activar o desactivar la sincronización.
+- **La sincronización está permitida.** Iniciar sesión en Chrome y activar la sincronización trae a la box tus
+  marcadores y contraseñas guardadas, y también tus **extensiones**. Una extensión puede leer las páginas en las
+  que trabaja el agente, así que una box que sincroniza corre las extensiones que tenga esa cuenta.
+- **Iniciar sesión en Google sin un segundo perfil.** Iniciar sesión en un sitio (Gmail, YouTube) basta para ese
+  sitio. Si después Chrome ofrece "activar la sincronización" o "crear un perfil" para la cuenta y no lo quieres,
+  recházalo: la sesión queda en el perfil actual de la box.
+- **Desactivar la sincronización en una box.** **Ajustes** → desmarca **Permitir la sincronización de Chrome y
+  perfiles nuevos**. El navegador de esa box corre entonces sin sincronización (`--disable-sync`) y no ofrece
+  perfiles nuevos (el ajuste `BrowserAddPersonEnabled`, escrito en el `Local State` de esa box). Los archivos de
+  políticas de Chrome harían lo mismo, pero los comparten todas las boxes, así que TrumanBox no los usa para
+  esto. Nunca cierra la sesión de Google de nadie.
+
 ## Uso de tokens
 
 Lo que un agente paga por manejar una box son sobre todo los snapshots de la página y las imágenes. TrumanBox

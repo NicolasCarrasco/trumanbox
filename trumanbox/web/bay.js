@@ -1,6 +1,6 @@
 // The bay: every box as a small live computer.
 
-import { api, ApiError, NAME_RE, isWorking } from "./api.js";
+import { api, ApiError, NAME_RE, isWorking, profileLabel } from "./api.js";
 import { t } from "./i18n.js";
 import { h, append, clear, icon, spinner, toast, openDialog, field, ago, mascot, formatMemory, segmented } from "./ui.js";
 
@@ -241,6 +241,42 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
       );
     }
 
+    // A box whose browser holds more than one Chrome profile says which one agents use, and lets the person
+    // pick another (that restarts the browser; logins are kept).
+    function chromeLine(box) {
+      const current = box.chromeProfile ? box.chromeProfile.dir : "";
+      const select = h(
+        "select",
+        {
+          class: "input select small chrome-select",
+          "aria-label": t("card.chrome.choose"),
+          title: t("card.chrome.choose"),
+          dataset: { act: "chrome-profile" },
+          disabled: Boolean(pending[name]),
+          onchange: async (e) => {
+            const chosen = box.chromeProfiles.find((p) => p.dir === e.target.value);
+            e.target.disabled = true;
+            try {
+              await api.updateBox(name, { chrome_profile: e.target.value });
+              toast(t("card.chrome.changed", { name, who: profileLabel(chosen) }));
+            } catch (err) {
+              if (err instanceof ApiError && err.status === 401) return onUnauthed();
+              toast(err instanceof ApiError && err.message ? err.message : t("card.chrome.failed"), "error");
+            }
+            refresh();
+          },
+        },
+        box.chromeProfiles.map((p) => h("option", { value: p.dir, selected: p.dir === current }, p.account && p.account !== p.name ? `${p.name} (${p.account})` : p.name)),
+      );
+      return h(
+        "p",
+        { class: "small muted chrome-line" },
+        h("span", null, t("card.chrome", { n: box.chromeProfiles.length, who: profileLabel(box.chromeProfile) })),
+        " ",
+        select,
+      );
+    }
+
     function paintInfo() {
       const box = card.box;
       const busy = pending[name];
@@ -270,6 +306,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
         box.tokens && box.tokens.total
           ? h("p", { class: "small muted tokens-line", title: t("card.tokens.title") }, t("card.tokens", { n: tokensShort(box.tokens.total), calls: box.tokens.calls, top: box.tokens.top.slice(0, 2).join(", ") }))
           : null,
+        box.chromeProfiles.length > 1 ? chromeLine(box) : null,
         signIns.length
           ? h(
               "p",
@@ -975,6 +1012,8 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
       "aria-describedby": "set-idle-hint",
     });
     const pointer = h("input", { id: "set-pointer", type: "checkbox", checked: box.showPointer });
+    const chromeSync = box.chromeSync !== null ? h("input", { id: "set-chrome-sync", type: "checkbox", checked: box.chromeSync }) : null;
+    const chromeAccount = box.chromeProfile && box.chromeProfile.account ? box.chromeProfile : null;
     // Box memory (only when the daemon knows it): what agents read to pick this box and to work in it.
     const memoryOn = box.notes !== null && box.sites !== null;
     const notes = h("textarea", { id: "set-notes", class: "input area", rows: 4, maxLength: 2000, spellcheck: true, value: box.notes || "", placeholder: t("settings.notes.placeholder") });
@@ -1017,6 +1056,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
                 changes.idle_sleep_minutes = raw ? minutes : null;
               }
               if (pointer.checked !== box.showPointer) changes.show_pointer = pointer.checked;
+              if (chromeSync && chromeSync.checked !== box.chromeSync) changes.chrome_sync = chromeSync.checked;
               if (memoryOn) {
                 if (notes.value.trim() !== (box.notes || "")) changes.notes = notes.value.trim();
                 const wanted = sites.value.split(/[\s,]+/).filter(Boolean);
@@ -1062,6 +1102,17 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
             h("p", { class: "hint", id: "set-idle-hint" }, fallback !== null ? t("settings.idle.hint", { n: fallback }) : t("settings.idle.hint.plain")),
           ),
           h("div", null, h("label", { class: "check", for: "set-pointer" }, pointer, h("span", null, t("settings.pointer"))), h("p", { class: "hint" }, t("settings.pointer.hint"))),
+          chromeSync
+            ? h(
+                "div",
+                { class: "chrome-settings" },
+                h("p", { class: "label" }, t("settings.chrome")),
+                box.chromeProfile ? h("p", { class: "hint" }, t("settings.chrome.uses", { who: box.chromeProfile.name })) : null,
+                chromeAccount ? h("p", { class: "hint" }, t(chromeAccount.sync ? "settings.chrome.account.sync" : "settings.chrome.account", { account: chromeAccount.account })) : null,
+                h("label", { class: "check", for: "set-chrome-sync" }, chromeSync, h("span", null, t("settings.chrome.sync"))),
+                h("p", { class: "hint" }, t("settings.chrome.sync.hint")),
+              )
+            : null,
           memoryOn ? h("div", null, h("label", { class: "label", for: "set-sites" }, t("settings.sites")), sites, h("p", { class: "hint" }, t("settings.sites.hint"))) : null,
           memoryOn && box.logins.length
             ? h(

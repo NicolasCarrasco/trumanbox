@@ -31,7 +31,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from . import memory
+from . import memory, profiles
 from .config import Box
 
 log = logging.getLogger("trumanbox.logins")
@@ -143,7 +143,8 @@ def state_of(item: dict, now: float | None = None) -> dict:
 # ---------------------------------------------------------------------- reading cookies
 
 def cookie_db(box: Box) -> Path | None:
-    for p in (box.profile_dir / "Default" / "Network" / "Cookies", box.profile_dir / "Default" / "Cookies"):
+    folder = profiles.folder(box)  # the profile agents use (a box's browser may hold several)
+    for p in (folder / "Network" / "Cookies", folder / "Cookies"):
         if p.is_file():
             return p
     return None

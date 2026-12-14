@@ -107,6 +107,8 @@ autonomy = "ask"              # or "full"
 idle_sleep_minutes = 120      # optional: this box's own limit; 0 = this box never sleeps (and starts whole)
 show_pointer = false          # optional: written only when the agent's pointer is switched off for this box
 image_quality = "low"         # optional: screenshots for agents, "low", "normal" (default, not written) or "high"
+chrome_profile = "Profile 1"  # the Chrome profile folder agents use; written the first time the browser starts
+chrome_sync = false           # optional: written only when Chrome sync and new profiles are off for this box
 ```
 
 Every link and command TrumanBox prints starts with `public_scheme://public_host:public_port` (the port is
@@ -341,6 +343,37 @@ when a session holds more than `TRUMANBOX_TAB_SOFT_CAP` (6) windows, the next re
 suggesting to close tabs. `browser_navigate` acts in the current tab (Playwright's behaviour, kept); a new tab
 is a new window. `box_release` and the end of a session close its windows.
 
+## Chrome profiles
+
+One `--user-data-dir` (`/data/boxes/<name>/profile/`) can hold several Chrome profiles (`Default`, `Profile 1`,
+...), each with its own cookies, bookmarks, passwords and extensions. `trumanbox/profiles.py` reads them from
+`Local State` (`profile.info_cache`: folder, name, `user_name` = the Google account signed in to Chrome,
+`is_consented_primary_account` = sync on) and nothing else of the profile.
+
+- **The pin.** `chrome_profile` in `config.toml`. The browser starts with `--profile-directory=<pin>`; with it,
+  Chrome opens (and restores the windows of) that profile only. A box with no pin is pinned the first time its
+  browser starts (`runtime._with_profile`) to `Local State`'s `profile.last_used` if that folder exists, else
+  `Default`. Downloads folder, startup setting, set-aside sessions and the cookie reading of `logins` all use the
+  pinned profile's folder.
+- **What the flag does not do.** Measured with Chrome 159: CDP's default browser context (where
+  `Target.createTarget` without `browserContextId` opens, which is where Playwright's pages go) is the profile of
+  the window used last, and it changes while the browser runs: a person who opens or focuses another profile's
+  window moves it there. `Target.createTarget` with the other profile's `browserContextId` is refused ("Failed to
+  find browser context"): only contexts made over CDP can be named. So right after a start (when only the pinned
+  profile is open) the runtime records the default context id with the browser's identity
+  (`run/<box>/chrome-context.json`), and before each `Target.createTarget` of a session the CDP filter calls
+  `runtime.keep_profile(box)`: if the default context is another one, it activates one of the pinned profile's
+  tabs (`Target.activateTarget` makes that window the last used); if the pinned profile has no window left, it
+  runs the browser once more with `--profile-directory=<pin>`, which asks the running browser for a window of it.
+- **Changing it.** Panel only: `PATCH /api/boxes/<box>` with `chrome_profile` (one of `chrome_profiles`) or
+  `chrome_sync`. A running browser is restarted (`runtime.restart_browser`: exits the normal way, cookies written,
+  comes back with its windows). Agents' `box_update` does not take these keys.
+- **`chrome_sync = false`.** `--disable-sync` on that box's command line, and `profile.add_person_enabled = false`
+  in that box's `Local State` (the pref the `BrowserAddPersonEnabled` policy sets), written while the browser is
+  stopped and removed again when sync goes back on. Chrome's managed policies (`/etc/opt/chrome/policies/managed`,
+  `/etc/chromium/policies/managed`) are one directory for every box, and Linux has no per-user policy, so they
+  are not used for this. `BrowserSignin` is never touched: it can sign people out of Google.
+
 ## Pace
 
 Each box has `pace`: `"natural"` (default) or `"fast"`, set in the panel, with `PATCH /api/boxes/<box>`, or
@@ -426,6 +459,8 @@ runtime.idle_seconds(box)          # sync. seconds since the last touch
 runtime.screen_clients(box)        # sync. VNC connections to the box's screen: web viewers + RDP sessions
 await runtime.glide_pointer(box, x, y, window, title="", person=False)   # see "The agent's pointer"
 await runtime.memory_mb(box)       # PSS of the box's processes in MB (cached 10 s), None when nothing runs
+await runtime.restart_browser(box) # a running browser exits and starts again (new Chrome profile settings)
+await runtime.keep_profile(box)    # the pinned Chrome profile in front before a new tab: see "Chrome profiles"
 await runtime.stop(box)            # stop it and remember it: the supervisor leaves it alone
 await runtime.shutdown(box)        # stop its processes without marking it stopped (daemon exit)
 await runtime.remove(box, purge=False)   # stop, delete the Linux user; the data stays unless purge
@@ -507,7 +542,7 @@ mcp.BoxError                       # tool failure with a stable .code (docs/MCP.
 | `GET /api/agent` | cookie | `{agent_token, mcp_url: ".../mcp", server: "trumanbox", commands}`: how to connect an agent, below. Works with zero boxes |
 | `POST /api/boxes` | cookie | Create `{name, purpose?, autonomy?, idle_sleep_minutes?}` → `201 {ok, name, index, ...<secrets>}` |
 | `DELETE /api/boxes/<box>` | cookie | Remove the box (keeps its data unless `?purge=1`) |
-| `PATCH /api/boxes/<box>` | cookie | Change `{purpose?, autonomy?: "ask"\|"full", idle_sleep_minutes?: int\|null, show_pointer?, notes?: str, sites?: [str]}`; only the keys sent change, `null` goes back to the default, `0` never sleeps → `{ok, box: <the box as in the state document>}`. `400` on anything else (a refused note included; nothing is written then) |
+| `PATCH /api/boxes/<box>` | cookie | Change `{purpose?, autonomy?: "ask"\|"full", idle_sleep_minutes?: int\|null, show_pointer?, notes?: str, sites?: [str], chrome_profile?: str, chrome_sync?: bool}` (the two `chrome_*` restart a running browser and answer `restarted`); only the keys sent change, `null` goes back to the default, `0` never sleeps → `{ok, box: <the box as in the state document>}`. `400` on anything else (a refused note included; nothing is written then) |
 | `POST /api/boxes/<box>/reset` | cookie | Wipe the box and bring it back as new (`runtime.reset`, then asleep until first use): same name, settings, index (ports) and password. Its MCP sessions end first → `{ok, actions: [str], box: <the box as in the state document>}` |
 | `GET /api/tokens` | cookie | `{tokens: [{id, label, boxes, created}]}`: the box tokens, never the tokens themselves |
 | `POST /api/tokens` | cookie | `{boxes: [name, ...], label?}` → `201 {ok, id, token, label, boxes, created, mcp_url, server, commands}`. The token is in this answer only. `400` for no boxes or a box that does not exist |
@@ -600,6 +635,10 @@ and no boxes. With either credential:
    "name": "work", "purpose": "Work accounts", "index": 1, "rdp_port": 3390,
    "notes": "Company Google account", "sites": ["mail.google.com"],
    "site_notes": {"accounts.google.com": "Pick the company account"}, "image_quality": "normal",
+   "chrome_profile": {"dir": "Profile 1", "name": "ana@example.com", "account": "ana@example.com", "sync": true},
+   "chrome_profiles": [{"dir": "Default", "name": "Person 1", "account": "", "sync": false},
+                       {"dir": "Profile 1", "name": "ana@example.com", "account": "ana@example.com", "sync": true}],
+   "chrome_sync": true,
    "tokens": {"tokens": 48210, "calls": 63, "top": [{"tool": "browser_snapshot", "tokens": 30120}]},
    "seen_sites": [{"site": "mail.google.com", "last_used": "2026-12-12"}],
    "logins": [{"site": "mail.google.com", "state": "ok", "expires": "2027-06-30 00:13", "why": "sign-in cookie found"}],

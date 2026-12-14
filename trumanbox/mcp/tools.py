@@ -25,7 +25,7 @@ from urllib.parse import urlencode, urlsplit
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from .. import __version__, alerts, config, handoff, logins, memory, settings, vault
+from .. import __version__, alerts, config, handoff, logins, memory, profiles, settings, vault
 from . import guard, lean, pace, scrub, windows
 from .windows import SCREEN_FOCUS_SECONDS, SCREEN_GRACE_SECONDS, BoxError
 
@@ -131,7 +131,8 @@ with box_note, never a secret. If logins says a site you need is signed_out or e
 """
 
 _SITE_RULE = ("- A site's note reaches you when you open it (box_note scope \"site\" adds one). Before confirming "
-              "an account chooser or sign-in, check on screen that the selected account is the right one.")
+              "an account chooser or sign-in, check on screen that it is the right account. Never switch Chrome "
+              "profiles or turn sync on or off; if the account looks wrong, tell the person.")
 _MEMORY_RULES_ONE = _MEMORY_RULES_ONE.replace("{site_rule}", _SITE_RULE)
 _MEMORY_RULES_HUB = _MEMORY_RULES_HUB.replace("{site_rule}", _SITE_RULE)
 
@@ -621,6 +622,7 @@ async def describe(gateway: "Gateway", cfg: config.Config, box: config.Box, sess
         return f"{d.get('who')}" + (f" until {time.strftime('%H:%M', time.localtime(d['until']))}" if until else "")
 
     mem = await logins.check(box, max_age_s=INFO_CHECK_S)
+    chrome = profiles.listing(box)
     return {
         "box": box.name,
         "purpose": box.purpose,
@@ -631,6 +633,9 @@ async def describe(gateway: "Gateway", cfg: config.Config, box: config.Box, sess
         "logins": logins.report(mem),
         "logins_checked": logins.checked_at(mem),
         "image_quality": getattr(box, "image_quality", "normal"),
+        "chrome_profile": profiles.summary(box),
+        **({"chrome_profiles": [{k: p[k] for k in ("dir", "name", "account")} for p in chrome]}
+           if len(chrome) > 1 else {}),
         "secrets": vault.names(box.name),
         "autonomy": box.autonomy,
         "autonomy_rule": autonomy_rule(box),
@@ -649,7 +654,9 @@ async def describe(gateway: "Gateway", cfg: config.Config, box: config.Box, sess
         "output_dir": str(box.output_dir),
         "viewer_url": viewer_url(cfg, box),
         "rdp_address": f"{cfg.public_host}:{cfg.public_rdp_base + box.index}",
-        "notes": "Paths are on the machine that runs TrumanBox. All sessions of this box share its "
+        "notes": f"You act as {profiles.short(box)}: never switch Chrome profiles or turn sync on or off; if "
+                 "the account looks wrong, tell the person. "
+                 "Paths are on the machine that runs TrumanBox. All sessions of this box share its "
                  "logins. The person opens viewer_url (or RDP) to see and control this screen. secrets are "
                  "values the person stored for this box: fill them by name with box_fill_secret. "
                  "The person can change the autonomy setting in the TrumanBox panel. You may switch the "

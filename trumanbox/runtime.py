@@ -35,6 +35,7 @@ what keeps session cookies (logins without an expiry date) when Chromium starts 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import glob
 import json
 import logging
@@ -48,7 +49,7 @@ import struct
 import time
 from pathlib import Path
 
-from . import config, secrets
+from . import config, profiles, secrets
 from .config import Box
 
 log = logging.getLogger("trumanbox.runtime")
@@ -557,7 +558,7 @@ def _write_prefs(box: Box) -> None:
     ``--restore-last-session`` flag gives the same on the normal start, but the blank start after a failed
     restore runs without it and would delete them for good.
     """
-    prefs_path = box.profile_dir / "Default" / "Preferences"
+    prefs_path = profiles.folder(box) / "Preferences"
     try:
         prefs = json.loads(prefs_path.read_text())
     except (OSError, ValueError):
@@ -719,6 +720,8 @@ def _gpu_user(box: Box) -> dict:
 def browser_args(box: Box, width: int, height: int, sandbox: bool, restore: bool = True) -> list[str]:
     args = [
         f"--user-data-dir={box.profile_dir}",
+        # The profile agents use (trumanbox/profiles.py). Without it Chrome opens whichever it used last.
+        f"--profile-directory={profiles.pinned(box)}",
         f"--remote-debugging-port={box.cdp_port}",
         "--remote-debugging-address=127.0.0.1",
         # No keyring in a container: cookies and saved passwords are protected by file permissions only.
@@ -734,6 +737,8 @@ def browser_args(box: Box, width: int, height: int, sandbox: bool, restore: bool
     ]
     if not sandbox:
         args.append("--no-sandbox")
+    if not box.chrome_sync:  # this box only: the policy files that could do it are shared by every box
+        args.append("--disable-sync")
     # WebGL through ANGLE on EGL (Mesa): on the GPU when the container has one (gpu_render_node), else in
     # software (llvmpipe), as on any Linux machine without a graphics card. Without these flags there is no
     # WebGL at all, and some sites (bank logins among them) treat that as a bot.
@@ -757,12 +762,19 @@ async def _cdp_http(box: Box, method: str, path: str, timeout: float = 3) -> byt
     try:
         writer.write(f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{box.cdp_port}\r\n"
                      f"Connection: close\r\n\r\n".encode())
+        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout)
+        if b" 200 " not in head.split(b"\r\n", 1)[0]:
+            return None
+        # Chrome keeps the connection open whatever "Connection: close" says: read Content-Length bytes,
+        # not until the end of the stream (that waited for the timeout and gave up, every time).
+        length = re.search(rb"(?im)^content-length:\s*(\d+)", head)
+        if length:
+            return await asyncio.wait_for(reader.readexactly(int(length.group(1))), timeout)
         raw = b""
         while chunk := await asyncio.wait_for(reader.read(65536), timeout):
             raw += chunk
-        head, _, body = raw.partition(b"\r\n\r\n")
-        return body if b" 200 " in head.split(b"\r\n", 1)[0] else None
-    except (OSError, asyncio.TimeoutError):
+        return raw
+    except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
         return None
     finally:
         writer.close()
@@ -805,7 +817,7 @@ def _set_session_aside(box: Box) -> None:
     (``Sessions_Encrypted``): it goes aside too, whichever of the two a version reads.
     """
     for name in ("Sessions", "Sessions_Encrypted"):
-        sessions = box.profile_dir / "Default" / name
+        sessions = profiles.folder(box) / name
         if not sessions.is_dir():
             continue
         aside = sessions.with_name(name + ".failed")
@@ -821,6 +833,7 @@ async def _start_browser(box: Box, restore: bool = True) -> None:
     saved windows are set aside first, the cookies (session ones too) are kept.
     """
     width, height = _screen_size(box)
+    box = _with_profile(box)
 
     async def answering() -> bool:
         return await cdp_version(box, 2) is not None
@@ -830,11 +843,13 @@ async def _start_browser(box: Box, restore: bool = True) -> None:
             (box.profile_dir / name).unlink(missing_ok=True)
         _write_prefs(box)
         _write_policy(not _sandbox)  # this box's folders in the file:// allowlist, before the browser reads it
+        _write_profile_rules(box)
         if not attempt:
             _set_session_aside(box)
         argv = [browser_path()] + browser_args(box, width, height, bool(_sandbox), attempt)
         await _spawn(box, "browser", argv, _env(box), _gpu_user(box))
         if await _wait(answering, 60, 0.5):
+            await _record_profile_context(box)
             if attempt:  # in the background: a wake answers as soon as the browser does
                 task = asyncio.ensure_future(_window_check(box))
                 _background.add(task)
@@ -846,6 +861,131 @@ async def _start_browser(box: Box, restore: bool = True) -> None:
             log.warning("box %s: the browser did not start with its last windows (%s); starting it blank",
                         box.name, detail)
     raise BoxError(f"the browser of box {box.name} did not start: {detail}")
+
+
+# ---------------------------------------------------------------- Chrome profiles (trumanbox/profiles.py)
+
+_PROFILE_CONTEXT = "chrome-context.json"
+
+
+def _with_profile(box: Box) -> Box:
+    """The box as config.toml has it now (its pin may have changed since the caller got it), pinned.
+
+    A box with no pin yet is pinned here, once, to the profile its browser would open anyway (``profiles.guess``):
+    after that, opening another profile by hand no longer changes where agents land after a restart."""
+    try:
+        current = config.load().boxes.get(box.name)
+    except Exception:  # noqa: BLE001 - a broken config.toml must not stop the browser
+        current = None
+    if current is None:
+        return box
+    if not current.chrome_profile:
+        folder = profiles.guess(current)
+        pinned = config.pin_chrome_profile(current.name, folder)
+        if pinned is not None and pinned.chrome_profile:
+            log.info("box %s: Chrome profile pinned to %r (the one it opened last)", box.name, folder)
+            current = pinned
+    return current
+
+
+def _write_profile_rules(box: Box) -> None:
+    """``chrome_sync = false``: no new profiles in this box (``--disable-sync`` in browser_args does the rest).
+    Undone when it goes back to true."""
+    try:
+        profiles.set_add_person(box, box.chrome_sync, _uid(box) if _is_root() else None)
+    except OSError as exc:
+        log.warning("box %s: could not update Local State: %s", box.name, exc)
+
+
+async def _browser_ws(box: Box, calls: list[tuple[str, dict]]) -> list[dict]:
+    """Run browser-level CDP calls in order on a short connection; their results ({} on an error)."""
+    import aiohttp
+    url = (await cdp_version(box) or {}).get("webSocketDebuggerUrl")
+    if not url:
+        return []
+    out: list[dict] = []
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as http:
+            async with http.ws_connect(url, max_msg_size=0) as ws:
+                for n, (method, params) in enumerate(calls, 1):
+                    await ws.send_str(json.dumps({"id": n, "method": method, "params": params}))
+                    async for frame in ws:
+                        msg = json.loads(frame.data)
+                        if msg.get("id") == n:
+                            out.append(msg.get("result") or {})
+                            break
+    except (aiohttp.ClientError, OSError, asyncio.TimeoutError, ValueError) as exc:
+        log.info("box %s: CDP call failed: %r", box.name, exc)
+    return out
+
+
+async def _record_profile_context(box: Box) -> None:
+    """Right after a start only the pinned profile is open, so CDP's default context is that profile's.
+    Its id (with the browser's identity, the debugger URL) goes to the run directory for ``keep_profile``."""
+    url = (await cdp_version(box) or {}).get("webSocketDebuggerUrl")
+    if not url:
+        return
+    context = None
+    for _ in range(10):  # the profile loads a moment after CDP answers
+        got = await _browser_ws(box, [("Target.getBrowserContexts", {})])
+        context = got[0].get("defaultBrowserContextId") if got else None
+        if context:
+            break
+        await asyncio.sleep(0.3)
+    record = run_dir(box) / _PROFILE_CONTEXT
+    try:
+        if context:
+            record.write_text(json.dumps({"browser": url, "context": context, "profile": profiles.pinned(box)}))
+        else:
+            record.unlink(missing_ok=True)
+    except OSError as exc:
+        log.warning("box %s: could not record the profile's CDP context: %s", box.name, exc)
+
+
+async def keep_profile(box: Box) -> str:
+    """Make the pinned profile the one a new CDP target opens in; called before an agent opens a tab.
+
+    Chrome opens new targets in the profile of the window used last. If a person brought another profile's
+    window forward, one of the pinned profile's tabs is activated (that makes it the last used); if it has no
+    window left, the browser is asked for one, the way a second ``chrome --profile-directory`` launch does.
+    Returns what was done: "ok", "activated", "opened" or "unknown" (no record of this browser's start)."""
+    try:
+        record = json.loads((run_dir(box) / _PROFILE_CONTEXT).read_text())
+    except (OSError, ValueError):
+        return "unknown"
+    url = (await cdp_version(box) or {}).get("webSocketDebuggerUrl")
+    if not url:
+        return "unknown"
+    if record.get("browser") != url:
+        return "unknown"
+    wanted = record.get("context")
+    got = await _browser_ws(box, [("Target.getBrowserContexts", {}), ("Target.getTargets", {})])
+    other = got[0].get("defaultBrowserContextId") if got else None
+    if len(got) < 2 or other in (None, wanted):
+        return "ok"
+    pages = [t for t in got[1].get("targetInfos", []) if t.get("type") == "page"
+             and t.get("browserContextId") == wanted]
+    if pages:
+        await _browser_ws(box, [("Target.activateTarget", {"targetId": pages[0]["targetId"]})])
+        how = "activated"
+    else:
+        # No window of it: Chrome may even have unloaded the profile, and it comes back with a new context id.
+        argv = [browser_path(), f"--user-data-dir={box.profile_dir}",
+                f"--profile-directory={record.get('profile') or profiles.pinned(box)}", "about:blank"]
+        await _run(*argv, env=_env(box), ids=_as_user(box), timeout=15)
+        how = "opened"
+    for _ in range(30):
+        got = await _browser_ws(box, [("Target.getBrowserContexts", {})])
+        now = got[0].get("defaultBrowserContextId") if got else None
+        if now and now != other:
+            if now != wanted:  # the pinned profile's new id, from the window just opened in it
+                record["context"] = now
+                with contextlib.suppress(OSError):
+                    (run_dir(box) / _PROFILE_CONTEXT).write_text(json.dumps(record))
+            break
+        await asyncio.sleep(0.1)
+    log.info("box %s: another Chrome profile was in front; %s a window of the pinned one", box.name, how)
+    return how
 
 
 async def _start_rdp(box: Box) -> bool:
@@ -1031,6 +1171,20 @@ async def revive(box: Box, wake: bool = True) -> list[str]:
         if actions:
             log.info("box %s: %s", box.name, "; ".join(actions))
         return actions
+
+
+async def restart_browser(box: Box) -> bool:
+    """Restart a running browser so it reads the box's Chrome settings again (its pinned profile, sync): it
+    exits the normal way (cookies written) and comes back with its windows. A box that is asleep or stopped
+    is left alone: it uses them at its next start. True if it was restarted."""
+    async with _lock(box):
+        if await cdp_version(box) is None:
+            return False
+        await _kill(box, "browser")
+        await _start_browser(box)
+        _activity[box.name] = time.time()
+        log.info("box %s: browser restarted for its new Chrome profile settings", box.name)
+        return True
 
 
 async def ensure_up(box: Box) -> None:

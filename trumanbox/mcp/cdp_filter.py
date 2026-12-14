@@ -13,6 +13,8 @@ except:
 - **focus**: while somebody else holds the screen, this session's ``Page.bringToFront`` and
   ``Target.activateTarget`` are answered "ok" without being sent, and if the session opens a window
   the focus holder's window is raised again.
+- **Chrome profile**: before a new tab, the box's pinned profile is brought to the front (Chrome opens new
+  tabs in the profile of the window used last; trumanbox/profiles.py).
 - ``Browser.close`` never passes: the browser belongs to everybody.
 - **credential pages** (``guard.agent_may_open``): navigations and new tabs to the browser's password manager,
   its settings and its other internal pages are refused; an own tab that gets there anyway (history, a
@@ -67,6 +69,8 @@ class CdpFilter:
         self.connections: set[_Connection] = set()
         self.blocked_count = 0  # how many times one of the session's tabs reached a page agents may not open
         self.on_blocked: Callable[[], Awaitable[None]] | None = None  # after such a tab is closed
+        # before a new tab of this session: bring the box's pinned Chrome profile to the front (runtime.keep_profile)
+        self.before_create: Callable[[], Awaitable[object]] | None = None
 
     # ownership --------------------------------------------------------
 
@@ -198,6 +202,11 @@ class _Connection:
                                   else {"id": id_, "result": {}})
             return
         if method == "Target.createTarget" and not sid:
+            if self.f.before_create is not None and not params.get("browserContextId"):
+                try:  # Chrome opens it in the profile of the window used last, which a person may have changed
+                    await self.f.before_create()
+                except Exception as e:  # noqa: BLE001 - the tab is still opened
+                    log.warning("%s: could not bring the pinned Chrome profile forward: %r", self.f.state.name, e)
             if not (params.get("forTab") or params.get("hidden") or params.get("background")):
                 params["newWindow"] = True  # every new tab of a session is a window of its own
             self.pending[id_] = "create"

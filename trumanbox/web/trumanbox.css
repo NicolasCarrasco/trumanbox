@@ -3288,6 +3288,24 @@ html:has(.viewer-page) {
   display: grid;
   gap: 4px;
 }
+/* Chrome profiles: which one agents use, when a box's browser holds several (bay.js chromeLine). */
+.chrome-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+}
+.chrome-line .chrome-select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 0;
+  padding: 2px 28px 2px 8px;
+  font-family: inherit;
+  font-size: 12px;
+}
+.chrome-settings .hint { margin: 0 0 4px; }
 .signin-item.ok { color: var(--muted); }
 .signin-item.expiring, .signin-item.signed_out { color: var(--warn); }
 
