@@ -8,6 +8,17 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 
+- **Bitwarden, tested, for linked secrets.** `trumanbox secret link <box> <name> --site ... --bitwarden <item id>`
+  (`--bitwarden-field username|totp` for those) syncs and fills from your own Bitwarden. You unlock it yourself
+  with `trumanbox secret env set BW_SESSION --run "bw unlock --raw"`: `bw` asks for the master password on your
+  terminal and TrumanBox keeps only the session key, in memory (gone on restart and `trumanbox secret lock`). When
+  it is locked, `box_fill_secret` answers `vault_unavailable` with `locked: true` and tells the agent to ask you to
+  unlock it. Tested end to end against a throwaway Vaultwarden; Bitwarden cloud takes the same steps. Step by step
+  in [docs/secrets.md](docs/secrets.md#bitwarden-tested).
+- **`trumanbox secret env set|list|clear`**: session keys for any linked secret's command (`OP_SESSION_...`,
+  `VAULT_TOKEN`...) held in memory instead of the env file. Linked commands now run with `BW_NOINTERACTION=true`,
+  and a link's check runs in the TrumanBox service, which holds those keys.
+
 - **WebGL in the boxes.** Before, the boxes had no WebGL at all, and some sites (bank logins among them) treated them
   as bots. Now the box's Chromium renders WebGL through ANGLE on Mesa: on the real GPU when the container has one (on
   Linux the installer passes `/dev/dri` when there is one, and the box's screen gets DRI3), in software otherwise

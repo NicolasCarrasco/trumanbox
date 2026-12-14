@@ -292,10 +292,74 @@ def cmd_secret_passphrase(args) -> None:
                              "them in the panel or with `trumanbox secret unlock`" if first else "passphrase changed"))
 
 
+def cmd_secret_env(args) -> None:
+    """Session keys for linked secrets, held in the daemon's memory only (``vault.set_link_env``)."""
+    if args.env_command == "list":
+        names = _call("GET", "/api/vault").get("link_env", [])
+        print("\n".join(names) if names else "no session keys held (they are forgotten on restart and on "
+                                              "`trumanbox secret lock`)")
+        return
+    if args.env_command == "clear":
+        gone = _call("DELETE", "/api/vault/env" + (f"/{args.name}" if args.name else ""))["removed"]
+        print("forgotten: " + (", ".join(gone) if gone else "nothing"))
+        return
+    try:
+        vault.check_link_env_name(args.name)
+    except vault.VaultError as exc:
+        sys.exit(f"trumanbox: {exc}")
+    if args.run_command:
+        # The command talks to the person on the terminal (a master password, a code) and prints the key on
+        # standard output, which goes to the daemon and nowhere else.
+        import subprocess
+        try:
+            done = subprocess.run(shlex.split(args.run_command), stdout=subprocess.PIPE, check=False,
+                                  env=vault.command_env(args.env_file, interactive=True))
+        except (FileNotFoundError, vault.VaultError) as exc:
+            sys.exit(f"trumanbox: {exc}")
+        if done.returncode != 0:
+            sys.exit(f"trumanbox: the command failed (exit status {done.returncode}); nothing was kept")
+        value = done.stdout.decode("utf-8", "replace").strip()
+    else:
+        value = _read_passphrase(args, f"Value of {args.name} (not shown): ")
+    if not value:
+        sys.exit("trumanbox: no value; nothing was kept")
+    _call("PUT", f"/api/vault/env/{args.name}", {"value": value})
+    del value
+    print(f"{args.name} held in TrumanBox's memory for linked secrets, until it restarts or you run "
+          f"`trumanbox secret lock` (or `trumanbox secret env clear`)")
+
+
+def _check_link(box: str, name: str) -> str | None:
+    """Run a new link's command once, in the daemon (it holds the session keys). None when it gave a value,
+    else why not. Without a daemon, right here."""
+    request = urllib.request.Request(
+        _url() + f"/api/boxes/{box}/vault/{name}/check", method="POST", data=b"{}",
+        headers={"Content-Type": "application/json", "Cookie": f"{api.COOKIE}={secrets.new_session(60)}"})
+    try:
+        with urllib.request.urlopen(request, timeout=120):
+            return None
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (404, 405) or exc.headers.get_content_type() == "application/json":
+            try:
+                return json.load(exc).get("error") or str(exc.reason)
+            except ValueError:
+                return str(exc.reason)
+        # a daemon older than this route: check right here
+    except (urllib.error.URLError, OSError):
+        pass
+    try:
+        vault.backend().reveal(box, name)
+    except vault.VaultError as exc:
+        return str(exc)
+    return None
+
+
 def cmd_secret(args) -> None:
     action = args.secret_command
     if action == "passphrase":
         return cmd_secret_passphrase(args)
+    if action == "env":
+        return cmd_secret_env(args)
     if action == "unlock":
         if not vault.passphrase_mode():
             sys.exit("trumanbox: the box secrets have no passphrase: they are always open")
@@ -343,15 +407,22 @@ def cmd_secret(args) -> None:
     try:
         vault.check_name(args.secret)
         if action == "link":
-            command = [args.from_] if args.shell else shlex.split(args.from_)
+            shell = args.shell
+            if args.bitwarden:
+                if args.shell or args.json_field:
+                    sys.exit("trumanbox: --bitwarden makes the command itself: leave out --shell and --json-field")
+                command, shell = vault.bitwarden_command(args.bitwarden, args.bitwarden_field), True
+            else:
+                command = [args.from_] if args.shell else shlex.split(args.from_)
             saved = vault.backend().link(args.box, args.secret, command, sites, any_site=args.any_site,
-                                         shell=args.shell, env_file=args.env_file, json_field=args.json_field)
+                                         shell=shell, env_file=args.env_file, json_field=args.json_field)
             if not args.no_check:
-                try:
-                    vault.backend().reveal(args.box, saved["name"])  # runs the command once; prints nothing of it
-                except vault.VaultError as exc:
+                why = _check_link(args.box, saved["name"])  # runs the command once; prints nothing of it
+                if why:
                     vault.backend().remove(args.box, saved["name"])
-                    sys.exit(f"trumanbox: the link was not kept: {exc}")
+                    hint = ("\n  Unlock it first: trumanbox secret env set BW_SESSION --run \"bw unlock --raw\""
+                            if args.bitwarden and "locked" in why else "")
+                    sys.exit(f"trumanbox: the link was not kept: {why}{hint}")
             print(f"secret {saved['name']} linked in box {args.box} (experimental); TrumanBox runs the command each "
                   f"time an agent fills it, on: {_where(saved)}" + ("" if args.no_check else "; the command works"))
             return
@@ -698,7 +769,7 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("secret", help="store values agents fill in by name without seeing them (box secrets)")
     p.set_defaults(run=cmd_secret)
     vaults = p.add_subparsers(dest="secret_command",
-                              metavar="{set,link,list,rm,passphrase,unlock,lock,status}", required=True)
+                              metavar="{set,link,list,rm,passphrase,unlock,lock,status,env}", required=True)
     t = vaults.add_parser("set", help="store or replace a secret; the value is read from standard input or "
                                       "typed without echo, never taken from the command line")
     t.add_argument("box")
@@ -710,8 +781,14 @@ def main(argv: list[str] | None = None) -> None:
     t.add_argument("box")
     t.add_argument("secret", metavar="name", help="lowercase letters, digits, dots, dashes, underscores")
     _secret_sites(t)
-    t.add_argument("--from", dest="from_", required=True, metavar="COMMAND",
-                   help='the command, e.g. "pass show web/shop" (split like a shell would, but run without one)')
+    source = t.add_mutually_exclusive_group(required=True)
+    source.add_argument("--from", dest="from_", metavar="COMMAND",
+                        help='the command, e.g. "pass show web/shop" (split like a shell would, but run without one)')
+    source.add_argument("--bitwarden", metavar="ITEM",
+                        help="a Bitwarden item (its id): syncs, then runs bw get password ITEM; unlock Bitwarden "
+                             "with `trumanbox secret env set BW_SESSION --run \"bw unlock --raw\"`")
+    t.add_argument("--bitwarden-field", choices=("password", "username", "totp"), default="password",
+                   help="with --bitwarden: which field of the item (default password)")
     t.add_argument("--shell", action="store_true", help="run COMMAND with /bin/sh -c (pipes, variables)")
     t.add_argument("--env-file", metavar="FILE", help="KEY=value file with the command's credentials, readable "
                                                        "only by TrumanBox's user (default: TRUMANBOX_VAULT_ENV_FILE, "
@@ -739,6 +816,19 @@ def main(argv: list[str] | None = None) -> None:
     t = vaults.add_parser("lock", help="lock the box secrets now (with a passphrase)")
     t = vaults.add_parser("status", help="whether the box secrets have a passphrase and are locked")
     t.add_argument("--json", action="store_true")
+    t = vaults.add_parser("env", help="session keys for linked secrets (such as Bitwarden's BW_SESSION), held "
+                                      "in TrumanBox's memory only: gone on restart or `secret lock`")
+    envs = t.add_subparsers(dest="env_command", metavar="{set,list,clear}", required=True)
+    q = envs.add_parser("set", help="hand TrumanBox a session key: typed without echo, from standard input, or "
+                                    "printed by --run COMMAND (which may ask you for a password on the terminal)")
+    q.add_argument("name", help="starting with a capital, containing SESSION, TOKEN, PASSWORD or SECRET, e.g. BW_SESSION")
+    q.add_argument("--run", dest="run_command", metavar="COMMAND", help='e.g. "bw unlock --raw": run it with the env file, keep what it '
+                                                    "prints")
+    q.add_argument("--env-file", metavar="FILE", help="for --run: KEY=value file (default: the links' env file)")
+    q.add_argument("--stdin", action="store_true", help="read the value from standard input")
+    q = envs.add_parser("list", help="the names held (never the values)")
+    q = envs.add_parser("clear", help="forget one session key, or all of them")
+    q.add_argument("name", nargs="?")
 
     p = sub.add_parser("settings", help="show or change settings.json: defaults of new boxes, screen size, "
                                          "activity log, and more (docs/settings.md)")

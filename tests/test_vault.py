@@ -28,8 +28,10 @@ def data(monkeypatch, tmp_path):
     monkeypatch.setenv("TRUMANBOX_DATA", str(tmp_path / "data"))
     monkeypatch.delenv("TRUMANBOX_VAULT_KEY_FILE", raising=False)
     monkeypatch.delenv("TRUMANBOX_VAULT_BACKEND", raising=False)
+    monkeypatch.setenv("TRUMANBOX_URL", "http://127.0.0.1:9")  # no daemon: the CLI checks links right here
     vault._backend = None
     vault._linked.clear()
+    vault._link_env.clear()
     cfg = config.Config()
     config.add_box(cfg, "work")
     config.add_box(cfg, "shop")

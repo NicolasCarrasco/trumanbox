@@ -1171,6 +1171,12 @@ async def _box_fill_secret(s: "Session", args: dict) -> dict:
         value = await vault.reveal_for_fill(s.box.name, name)
     except vault.VaultUnavailable as e:  # the message never holds the command's output
         log.warning("%s: linked secret %s unavailable: %s", s.box.name, name, e)
+        if e.locked:
+            raise BoxError("vault_unavailable", f"Secret '{name}' comes from the person's own password manager, which "
+                                                f"is locked or signed out (it locks after a TrumanBox restart). Nothing "
+                                                f"was typed. Ask the person to unlock it on their side (docs: Box "
+                                                f"secrets, linked secrets); never ask for their master password in "
+                                                f"the chat.", secret=name, locked=True) from None
         raise BoxError("vault_unavailable", f"Secret '{name}' is linked to the person's own vault, and getting it "
                                             f"failed: {e}. Nothing was typed. Tell the person.", secret=name) from None
     except vault.VaultLocked:

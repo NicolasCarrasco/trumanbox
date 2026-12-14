@@ -387,7 +387,9 @@ def unlock(passphrase: str) -> dict:
 
 
 def lock() -> None:
+    """Lock the stored secrets, and forget the session keys held for linked secrets (``set_link_env``)."""
     _unlocked.update(key=None, used=0.0)
+    _link_env.clear()
 
 
 def touch_unlocked() -> None:
@@ -410,7 +412,8 @@ def set_auto_lock(minutes: int) -> dict:
 def status() -> dict:
     """``{passphrase, locked, auto_lock_minutes, locks_at}``: what the panel shows. Never a key."""
     if not passphrase_mode():
-        return {"passphrase": False, "locked": False, "auto_lock_minutes": 0, "locks_at": None}
+        return {"passphrase": False, "locked": False, "auto_lock_minutes": 0, "locks_at": None,
+                "link_env": link_env_names()}
     from . import settings
     fixed = settings.get("vault.auto_lock_minutes")  # settings.json or the environment win over the panel's choice
     try:
@@ -419,7 +422,8 @@ def status() -> dict:
         minutes = 0
     open_ = _unlocked["key"] is not None
     return {"passphrase": True, "locked": not open_, "auto_lock_minutes": minutes, "auto_lock_fixed": fixed is not None,
-            "locks_at": int(_unlocked["used"] + minutes * 60) if open_ and minutes else None}
+            "locks_at": int(_unlocked["used"] + minutes * 60) if open_ and minutes else None,
+            "link_env": link_env_names()}
 
 
 def auto_lock_check() -> bool:
@@ -477,7 +481,51 @@ _linked: dict[tuple[str, str], tuple[str, float]] = {}  # (box, name) -> (value,
 
 
 class VaultUnavailable(VaultError):
-    """A linked secret's command could not give the value. The message says why without any output."""
+    """A linked secret's command could not give the value. The message says why without any output.
+    ``locked``: the person's vault is locked or signed out (only the person can fix that)."""
+
+    def __init__(self, message: str, locked: bool = False) -> None:
+        super().__init__(message)
+        self.locked = locked
+
+
+# Session keys for linked secrets, held in the daemon's memory only (``trumanbox secret env set``): a password
+# manager's CLI that must be unlocked (Bitwarden's ``BW_SESSION``) gets its key here instead of from a file on
+# disk. Gone on restart, ``trumanbox secret lock`` or auto-lock: the commands then fail as "locked" and the agent
+# asks the person to unlock again. Names must say what they hold (SESSION, TOKEN, PASSWORD or SECRET in them),
+# so no one can set PATH, LD_PRELOAD or NODE_OPTIONS for commands TrumanBox runs as its own user.
+_link_env: dict[str, str] = {}
+LINK_ENV_NAME_RE = re.compile(r"^[A-Z][A-Za-z0-9_]{0,63}$")
+_LINK_ENV_WORDS = ("SESSION", "TOKEN", "PASSWORD", "SECRET")
+# What a vault's CLI says on standard error when it needs the person (matched, never repeated).
+_LOCKED_HINTS = (b"vault is locked", b"not logged in", b"master password", b"session expired",
+                 b"you are not signed in", b"not currently signed in", b"account is not signed in")
+
+
+def check_link_env_name(name: object) -> str:
+    if not isinstance(name, str) or not LINK_ENV_NAME_RE.match(name) \
+            or not any(word in name for word in _LINK_ENV_WORDS):
+        raise VaultError("the name starts with a capital and says what it holds: it contains SESSION, TOKEN, PASSWORD or "
+                         "SECRET (such as BW_SESSION)")
+    return name
+
+
+def set_link_env(name: str, value: str) -> None:
+    check_link_env_name(name)
+    if not isinstance(value, str) or not value or len(value) > 4096 or any(c in value for c in "\r\n\0"):
+        raise VaultError("the value is one line of text, up to 4096 characters")
+    _link_env[name] = value
+
+
+def clear_link_env(name: str | None = None) -> list[str]:
+    gone = [k for k in _link_env if name in (None, k)]
+    for k in gone:
+        del _link_env[k]
+    return gone
+
+
+def link_env_names() -> list[str]:
+    return sorted(_link_env)
 
 
 def default_env_file() -> Path | None:
@@ -515,6 +563,34 @@ def read_env_file(p: Path) -> dict[str, str]:
     return env
 
 
+def command_env(env_file: str | None = None, interactive: bool = False) -> dict[str, str]:
+    """The environment of a linked secret's command: a minimal one (``PATH``, ``HOME``, ``LANG``...) plus the env
+    file (``env_file``, or the default one). Without ``interactive``, a Bitwarden CLI that is locked says so
+    instead of prompting for the master password on a closed standard input."""
+    env = {k: os.environ[k] for k in _BASE_ENV if k in os.environ}
+    env.setdefault("HOME", os.path.expanduser("~"))
+    env.setdefault("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+    if not interactive:
+        env["BW_NOINTERACTION"] = "true"
+    path = Path(env_file) if env_file else default_env_file()
+    if path is not None:
+        env.update(read_env_file(path))
+    return env
+
+
+def bitwarden_command(item: str, field: str = "password") -> list[str]:
+    """``--bitwarden ITEM``: sync first (the CLI never does on its own, so a changed password would be typed
+    stale), then print one field of the item. A sync that fails or takes over 8 s (a server that does not answer
+    hangs it for minutes) falls back to the local copy. Run with a shell."""
+    import shlex
+
+    if field not in ("password", "username", "totp"):
+        raise VaultError("the Bitwarden field is password, username or totp")
+    if not item or not item.strip() or any(c in item for c in "\r\n\0"):
+        raise VaultError("name the Bitwarden item by its id (or a search that finds only it)")
+    return [f"timeout 8 bw sync >/dev/null 2>&1; exec bw get {field} {shlex.quote(item)}"]
+
+
 def _link_aad(box: str, name: str, entry: dict) -> bytes:
     return json.dumps([box, name, "link", sorted(entry.get("sites") or []), bool(entry.get("any_site")),
                        entry.get("command"), bool(entry.get("shell")), entry.get("env_file"),
@@ -529,22 +605,19 @@ def run_link(entry: dict) -> str:
     """Run a linked secret's command and return the value it prints. Sync: the daemon calls it in a thread.
 
     No shell unless the link asked for one; standard input closed; at most LINK_TIMEOUT_S. The value is standard
-    output without one final newline, or one field of it as JSON (``json_field``, dotted). Standard error is
-    discarded and nothing of the output is ever put in an error."""
+    output without one final newline, or one field of it as JSON (``json_field``, dotted). Standard error is only
+    matched against a few words meaning "locked"; nothing of either output is ever put in an error. The command
+    gets a minimal environment, then the env file, then the session keys held in memory (``set_link_env``)."""
     import subprocess
 
     command = entry.get("command")
     if not isinstance(command, list) or not command or not all(isinstance(a, str) for a in command):
         raise VaultUnavailable("the link has no command")
     argv = ["/bin/sh", "-c", command[0]] if entry.get("shell") else command
-    env = {k: os.environ[k] for k in _BASE_ENV if k in os.environ}
-    env.setdefault("HOME", os.path.expanduser("~"))
-    env.setdefault("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
-    env_file = Path(entry["env_file"]) if entry.get("env_file") else default_env_file()
-    if env_file is not None:
-        env.update(read_env_file(env_file))
+    env = command_env(entry.get("env_file"))
+    env.update(_link_env)
     try:
-        done = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        done = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               env=env, timeout=LINK_TIMEOUT_S, check=False)
     except FileNotFoundError:
         raise VaultUnavailable(f"the command {argv[0]!r} is not installed in the container") from None
@@ -552,7 +625,11 @@ def run_link(entry: dict) -> str:
         raise VaultUnavailable(f"the command did not answer within {LINK_TIMEOUT_S:.0f} s") from None
     except OSError as e:
         raise VaultUnavailable(f"the command could not run ({e.strerror})") from None
-    if done.returncode != 0:
+    # Standard error is only searched for a few fixed words that mean "locked" (never kept or repeated).
+    locked = any(hint in done.stderr[-4096:].lower() for hint in _LOCKED_HINTS)
+    if done.returncode != 0 or (locked and not done.stdout.strip()):
+        if locked:
+            raise VaultUnavailable("the person's password manager is locked or signed out", locked=True)
         raise VaultUnavailable(f"the command failed (exit status {done.returncode})")
     try:
         out = done.stdout.decode("utf-8")
