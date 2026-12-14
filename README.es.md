@@ -498,8 +498,8 @@ distintos de Claude Code y Codex CLI. Parte por
 
 ## Comentarios
 
-El panel tiene un botón **Comentarios** en la barra de arriba con estos mismos enlaces. Solo abre GitHub en
-una pestaña nueva: TrumanBox no envía nada a ninguna parte.
+La barra de arriba del panel tiene un botón **Dar estrella** y un menú **Comentarios** con estos mismos
+enlaces. Solo abren GitHub en una pestaña nueva: TrumanBox no envía nada a ninguna parte.
 
 - **Algo se rompió:** [abre un issue](https://github.com/NicolasCarrasco/trumanbox/issues/new?template=bug_report.yml).
 - **Una idea:** [Ideas](https://github.com/NicolasCarrasco/trumanbox/discussions/new?category=ideas) en Discussions.

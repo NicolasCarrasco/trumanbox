@@ -476,8 +476,8 @@ Bug reports with a failing case are gold. So are reports from the untested platf
 
 ## Feedback
 
-The panel has a **Feedback** button in its top bar with the same links. It only opens GitHub in a new tab:
-TrumanBox sends nothing anywhere.
+The panel's top bar has a **Star** button and a **Feedback** menu with the same links. They only open GitHub
+in a new tab: TrumanBox sends nothing anywhere.
 
 - **Something broke:** [open an issue](https://github.com/NicolasCarrasco/trumanbox/issues/new?template=bug_report.yml).
 - **An idea:** [Ideas](https://github.com/NicolasCarrasco/trumanbox/discussions/new?category=ideas) in Discussions.
