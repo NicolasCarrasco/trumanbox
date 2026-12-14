@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import importlib
+import inspect
 import json
 import logging
 import os
@@ -330,6 +331,7 @@ class Session:
         self.state: BoxState = gateway.state(box)
         self.filter = CdpFilter(self.state, self.id, box.cdp_port)
         self.filter.on_blocked = self._clear_clipboard
+        self.filter.before_create = self._keep_profile
         self._endpoint: str | None = None
         self._withdraw = lambda: None
         self._child: Child | None = None
@@ -359,6 +361,12 @@ class Session:
                 await clear(self.box)
             except Exception as e:  # noqa: BLE001 - closing the tab is what matters
                 log.warning("%s: could not clear the clipboard: %s", self.box.name, e)
+
+    async def _keep_profile(self) -> None:
+        """Before a new tab: the box's pinned Chrome profile in front (runtime.keep_profile)."""
+        keep = getattr(self.gateway.runtime, "keep_profile", None)
+        if keep is not None and inspect.iscoroutinefunction(keep):
+            await keep(self.box)
 
     def windows(self) -> set[str]:
         return self.state.owned_by(self.id)

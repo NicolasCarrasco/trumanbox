@@ -8,6 +8,18 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 
+- **Chrome profiles: one pinned per box, shown in the panel.** A box's browser can hold several Chrome profiles
+  (Chrome makes one when you sign in to Google and accept "create a profile"). Before, TrumanBox did not choose:
+  agents landed in whichever profile was used last, and opening another profile's window through the viewer
+  moved them there. Now each box pins one (`chrome_profile`): the browser starts with `--profile-directory`, and
+  before an agent opens a tab the pinned profile is brought back to the front (Chrome opens new tabs in the
+  profile of the window used last). When a box has more than one profile its card says which one agents use and
+  lets you pick another (that restarts its browser; logins are kept). `box_info` and the panel's state carry
+  `chrome_profile` (folder, name, signed-in account) and `chrome_profiles`. See
+  [docs/boxes.md](docs/boxes.md#chrome-profiles-and-sync).
+- **Chrome sync off for one box.** **Settings** → **Allow Chrome sync and new profiles** (`chrome_sync`, on by
+  default). Off, that box's browser runs with `--disable-sync` and offers no new profiles (written to the box's own
+  `Local State`: Chrome's policy files are shared by every box). It never signs anyone out of Google.
 - **WebGL in the boxes.** Before, the boxes had no WebGL at all, and some sites (bank logins among them) treated them
   as bots. Now the box's Chromium renders WebGL through ANGLE on Mesa: on the real GPU when the container has one (on
   Linux the installer passes `/dev/dri` when there is one, and the box's screen gets DRI3), in software otherwise
@@ -205,6 +217,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Changed
 
+- **Agents are told which Chrome profile and account they act as.** One line in `box_info`, and the instructions
+  say: never switch Chrome profiles or turn sync on or off; if the account looks wrong, tell the person.
+- **First start after the update pins the profile the box already used.** A box with no pin gets the profile
+  Chrome used last (`Local State`'s `profile.last_used`) if that folder exists, else `Default`; saved in
+  `config.toml`.
 - **A secret request says when and where, and goes after a day.** The box's card shows how long ago an agent asked
   and for which site, with **Dismiss** next to **Store it**; open requests now expire after 24 hours instead of 7
   days. From a real case: a request left open after the person typed the value another way looked, two days later,

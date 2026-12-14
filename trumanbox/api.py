@@ -26,7 +26,8 @@ from urllib.parse import urlsplit
 
 from aiohttp import WSMsgType, web
 
-from . import __version__, activity, alerts, config, handoff, logins, memory, onboarding, runtime, secrets, settings, vault
+from . import (__version__, activity, alerts, config, handoff, logins, memory, onboarding, profiles, runtime, secrets,
+               settings, vault)
 from .config import Config, Box
 
 log = logging.getLogger("trumanbox.api")
@@ -354,6 +355,9 @@ async def _box_state(cfg: Config, box: Box) -> dict:
         "show_pointer": box.show_pointer,
         "pace": box.pace,
         "image_quality": box.image_quality,
+        "chrome_profile": profiles.summary(box),  # the profile agents use (trumanbox/profiles.py)
+        "chrome_profiles": profiles.listing(box),
+        "chrome_sync": box.chrome_sync,
         "site_notes": mem["site_notes"],
         "tokens": _tokens(box.name),
         "memory_mb": memory_used,
@@ -606,6 +610,7 @@ async def start_new(boxes: list[Box]) -> None:
 
 
 MEMORY_KEYS = ("notes", "sites", "site_notes")  # kept in the box's memory.json, not in config.toml
+CHROME_KEYS = ("chrome_profile", "chrome_sync")  # the panel's only: a change restarts the box's browser
 
 
 async def change_box(name: str, changes: dict) -> tuple[Config, Box]:
@@ -669,16 +674,30 @@ async def update_box(request: web.Request) -> web.Response:
     """``PATCH``: change ``purpose``, ``autonomy`` ("ask" or "full"), ``idle_sleep_minutes`` (a number;
     0 never sleeps; null goes back to the installation's default), ``show_pointer`` (true or false),
     ``pace`` ("natural" or "fast"), ``image_quality`` ("low", "normal" or "high"), ``notes`` (text), ``sites`` (list
-    of domains) or ``site_notes`` ({domain: text}). Only the keys sent change."""
+    of domains) or ``site_notes`` ({domain: text}). Only the keys sent change.
+
+    Panel only (agents never get these): ``chrome_profile`` (one of the box's ``chrome_profiles``) and
+    ``chrome_sync`` (true or false). Changing either restarts the box's browser if it is running."""
     _need(request, mutate=True)
     body = await _body(request)
-    allowed = {"purpose", "autonomy", "idle_sleep_minutes", "show_pointer", "pace", "image_quality", *MEMORY_KEYS}
+    allowed = {"purpose", "autonomy", "idle_sleep_minutes", "show_pointer", "pace", "image_quality", *MEMORY_KEYS,
+               *CHROME_KEYS}
     unknown = sorted(set(body) - allowed)
     if unknown or not body:
         return _error(400, f"send any of {', '.join(sorted(allowed))}"
                            + (f"; unknown: {', '.join(unknown)}" if unknown else ""))
-    cfg, box = await change_box(_box(request, config.load()).name, body)
-    return _json({"ok": True, "box": await _box_state(cfg, box)})
+    before = _box(request, config.load())
+    known = {p["dir"] for p in profiles.listing(before)} | {profiles.pinned(before)}
+    if "chrome_profile" in body and body["chrome_profile"] not in known:
+        return _error(400, f"box {before.name} has no Chrome profile {body['chrome_profile']!r}")
+    cfg, box = await change_box(before.name, body)
+    restarted = False
+    if any(key in body and getattr(box, key) != getattr(before, key) for key in CHROME_KEYS):
+        # Only the person (the panel) changes these: agents act in the profile they are given.
+        log.info("%s: Chrome profile %r, sync %s (changed in the panel)", box.name, box.chrome_profile,
+                 "allowed" if box.chrome_sync else "off")
+        restarted = await runtime.restart_browser(box)
+    return _json({"ok": True, "restarted": restarted, "box": await _box_state(cfg, box)})
 
 
 async def delete_box(request: web.Request) -> web.Response:

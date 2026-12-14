@@ -160,7 +160,7 @@ async def test_the_tool_list_carries_every_box_tool_with_a_box_argument(http, fa
     assert "boxes_list" in text and "use that first" in text and "viewer_url" in text and "box_release" in text
     assert "work (Work accounts, autonomy ask)" in text and "personal (Personal accounts, autonomy full)" in text
     assert "wait for their yes" in text and "report what you did" in text, "both rules: autonomy differs per box"
-    assert "Deleting a box" in text and len(text) < 5200  # with the pace and the box memory sections
+    assert "Deleting a box" in text and len(text) < 5300  # with the pace, the box memory and the Chrome profile rule
 
     _, reply = await c.post("tools/list")
     listed = {t["name"]: t for t in reply["result"]["tools"]}
@@ -213,6 +213,9 @@ async def test_boxes_list_shows_everything_and_wakes_nothing(http, fake):  # noq
     info = (await c.tool("box_info", {"box": "personal"}))["data"]
     assert info["box"] == "personal" and info["asleep"] is True and info["state"] == "asleep" and info["session"] is None
     assert info["autonomy"] == "full" and info["viewer_url"].endswith("/viewer/personal")
+    assert info["chrome_profile"] == {"dir": "Default", "name": "Default", "account": "", "sync": False}
+    assert "chrome_profiles" not in info, "only listed when there is more than one"
+    assert info["notes"].startswith('You act as Chrome profile "Default": never switch Chrome profiles')
     assert not (await c.tool("box_release"))["isError"]
     assert fake.calls == [] and not child_pids(), "listing, asking and leaving wake no box"
     assert api.sessions("personal") == [], "asking about a box opens no session in it"
@@ -283,7 +286,8 @@ async def test_update_sleep_and_wake(http, fake):  # noqa: F811
     assert (box.purpose, box.autonomy, box.idle_sleep_minutes) == ("Company mail", "full", 120)
     assert (await c.tool("box_update", {"box": "work", "idle_sleep_minutes": None}))["data"]["updated"]["idle_sleep_minutes"] == 30
     for args in ({"box": "work"}, {"box": "work", "autonomy": "wild"}, {"box": "work", "name": "other"},
-                 {"box": "work", "idle_sleep_minutes": -1}):
+                 {"box": "work", "idle_sleep_minutes": -1}, {"box": "work", "chrome_profile": "Profile 1"},
+                 {"box": "work", "chrome_sync": False}):  # Chrome profile and sync are the person's (panel)
         assert (await c.tool("box_update", args))["code"] == "invalid_arguments", args
     assert (await c.tool("box_update", {"box": "nope", "purpose": "x"}))["code"] == "unknown_box"
 

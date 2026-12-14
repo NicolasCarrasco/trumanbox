@@ -130,7 +130,20 @@ function normBox(raw) {
     seenSites: (raw.seen_sites || []).map((s) => String(s.site)),
     alerts: (raw.alerts || []).map(normAlert), // sensitive actions, newest first
     logins: (raw.logins || []).map((l) => ({ site: String(l.site), state: String(l.state), expires: l.expires || null, why: String(l.why || "") })),
+    // Chrome profiles in the box's browser and the one agents use (absent on an older daemon).
+    chromeProfile: raw.chrome_profile && typeof raw.chrome_profile === "object" ? normProfile(raw.chrome_profile) : null,
+    chromeProfiles: (raw.chrome_profiles || []).map(normProfile),
+    chromeSync: typeof raw.chrome_sync === "boolean" ? raw.chrome_sync : null,
   };
+}
+
+function normProfile(p) {
+  return { dir: String(p.dir || ""), name: String(p.name || p.dir || ""), account: String(p.account || ""), sync: p.sync === true };
+}
+
+/** What a profile is called in the panel: its account if it has one, else its name. */
+export function profileLabel(p) {
+  return p ? p.account || p.name : "";
 }
 
 /** Memory of the whole container: `{usedMb, limitMb, percent, pressurePercent}`, or null on an older daemon. */
@@ -280,7 +293,8 @@ export const api = {
   async createBox(name, purpose) {
     return normSecrets(await request("POST", "/api/boxes", { name, purpose }));
   },
-  /** PATCH /api/boxes/<box>: any of {purpose, autonomy, idle_sleep_minutes, show_pointer, notes, sites}; null resets the idle limit. */
+  /** PATCH /api/boxes/<box>: any of {purpose, autonomy, idle_sleep_minutes, show_pointer, notes, sites, chrome_profile,
+   *  chrome_sync}; null resets the idle limit. The two chrome_* restart the box's browser (logins are kept). */
   updateBox(name, changes) {
     return request("PATCH", `/api/boxes/${enc(name)}`, changes);
   },

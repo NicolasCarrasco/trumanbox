@@ -100,6 +100,32 @@ use natural on signed-in and sensitive sites and fast for local pages, documenta
 pages, and they may switch it themselves, for the box or for one action. Change it in **Settings** on the box's
 card. Details: [MCP.md](MCP.md#natural-pace).
 
+## Chrome profiles and sync
+
+A Chrome **profile** is a separate set of cookies, logins, bookmarks, saved passwords and extensions. One box's
+browser can hold several: Chrome makes a new one when you sign in to Google and accept "create a profile", or
+add a person from the profile menu. Agents always act in exactly one of them.
+
+- **TrumanBox pins one profile per box.** The browser starts with that profile, and before an agent opens a
+  tab TrumanBox brings it back to the front, so opening another profile's window by hand does not move the
+  agents. The first time, the pin is the profile the browser used last (or `Default`), so nothing changes
+  for a box you already had.
+- **See and change it.** When a box has more than one profile, its card says so ("2 Chrome profiles · agents
+  use ana@example.com") and has a menu to pick another. Changing it restarts that box's browser; logins are
+  kept. **Settings** on the card shows the Google account the profile is signed in to Chrome with, if any.
+  Agents read the same thing in `box_info` (`chrome_profile`, `chrome_profiles`) and are told never to switch
+  profiles or turn sync on or off.
+- **Sync is allowed.** Signing in to Chrome and turning on sync brings your bookmarks and saved passwords into
+  the box, and also your **extensions**. An extension can read the pages the agent works on, so a box that
+  syncs runs whatever extensions that account has installed.
+- **Signing in to Google without a second profile.** Signing in on a site (Gmail, YouTube) is enough for that
+  site. If Chrome then offers to "turn on sync" or to "create a profile" for the account and you do not want
+  that, decline: the login stays in the box's current profile.
+- **Turn sync off for a box.** **Settings** → untick **Allow Chrome sync and new profiles**. That box's browser
+  then runs with sync off (`--disable-sync`) and offers no new profiles (the `BrowserAddPersonEnabled` setting,
+  written to that box's own `Local State`). Chrome's policy files would do the same but are shared by every
+  box, so TrumanBox does not use them for this. It never signs anyone out of Google.
+
 ## Token use
 
 What an agent pays to drive a box is mostly page snapshots and images. TrumanBox keeps both small by default

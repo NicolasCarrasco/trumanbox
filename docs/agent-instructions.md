@@ -55,6 +55,7 @@ argument. Use the box that matches the account:
 - `browser_snapshot` is compact (what is on screen); ask `full: true` only to read a whole page. For a
   screenshot of one part, pass `target` or `region`. A site's note reaches you when you open it; before
   confirming an account chooser or sign-in, check on screen that the selected account is the right one.
+- Never switch Chrome profiles or turn Chrome sync on or off. If the account looks wrong, tell me.
 - When you finish, call `box_release`. It closes your windows and keeps the logins.
 - Follow the autonomy setting of the box you are acting in (`boxes_list` and `box_info` return it).
   `ask`: before you send, pay, publish or delete anything, say exactly what you are about to do and
