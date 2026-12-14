@@ -88,6 +88,7 @@ settings.json, panel / config.toml, or default.
 | `screen` | text `WIDTHxHEIGHT` | `"1600x1000"` | yes | `TRUMANBOX_SCREEN` | The size of a box's screen in pixels; the browser window fills it. Applies when the box starts again. |
 | `memory_pressure_percent` | integer 0–100 | `80` | | `TRUMANBOX_MEMORY_PRESSURE_PERCENT` | When the container uses more than this share of its memory, idle boxes go to sleep early. `0` turns this off. |
 | `locale` | `auto` \| `en` \| `es` | `"auto"` | | `TRUMANBOX_LOCALE` | The panel's language when the browser has no saved choice. `auto` follows the browser. |
+| `share_link` | `always` \| `when_needed` \| `never` | `"always"` | | `TRUMANBOX_SHARE_LINK` | Whether agents give you the link to watch. `always`: when an agent starts working in a box it gives you the box's viewer link once, or the wall link (`/#wall` in the panel: every awake box side by side) once it works in several boxes. `when_needed`: only when it needs you there (a sign-in, a code, a decision). `never`: only if you ask. What you tell the agent in the chat wins over this setting. |
 | `update_check` | true/false | `true` | | `TRUMANBOX_UPDATE_CHECK` | Lets the panel ask GitHub, from your browser and at most once a day, whether a newer version exists. GitHub sees your IP and nothing else; the TrumanBox server makes no request. `false` (or `TRUMANBOX_UPDATE_CHECK=0`) stops it; **Check for updates** at the bottom of the panel still works on click. See [updating](updating.md#is-there-a-new-version). |
 | `allow_run_code` | true/false | `false` | | `TRUMANBOX_ALLOW_RUN_CODE` | Offers agents `browser_run_code_unsafe`, which runs code outside the page with the browser's full powers and can reach saved passwords. Leave it off unless you know why you need it. |
 | `agent_allow_pages` | list of texts | `[]` | | `TRUMANBOX_AGENT_ALLOW_PAGES` (comma separated) | Browser pages agents may open on top of the built-in ones (new tab, history, downloads, version), for example `chrome://gpu`. Pages that show saved credentials stay closed to agents whatever you put here. |
@@ -120,7 +121,7 @@ A dotted key in the table, such as `activity.max_mb`, is a nested object in the 
 ### What agents see
 
 `box_info` has a `settings` object with the values for that box that agents are allowed to read: `pace`, `autonomy`,
-`show_pointer`, `image_quality`, `idle_sleep_minutes`, `screen` and `activity.enabled`. Agents can't change settings. The only
+`show_pointer`, `image_quality`, `idle_sleep_minutes`, `screen`, `share_link` and `activity.enabled`. Agents can't change settings. The only
 exception is the box's pace, which an agent may switch (`box_update`) unless you pinned it.
 
 ## Activity log

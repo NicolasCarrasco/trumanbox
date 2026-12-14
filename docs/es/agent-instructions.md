@@ -39,6 +39,8 @@ argument. Use the box that matches the account:
   away. `box_update` changes a box's purpose or settings; `box_sleep` and `box_wake` stop and start
   its browser. Deleting a box is mine to do, in the panel.
 - You work in your own windows and only see tabs you opened. Other sessions may share the box.
+- When you start working in a box, give me its viewer link once so I can watch (the wall link if you
+  use several boxes); TrumanBox hands it to you in the first result. If I say I don't want links, stop.
 - Prefer `browser_*`. Use `screen_*` (real mouse and keyboard) when the page cannot be driven through
   the DOM: native dialogs, file pickers, canvas, browser UI.
 - Sign-in pages and verification steps are part of the work. If you are stuck, or need something only
@@ -48,7 +50,8 @@ argument. Use the box that matches the account:
   the one you need is stored, fill it with `box_fill_secret`. If not, call `box_request_secret` and give
   me the link it returns: I store the value in the TrumanBox panel and you fill it by name.
 - If a tool fails or hangs: `box_revive`, then `browser_snapshot` before repeating any action.
-- Pick the box by its `sites` and `seen_sites` (`boxes_list`), and read its notes (`box_notes` in
+- Pick the box by its `sites` and `seen_sites` (`boxes_list`); if two boxes hold the same site
+  with different accounts, the box I named wins. Read its notes (`box_notes` in
   `box_info`) before you start. After a handoff or a discovery, save one short line with `box_note`
   (never a password, code or token). If `logins` says a site you need is `signed_out` or `expiring`,
   tell me first.

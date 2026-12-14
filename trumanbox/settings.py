@@ -83,6 +83,10 @@ SPEC: tuple[Setting, ...] = (
             "sleep early. 0 turns it off.", minimum=0, maximum=100, env="TRUMANBOX_MEMORY_PRESSURE_PERCENT"),
     Setting("locale", "enum", "auto", "Language of the panel when the browser has no saved choice: auto follows "
             "the browser.", choices=("auto", "en", "es"), env="TRUMANBOX_LOCALE", example="es"),
+    Setting("share_link", "enum", "always", "When an agent starts working in a box, it gives you the link to watch: "
+            "always (the viewer link, or the wall link when it uses several boxes), when_needed (only when it needs "
+            "you: a sign-in, a code, a decision) or never (only if you ask). What you tell the agent in the chat wins.",
+            choices=("always", "when_needed", "never"), env="TRUMANBOX_SHARE_LINK", agent=True, example="when_needed"),
     Setting("update_check", "bool", True, "Let the panel ask GitHub, from your browser and at most once a day, "
             "whether a newer TrumanBox exists. The server itself never calls out.", env="TRUMANBOX_UPDATE_CHECK"),
     Setting("allow_run_code", "bool", False, "Offer agents browser_run_code_unsafe, which runs code outside the "

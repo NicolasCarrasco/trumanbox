@@ -76,7 +76,7 @@ def test_the_panel_knows_when_an_agent_is_working_and_says_everything_in_both_la
         never: isWorking({ busy: false, lastUsed: null }),
         window: WORKING_MS,
         missing: [...en].filter((k) => !es.has(k)).concat([...es].filter((k) => !en.has(k))),
-        has: ["viewer.elsewhere", "viewer.elsewhere.open", "login.forgot.windows", "wall.title", "viewer.zoom.in", "feedback.button", "nudge.text", "update.pill", "update.later", "update.notes", "conf.key.update_check", "conf.desc.update_check", "star.button", "star.hint", "feedback.star"].every((k) => en.has(k)),
+        has: ["viewer.elsewhere", "viewer.elsewhere.open", "login.forgot.windows", "wall.title", "viewer.zoom.in", "feedback.button", "nudge.text", "update.pill", "update.later", "update.notes", "conf.key.update_check", "conf.desc.update_check", "conf.key.share_link", "conf.desc.share_link", "conf.opt.share_link.when_needed", "star.button", "star.hint", "feedback.star"].every((k) => en.has(k)),
       }));
     """
     out = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT, capture_output=True, text=True)

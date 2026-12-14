@@ -230,13 +230,7 @@ def test_after_a_browser_call(boxes, monkeypatch):
     nav = tools._after_browser(s, "browser_navigate", {"url": "https://mail.google.com/mail/u/0/"},
                                result("### Page\n- Page URL: https://mail.google.com/mail/u/0/\n- Page Title: Inbox"))
     assert "mail.google.com" in memory.load(boxes["work"])["visits"], "the page's host is remembered for this box"
-    assert "belongs to box personal" in nav["content"][-1]["text"] and 'use box "personal"' in nav["content"][-1]["text"]
-    own = tools._after_browser(FakeSession(boxes["personal"]), "browser_navigate", {"url": "https://mail.google.com/"},
-                               result("- Page URL: https://mail.google.com/"))
-    assert len(own["content"]) == 1, "no note in the box the site belongs to"
-    scoped = tools._after_browser(FakeSession(boxes["work"], scope=frozenset({"work"})), "browser_navigate",
-                                  {"url": "https://mail.google.com/"}, result("ok"))
-    assert len(scoped["content"]) == 1, "a box token never hears about boxes out of its reach"
+    assert len(nav["content"]) == 1, "the hint about another box's site comes later, after a cookie check (test_share_link)"
 
     tabs = tools._after_browser(s, "browser_tabs", {"action": "list"}, result("- 0: (current) [Inbox](https://x.org)"))
     assert tabs["content"][0]["text"].startswith("Your tabs in box 'work': 1.") and "(current)" in tabs["content"][1]["text"]

@@ -80,8 +80,81 @@ def instructions(box: config.Box) -> str:
     """The server instructions a client reads on connecting, for this box's autonomy setting."""
     autonomy = box.autonomy if box.autonomy in AUTONOMY_RULES else "ask"
     return (_INSTRUCTIONS.format(autonomy=autonomy, rule=AUTONOMY_RULES[autonomy])
-            + "\n" + _box_memory_rules(box) + _secrets_rule([box]) + "\n\n"
+            + "\n" + link_rule() + "\n" + _box_memory_rules(box) + _secrets_rule([box]) + "\n\n"
             + pace.section([box], single=True))
+
+
+# ---------------------------------------------------------------------- the link to watch
+#
+# The person's setting ``share_link`` (settings.py): with "always", the first browser_* or screen_* call of an
+# MCP session in a box carries one line asking the agent to give the person the viewer link (the wall's, once,
+# when the session goes on to a second box). The rule is in the instructions too, but a line in the result
+# is what every model acts on.
+
+LINK_RULES = {
+    "always": ("- Your first call in a box returns its viewer link (the wall's once you use several boxes): give it "
+               "to the person once, so they can watch. If they say they don't want links, stop."),
+    "when_needed": ("- Give the person a box's viewer link when you need them there (a sign-in, a code, a "
+                    "decision), or when they ask for it."),
+    "never": ("- The person does not want viewer links unless they ask: when you need them (a sign-in, a code, a "
+              "decision), say which box and what you need, and give the link only if they ask."),
+}
+
+
+def share_link() -> str:
+    value = settings.get("share_link")
+    return value if value in LINK_RULES else "always"
+
+
+def link_rule() -> str:
+    """The line of the instructions about the viewer link, for the person's setting now."""
+    return LINK_RULES[share_link()]
+
+
+def wall_url(cfg: config.Config) -> str:
+    return f"{cfg.people_url}/#wall"  # the panel's wall: every awake box side by side
+
+
+def _linked(holder: object) -> set:
+    """Boxes whose link this MCP session was already given (and "#wall" once the wall's was)."""
+    return holder.__dict__.setdefault("links_given", set())
+
+
+def link_line(holder: object, box: config.Box, cfg: config.Config | None = None) -> str | None:
+    """The line for the first browser_* or screen_* call of an MCP session (``holder``: the hub session, or the
+    session of a box's own endpoint) in ``box``. None when the person's setting is not "always" or it was said."""
+    if share_link() != "always":
+        return None
+    given = _linked(holder)
+    if box.name in given:
+        return None
+    cfg = cfg or config.load()
+    boxes = sorted(n for n in given if n != "#wall")
+    given.add(box.name)
+    if not boxes:
+        return (f"First time in box '{box.name}' this session: give the person this link once so they can "
+                f"watch: {viewer_url(cfg, box)}")
+    if "#wall" in given:
+        return None
+    given.add("#wall")
+    return (f"You now work in several boxes ({', '.join(boxes + [box.name])}): give the person this link once "
+            f"so they can watch them all: {wall_url(cfg)}")
+
+
+def _share_link(holder: object, session: "Session", name: str, result: dict) -> None:
+    """Add the link line to a successful result. box_view already hands the link over. Never fails the call."""
+    try:
+        if not isinstance(result, dict) or result.get("isError"):
+            return
+        if name == "box_view":
+            _linked(holder).add(session.box.name)
+            return
+        if name.startswith(("browser_", "screen_")):
+            line = link_line(holder, session.box)
+            if line:
+                _add_text(result, line)
+    except Exception:  # noqa: BLE001 - a courtesy line: the result goes out either way
+        log.exception("%s: link line after %s", session.box.name, name)
 
 
 # ---------------------------------------------------------------------- box secrets: instructions
@@ -124,7 +197,7 @@ signed_out or expiring, tell the person first, with the viewer link.
 
 _MEMORY_RULES_HUB = """\
 - Which box for a site: the one whose sites or seen_sites (boxes_list) include it, else whose purpose fits, or \
-ask. Read box_notes (box_info) first; after a handoff or discovery (an SMS code, a hidden setting) save one line \
+ask. Two boxes may hold one site with different accounts: the box the person named wins. Read box_notes (box_info) first; after a handoff or discovery (an SMS code, a hidden setting) save one line \
 with box_note, never a secret. If logins says a site you need is signed_out or expiring, tell the person first.
 - Work in one tab (browser_navigate reuses it); close tabs you are done with.
 {site_rule}
@@ -414,8 +487,9 @@ def viewer_url(cfg: config.Config, box: config.Box) -> str:
 
 # ---------------------------------------------------------------------- dispatch
 
-async def call(session: "Session", name: str, args: dict | None) -> dict:
-    """Run one ``tools/call`` for a session. Always returns a tool result; never raises BoxError."""
+async def call(session: "Session", name: str, args: dict | None, holder: object = None) -> dict:
+    """Run one ``tools/call`` for a session. Always returns a tool result; never raises BoxError. ``holder`` is
+    the MCP session that remembers which links it was given (the hub's; by default, ``session``)."""
     args = args if isinstance(args, dict) else {}
     session.touch()
     session.busy += 1
@@ -427,7 +501,9 @@ async def call(session: "Session", name: str, args: dict | None) -> dict:
                 await vault.prefetch_linked(session.box.name)
             except Exception:  # noqa: BLE001 - the fill will say what is wrong with the link
                 log.exception("%s: fetching linked secrets ahead", session.box.name)
-        return await _run(session, name, args)
+        result = await _run(session, name, args)
+        _share_link(holder if holder is not None else session, session, name, result)
+        return result
     except BoxError as e:
         return error(e)
     except Exception as e:  # noqa: BLE001 - a client must always get an answer
@@ -537,6 +613,14 @@ async def _run(session: "Session", name: str, args: dict) -> dict:
         _submit_after_fill(session, name, args, result)
         await _scrub_named_files(session, result, started, args.get("filename"))
         result = _after_browser(session, name, args, await _mask_password_fields(session, name, result))
+        if name == "browser_navigate" and isinstance(result, dict) and not result.get("isError"):
+            try:
+                hint = await _owner_hint(session, args.get("url", ""))
+            except Exception:  # noqa: BLE001 - a hint only
+                log.exception("%s: owner hint", session.box.name)
+                hint = None
+            if hint:
+                _add_text(result, hint)
         _note_page_site(session, name, args, result)
         if paced.get("sharing") and isinstance(result, dict) and not result.get("isError"):
             site = pace.site_of(args.get("url")) if name == "browser_navigate" else getattr(session, "page_site", "")
@@ -1445,9 +1529,24 @@ def _add_text(result: dict, text: str, first: bool = False) -> None:
     content.insert(0 if first else len(content), {"type": "text", "text": text})
 
 
-def _owner_hint(session: "Session", url: str) -> str | None:
-    """When the page just opened belongs to another box (by its sites), say so: the agent may be signed in
-    as the wrong account, or not at all."""
+OWNER_CHECK_S = 3.0  # how long the hint below waits for the box's cookies
+
+
+async def _signed_in_here(session: "Session", host: str) -> bool | None:
+    """Does this box's browser hold a sign-in for ``host`` right now (its cookies, as logins.judge reads them)?
+    None when it cannot tell."""
+    try:
+        cookies = await asyncio.wait_for(logins.read_browser(session.box.cdp_port), OWNER_CHECK_S)
+    except Exception:  # noqa: BLE001 - no answer is "cannot tell"
+        return None
+    return logins.judge(host, cookies).get("signed_in")
+
+
+async def _owner_hint(session: "Session", url: str) -> str | None:
+    """When the page just opened is listed by another box (its sites), mention it once per session, as a hint:
+    the agent may have meant that box's account. Nothing when this box lists the site too, learned a sign-in
+    there (seen_sites), or holds one now: shared sites (google.com, microsoft) often live in several boxes, one
+    account each, and the box the agent chose is then the right one."""
     host = memory.host_of(url) if isinstance(url, str) else None
     if host is None:
         return None
@@ -1455,10 +1554,24 @@ def _owner_hint(session: "Session", url: str) -> str | None:
     boxes = {n: b for n, b in config.load().boxes.items() if scope is None or n in scope}
     memories = {n: memory.load(b) for n, b in boxes.items()}
     owners = memory.owner_of(host, memories)
-    if not owners or session.box.name in owners:
+    here = session.box.name
+    if not owners or here in owners:
         return None
-    return (f"Note from TrumanBox: {host} belongs to box {' / '.join(owners)} (its sites), not to "
-            f"'{session.box.name}'. If you need the signed-in account, use box \"{owners[0]}\" instead.")
+    mine = memories.get(here) or memory.load(session.box)
+    if any(memory.covers(x["site"], host) for x in memory.seen_sites(mine, memory.VISITS_KEPT)):
+        return None
+    listed = [x for x in memories[owners[0]]["sites"] if memory.covers(x, host)]
+    site = listed[0] if listed else host
+    shown = session.__dict__.setdefault("owner_hints_shown", set())
+    if site in shown:
+        return None
+    shown.add(site)  # said (or found signed in here) once per session
+    if await _signed_in_here(session, host):
+        return None
+    also = " / ".join(f'"{n}"' for n in owners)
+    return (f"Hint from TrumanBox: box {also} also lists {site} among its sites, and box '{here}' shows no "
+            f"sign-in there. If you meant that account, use that box; if the person chose '{here}' for this, "
+            f"carry on here.")
 
 
 # ---------------------------------------------------------------------- files Playwright writes
@@ -1631,7 +1744,7 @@ def _note_page_site(session: "Session", name: str, args: dict, result: dict) -> 
 
 def _after_browser(session: "Session", name: str, args: dict, result: dict) -> dict:
     """What TrumanBox adds to a successful browser_* result: the host is remembered for this box
-    (seen_sites), a page that belongs to another box is pointed out, browser_tabs says whose tabs it lists,
+    (seen_sites), browser_tabs says whose tabs it lists,
     and a session with too many tabs is told to close some. Never fails the call."""
     if not isinstance(result, dict) or result.get("isError"):
         return result
@@ -1642,10 +1755,6 @@ def _after_browser(session: "Session", name: str, args: dict, result: dict) -> d
         for url in urls:
             memory.record_visit(session.box, url)
         _site_notes(session, result, urls)
-        if name == "browser_navigate":
-            hint = _owner_hint(session, args.get("url", ""))
-            if hint:
-                _add_text(result, hint)
         mine = len(session.windows())
         if name == "browser_tabs":
             _add_text(result, f"Your tabs in box '{session.box.name}': {mine}. Other sessions' tabs are not "
@@ -1733,7 +1842,7 @@ def hub_instructions(cfg: config.Config, scope: frozenset | None = None) -> str:
             for b in boxes) + ". "
             if boxes else "None of the boxes this connection's token was made for exists right now. ")
         return (_HUB_INSTRUCTIONS.format(boxes=_MEMORY_RULES_HUB + listing + _SCOPED_NOTE)
-                + _secrets_rule(boxes) + "\n\n" + pace.section(boxes))
+                + "\n" + link_rule() + _secrets_rule(boxes) + "\n\n" + pace.section(boxes))
     if not boxes:
         listing = ("There are no boxes yet: call box_create (name, purpose) to make the first one. Until then "
                    "only the management tools are listed; the browser_* and screen_* tools appear when a box "
@@ -1742,7 +1851,8 @@ def hub_instructions(cfg: config.Config, scope: frozenset | None = None) -> str:
         listing = _MEMORY_RULES_HUB + "Boxes right now (boxes_list has the current state): " + "; ".join(
             f"{b.name} ({b.purpose or 'no purpose set'}, autonomy {b.autonomy}{_memory_listing(b)})"
             for b in boxes) + "."
-    return _HUB_INSTRUCTIONS.format(boxes=listing) + _secrets_rule(boxes) + "\n\n" + pace.section(boxes)
+    return (_HUB_INSTRUCTIONS.format(boxes=listing) + "\n" + link_rule() + _secrets_rule(boxes) + "\n\n"
+            + pace.section(boxes))
 
 
 _BOX_ARG = {"type": "string", "description": "Name of the box to act in, as listed by boxes_list."}
@@ -1882,7 +1992,7 @@ async def hub_call(hub: "HubSession", name: str, args: dict | None) -> dict:
             return request_secret(box, args)  # nor does asking the person for one
         if name == "box_handoff_status":
             return await handoff_status(box, args)  # nor does reading the person's answer
-        return await call(hub.session(box), name, args)
+        return await call(hub.session(box), name, args, holder=hub)
     except BoxError as e:
         return error(e)
     except asyncio.CancelledError:
