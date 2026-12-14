@@ -41,9 +41,14 @@ Start a new session of your agent afterwards if the tools changed.
 
 ## Is there a new version?
 
-TrumanBox never calls out, so it does not check by itself. `trumanbox status`, `/api/health` and the agent's
-`boxes_list` say which version is running. In the panel, **Check for updates** (at the bottom) asks GitHub for
-the latest release from your browser, only when you click it.
+The panel tells you. At most once a day, when you open it, your browser asks GitHub for the latest release;
+if it is newer than yours, a small **v0.X.Y available** button appears in the top bar, with what's new and the
+command to update. **Remind me later** hides that version for 7 days. GitHub sees your IP address and nothing
+else (no cookies, no referrer, nothing about your boxes), and the TrumanBox server itself makes no request.
+
+To turn it off, set `"update_check": false` in [settings](settings.md) (or `TRUMANBOX_UPDATE_CHECK=0` on the
+container). **Check for updates** at the bottom of the panel still asks GitHub, only when you click it.
+`trumanbox status`, `/api/health` and the agent's `boxes_list` say which version is running.
 
 ## Pin a version
 

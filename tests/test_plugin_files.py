@@ -76,7 +76,7 @@ def test_the_panel_knows_when_an_agent_is_working_and_says_everything_in_both_la
         never: isWorking({ busy: false, lastUsed: null }),
         window: WORKING_MS,
         missing: [...en].filter((k) => !es.has(k)).concat([...es].filter((k) => !en.has(k))),
-        has: ["viewer.elsewhere", "viewer.elsewhere.open", "login.forgot.windows", "wall.title", "viewer.zoom.in", "feedback.button", "nudge.text"].every((k) => en.has(k)),
+        has: ["viewer.elsewhere", "viewer.elsewhere.open", "login.forgot.windows", "wall.title", "viewer.zoom.in", "feedback.button", "nudge.text", "update.pill", "update.later", "update.notes", "conf.key.update_check", "conf.desc.update_check"].every((k) => en.has(k)),
       }));
     """
     out = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT, capture_output=True, text=True)
@@ -96,3 +96,14 @@ def test_the_feedback_menu_only_links_to_the_repo_and_prefills_a_real_field():
     assert 'target: "_blank", rel: "noopener noreferrer"' in js
     form = (ROOT / ".github/ISSUE_TEMPLATE/bug_report.yml").read_text()
     assert 'template: "bug_report.yml"' in js and "id: version" in form and 'q.set("version"' in js
+
+
+def test_only_the_panel_looks_for_new_versions_and_without_cookies_or_referrer():
+    """The update check runs in the person's browser (web/app.js), honours update_check and sends nothing of ours."""
+    js = (ROOT / "trumanbox/web/app.js").read_text()
+    calls = re.findall(r"fetch\(([^;]+)", js)
+    assert len(calls) == 1 and "RELEASES" in calls[0], calls
+    assert 'credentials: "omit"' in calls[0] and 'referrerPolicy: "no-referrer"' in calls[0]
+    assert "autoCheck(result.state.updateCheck)" in js and "if (!enabled" in js
+    for path in (ROOT / "trumanbox").rglob("*.py"):
+        assert "api.github.com" not in path.read_text(), f"{path}: the server never calls out"

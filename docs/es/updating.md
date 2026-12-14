@@ -42,9 +42,15 @@ Después abre una sesión nueva de tu agente si las herramientas cambiaron.
 
 ## ¿Hay una versión nueva?
 
-TrumanBox nunca se conecta hacia afuera, así que no lo revisa por su cuenta. `trumanbox status`, `/api/health`
-y el `boxes_list` del agente dicen qué versión está corriendo. En el panel, **Buscar actualizaciones** (abajo)
-le pregunta a GitHub por la última versión desde tu navegador, solo cuando haces clic.
+El panel te avisa. Como mucho una vez al día, cuando lo abres, tu navegador le pregunta a GitHub por la última
+versión; si es más nueva que la tuya, aparece un botón discreto **v0.X.Y disponible** en la barra de arriba, con
+las novedades y el comando para actualizar. **Recordármelo después** esconde esa versión por 7 días. GitHub ve
+tu dirección IP y nada más (sin cookies, sin referrer, nada de tus boxes), y el servidor de TrumanBox no hace
+ninguna petición.
+
+Para apagarlo, pon `"update_check": false` en los [ajustes](settings.md) (o `TRUMANBOX_UPDATE_CHECK=0` en el
+contenedor). **Buscar actualizaciones**, abajo en el panel, sigue preguntándole a GitHub, solo cuando haces clic.
+`trumanbox status`, `/api/health` y el `boxes_list` del agente dicen qué versión está corriendo.
 
 ## Fijar una versión
 

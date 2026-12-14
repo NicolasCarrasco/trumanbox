@@ -85,8 +85,9 @@ supplier portal asks for a code, you open the link on your phone and type it.
 - **Always on, light when idle.** Boxes are supervised and revive themselves. A box nobody has used for
   30 minutes goes to sleep (about 434 MB down to about 15 MB) and wakes in about half a second on the next use.
 - **Yours, and private.** One container on your own computer or server. Your logins and files stay there:
-  TrumanBox itself sends nothing out. Localhost only by default, no cloud account, no telemetry, and every line
-  is open to read.
+  TrumanBox itself sends nothing out (the panel only asks GitHub, from your browser and once a day, whether
+  there is a new version; [it can be turned off](docs/updating.md#is-there-a-new-version)). Localhost only by
+  default, no cloud account, no telemetry, and every line is open to read.
 
 ## One box per profile
 
@@ -401,7 +402,8 @@ issue.
 
 **Is this a browser in the cloud?**
 No. It runs on your machine or your server, and TrumanBox itself contacts nobody: no account to create, no
-telemetry. What an agent reads in a box goes to that agent's model, like anything else it reads.
+telemetry. Only the panel, from your browser, asks GitHub once a day whether there is a new version (you can
+turn that off). What an agent reads in a box goes to that agent's model, like anything else it reads.
 
 **Chromium or Chrome?**
 Chromium by default: Debian's `chromium` package, an ordinary build. Google Chrome is optional (add it to the

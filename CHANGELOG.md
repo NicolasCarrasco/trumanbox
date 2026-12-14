@@ -8,6 +8,10 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 
+- **The panel says when a new version is out.** Once a day at most, your browser asks GitHub for the latest
+  release (no cookies, no referrer; the server makes no request). If it is newer, a small **v0.X.Y available**
+  button appears in the top bar, opening what's new and the command to update; **Remind me later** hides that
+  version for 7 days. Turn it off with `"update_check": false` in settings.json or `TRUMANBOX_UPDATE_CHECK=0`.
 - **Handoffs that read right and finish on their own.** From a real use: the person tapped Done before doing the
   step, a check followed by a password needed a second link, and the agent had to keep asking for the answer.
   A `takeover` link now opens the box's screen directly, with the request on top (in up to two lines) and

@@ -2282,6 +2282,27 @@ li.is-working .session-state {
   color: var(--accent-ink);
 }
 
+/* ---------- update notice ---------- */
+
+/* A newer release on GitHub (app.js, autoCheck): a quiet pill in the top bar, icon only on narrow screens. */
+.update-pill {
+  position: relative;
+  border-color: var(--accent-ink);
+  color: var(--accent-ink);
+}
+
+.update-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--header-bg);
+  border-radius: 50%;
+  background: var(--accent-ink);
+  box-sizing: content-box;
+}
+
 /* ---------- feedback ---------- */
 
 .fb {

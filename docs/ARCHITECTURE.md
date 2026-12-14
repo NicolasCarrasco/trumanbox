@@ -120,7 +120,10 @@ copies `config.toml` to `config.toml.bak-<old>`, runs the missing steps and writ
 without the number is schema 0). Data with a higher number than the code knows is never touched: the daemon
 logs why and exits with code 78. Updating is running the installer again (`docs/updating.md`): it pulls the
 image and makes the container again on the same volume. The server never calls out to look for versions; the
-panel's "Check for updates" asks GitHub's releases API from the person's browser, on click.
+panel asks GitHub's releases API from the person's browser (`credentials: "omit"`, no referrer): when the page
+loads, at most once per 24 hours (answer cached in `localStorage`), unless the setting `update_check` is false,
+and on every click of "Check for updates". A newer release shows a pill in the top bar; "Remind me later"
+hides that version for 7 days in that browser.
 
 ## The agent's pointer
 

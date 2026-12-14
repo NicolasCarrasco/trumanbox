@@ -89,8 +89,9 @@ teléfono y lo escribes.
   hace 30 minutos se duerme (de cerca de 434 MB a cerca de 15 MB) y despierta en cerca de medio segundo al
   siguiente uso.
 - **Tuyo, y privado.** Un contenedor en tu propio computador o servidor. Tus sesiones y archivos se quedan ahí:
-  TrumanBox no envía nada hacia afuera. Solo en localhost por defecto, sin cuenta en la nube, sin telemetría, y
-  cada línea se puede leer.
+  TrumanBox no envía nada hacia afuera (solo el panel le pregunta a GitHub, desde tu navegador y una vez al día,
+  si hay una versión nueva; [se puede apagar](docs/es/updating.md#hay-una-versión-nueva)). Solo en localhost por
+  defecto, sin cuenta en la nube, sin telemetría, y cada línea se puede leer.
 
 ## Una box por perfil
 
@@ -420,7 +421,8 @@ issue.
 
 **¿Es un navegador en la nube?**
 No. Corre en tu máquina o en tu servidor, y TrumanBox no se comunica con nadie: no hay cuenta que crear ni
-telemetría. Lo que un agente lee en una box llega al modelo de ese agente, como cualquier otra cosa que lea.
+telemetría. Solo el panel, desde tu navegador, le pregunta a GitHub una vez al día si hay una versión nueva (se
+puede apagar). Lo que un agente lee en una box llega al modelo de ese agente, como cualquier otra cosa que lea.
 
 **¿Chromium o Chrome?**
 Chromium por defecto: el paquete `chromium` de Debian, una compilación común. Google Chrome es opcional

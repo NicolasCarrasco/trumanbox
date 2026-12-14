@@ -561,7 +561,7 @@ async def state(request: web.Request) -> web.Response:
                   "public_port": cfg.public_port, "public_url": cfg.public_url, "people_url": cfg.people_url,
                   "password_generated": secrets.password_generated(), "onboarding": onboarding.state(),
                   "public_rdp_base": cfg.public_rdp_base, "idle_sleep_minutes": cfg.idle_sleep_minutes,
-                  "locale": settings.get("locale"),
+                  "locale": settings.get("locale"), "update_check": settings.get("update_check"),
                   "memory_mb": round(sum(used), 1) if used else None,
                   "memory": {**runtime.container_memory(), "pressure_percent": cfg.memory_pressure_percent},
                   # what agents asked the person to store (box_request_secret): for the panel only

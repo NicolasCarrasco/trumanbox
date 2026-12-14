@@ -164,6 +164,7 @@ function normState(raw) {
     handoffs: (raw.handoffs || []).map(normHandoff), // agents asking the person for an approval, a code or a turn
     vault: normVaultStatus(raw.vault), // null on a daemon without box secrets
     locale: raw.locale === "en" || raw.locale === "es" ? raw.locale : "auto", // settings.json "locale"
+    updateCheck: raw.update_check !== false, // settings.json "update_check": the panel's daily look at GitHub
     boxes,
   };
 }

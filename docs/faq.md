@@ -38,7 +38,8 @@ browser. When a site asks for a code, you type it from your phone and the agent 
 
 No. TrumanBox runs on your machine or your server, and TrumanBox itself contacts nobody: no account, no
 telemetry. The only traffic is what the browsers in your boxes do, plus your agents talking to their model
-provider as they always do. Screenshots and page contents an agent reads go to that agent's model, like anything else it reads.
+provider as they always do, plus the panel asking GitHub from your browser, once a day, whether there is a new
+version ([it can be turned off](updating.md#is-there-a-new-version)). Screenshots and page contents an agent reads go to that agent's model, like anything else it reads.
 
 ## Which agents work with it?
 
