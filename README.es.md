@@ -5,8 +5,8 @@
 <h1 align="center">TrumanBox</h1>
 
 <p align="center"><strong>Tu agente de IA, con su propio computador.</strong><br>
-Muchos escritorios aislados y con sesión iniciada en una sola máquina, un endpoint MCP para cualquier agente,<br>
-y tú entras solo cuando un sitio pide un código. De código abierto.</p>
+Muchos escritorios aislados y con sesión iniciada en una sola máquina, un endpoint MCP para agentes compatibles con MCP,<br>
+y tú puedes mirar, aprobar un pedido o tomar el control. De código abierto.</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="Licencia: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
@@ -36,32 +36,33 @@ Chromium de verdad, sesiones guardadas y una carpeta de descargas. Los agentes l
 [MCP](https://modelcontextprotocol.io). Tú miras esa misma pantalla, o la tomas, desde un visor web o desde un
 cliente de escritorio remoto común.
 
-Piénsalo como un hipervisor, pero de navegadores para agentes: una capa que corre muchas boxes lado a lado,
-mantiene separadas las sesiones de cada una, duerme las que no se usan y las despierta cuando se necesitan. Es
-una analogía, no son máquinas virtuales: cada box es un usuario Linux con su propia pantalla y su Chromium,
-dentro de un solo contenedor.
+Cada box es un usuario Linux con su propia pantalla y su Chromium, dentro de un solo contenedor. TrumanBox
+corre muchas boxes lado a lado, mantiene separadas las sesiones de cada una, duerme las que no se usan y las
+despierta cuando se necesitan.
 
 TrumanBox no trae un agente propio. Se suma al que ya usas, como Claude Code o Codex.
 
 ## Hecho para tus cuentas de verdad
 
-- **Las claves no pasan por el chat.** Cada box guarda las suyas, amarradas a su sitio. El agente pide una por
-  su nombre, la box la escribe y el agente nunca la ve.
-- **Tu propia conexión.** Corre en tu máquina o tu servidor, así que los sitios ven tu conexión de siempre, no
-  la IP de un servicio de navegadores en la nube.
-- **Los códigos de verificación llegan a ti.** Un enlace abre la pantalla de la box en tu teléfono: escribes el
-  código, tocas Listo y el agente sigue. El código nunca pasa por el chat.
-- **Tareas delicadas, con tu sí.** En *ask*, el agente tiene la instrucción de esperar tu sí antes de pagar o
-  enviar, y nunca ve las claves. Por eso le puedes pasar el banco, los impuestos o la cuenta de un cliente.
+- **Las claves no pasan por el chat.** Cada box guarda las suyas, amarradas a su sitio. El agente pide una
+  clave guardada por su nombre y la box la escribe; los resultados de las herramientas muestran un marcador, no
+  el valor. Una captura de pantalla igual puede mostrarla si la página la deja a la vista.
+- **Tu propia conexión.** Corre en tu máquina o tu servidor, y las boxes salen por la red de esa máquina, no
+  por un servicio de navegadores en la nube.
+- **Escribe los códigos de verificación desde tu teléfono.** Te llega un enlace a la pantalla de la box:
+  escribes el código, tocas Listo y el agente sigue. El código nunca pasa por el chat.
+- **Tareas delicadas, con tu sí.** En modo `ask`, el agente tiene la instrucción de esperar tu sí antes de
+  pagar, enviar o borrar. Es una instrucción al agente, no un candado.
 
 ## Nuevo en 0.3.0
 
-- **Claves por box:** guardadas en la box, amarradas a su sitio, el agente las usa por nombre y nunca las ve.
-- **Enlace de traspaso:** abre la pantalla de la box en tu teléfono, con el pedido arriba y un botón Listo.
+- **Claves por box** y el **enlace de traspaso** con su botón Listo, los dos descritos arriba.
 - **Tokens por box:** cada agente con un token que llega solo a sus boxes.
-- **WebGL con la GPU real** (Linux; por software en lo demás): los sitios que lo piden, bancos incluidos, ya funcionan.
+- **WebGL con la GPU del equipo** (Linux; por software en lo demás): los sitios que exigen WebGL, algunos bancos entre ellos, ahora cargan.
 - **Un perfil de Chrome por box:** sus propios marcadores y una identidad por box.
-- **Cerca de 92 % menos tokens** por tarea, y `?tools=browser|screen` para cargar solo las herramientas que usas.
+- **Muchos menos tokens por página leída:** en una prueba de 27 llamadas sobre cinco páginas públicas, los
+  tokens bajaron de cerca de 500.000 a 39.000 (71 % menos sin un artículo de Wikipedia muy largo;
+  [detalle](docs/es/boxes.md#uso-de-tokens)). Y `?tools=browser|screen` carga solo las herramientas que usas.
 - **Las ventanas quedan abiertas** mientras terminas un paso que el agente te pasó.
 
 Todo está en el [CHANGELOG](CHANGELOG.md) y en las [notas de la versión](https://github.com/NicolasCarrasco/trumanbox/releases/tag/v0.3.0).
@@ -72,8 +73,7 @@ correos se leen.
 
 <p align="center"><img src="site/assets/truman-boxes.gif" alt="Un robot trabaja dentro de su propia caja, una persona mira desde afuera y alguien se asoma desde una caja aún más grande" width="560"></p>
 
-Cada agente vive en su propia caja: su pantalla, sus sesiones, su mundo. Tú miras desde afuera y entras cuando
-levanta la mano. Y quién sabe quién está mirando tu caja.
+Tú miras desde afuera y entras cuando el agente levanta la mano.
 
 ## Para quién es
 
@@ -85,9 +85,8 @@ iniciada y separadas entre sí, sin ceder tu propia pantalla.
 
 Lo que tienes acá y un navegador incorporado no te da:
 
-- **Cuentas separadas, lado a lado.** Trabajo, personal y cada cliente viven en boxes distintas. Un agente en
-  una no llega a las otras.
-- **Pestañas con dueño.** Varios agentes comparten una box sin ver ni cerrar las pestañas del otro.
+- **Cuentas separadas, lado a lado.** Trabajo, personal y cada cliente viven en boxes distintas. A qué llega un
+  agente depende de su token: con un token por box, solo a esa box; el token de la instalación llega a todas.
 - **Un escritorio completo, no una pestaña.** Mouse y teclado reales en una pantalla real, carpeta de
   descargas y escritorio remoto (RDP) para ti.
 - **No vive en tu notebook.** Ponlo en un servidor y las boxes siguen encendidas, con la sesión iniciada,

@@ -5,8 +5,8 @@
 <h1 align="center">TrumanBox</h1>
 
 <p align="center"><strong>Your AI agent, with its own computer.</strong><br>
-Many isolated, signed-in desktops on one server, one MCP endpoint for any agent,<br>
-and you step in only when a site asks for a code. Open source.</p>
+Many isolated, signed-in desktops on one server, one MCP endpoint for MCP-compatible agents,<br>
+and you can watch, approve a request, or take over. Open source.</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
@@ -35,31 +35,32 @@ A **box** is a small, real computer on your own machine: a screen, a real keyboa
 saved logins and a downloads folder. Agents drive it over [MCP](https://modelcontextprotocol.io). You watch the
 same screen, or take it, through a web viewer or a normal remote desktop client.
 
-Think of it as a hypervisor, but for agent browsers: one layer that runs many boxes side by side, keeps each
-one's logins apart, puts idle ones to sleep and wakes them on demand. It is an analogy, not virtual machines:
-each box is a Linux user with its own display and Chromium, inside a single container.
+Each box is a Linux user with its own display and Chromium, inside a single container. TrumanBox runs many
+boxes side by side, keeps each one's logins apart, puts idle ones to sleep and wakes them on demand.
 
 TrumanBox brings no agent of its own. It plugs into the one you already use, such as Claude Code or Codex.
 
 ## Built for your real accounts
 
-- **Passwords stay out of the chat.** Each box keeps its own, tied to its site. The agent asks for one by name,
-  the box types it, and the agent never sees it.
-- **Your own connection.** It runs on your machine or server, so sites see your usual connection, not a cloud
-  browser service's IP.
-- **Verification codes come to you.** A link opens the box's screen on your phone: you type the code, tap Done,
-  and the agent carries on. The code never goes through the chat.
-- **Delicate tasks, with your yes.** On *ask*, the agent is told to wait for your yes before it pays or sends,
-  and it never sees the passwords. That is what lets you hand it the bank, your taxes or a client's account.
+- **Passwords stay out of the chat.** Each box keeps its own, tied to its site. The agent asks for a saved
+  password by name and the box types it; tool results show a placeholder, not the value. Screenshots can still
+  show it if the page displays it.
+- **Your own connection.** It runs on your machine or server, and the boxes go out through that machine's
+  network, not through a cloud browser service.
+- **Enter verification codes from your phone.** You get a link to the box's screen: you type the code, tap
+  Done, and the agent carries on. The code never goes through the chat.
+- **Delicate tasks, with your yes.** In `ask` mode the agent is told to wait for your yes before paying, sending
+  or deleting. It is an instruction to the agent, not a lock.
 
 ## New in 0.3.0
 
-- **Passwords per box:** stored in the box, tied to their site, filled by name, never shown to the agent.
-- **Handoff link:** opens the box's screen on your phone, with the request on top and a Done button.
+- **Passwords per box** and the **handoff link** with a Done button, both described above.
 - **Per-box tokens:** give each agent a token that reaches only its boxes.
-- **WebGL on the real GPU** (Linux; software elsewhere): sites that need it, banks among them, now work.
+- **WebGL on the host GPU** (Linux; software elsewhere): sites that require WebGL, some banks among them, now load.
 - **One Chrome profile per box:** its own bookmarks and one identity per box.
-- **About 92 % fewer tokens** per task, and `?tools=browser|screen` to load only the tools you use.
+- **Far fewer tokens per page read:** in a test of 27 calls on five public pages, tokens went from about
+  500,000 to 39,000 (71 % less without one very long Wikipedia article; [details](docs/boxes.md#token-use)).
+  And `?tools=browser|screen` loads only the tools you use.
 - **Windows stay open** while you finish a step the agent handed you.
 
 Everything is in the [CHANGELOG](CHANGELOG.md) and the [release notes](https://github.com/NicolasCarrasco/trumanbox/releases/tag/v0.3.0).
@@ -70,8 +71,7 @@ emails are read.
 
 <p align="center"><img src="site/assets/truman-boxes.gif" alt="A robot works inside its own box, a person watches from outside, and someone peeks in from an even bigger box" width="560"></p>
 
-Every agent lives in its own box: its own screen, its own logins, its own world. You watch from outside and
-step in when it raises its hand. And who knows who is watching your box.
+You watch from outside and step in when the agent raises its hand.
 
 ## Who it is for
 
@@ -83,9 +83,8 @@ apart from each other, without giving up your own screen.
 
 What you get here that a built-in browser does not give you:
 
-- **Separate accounts, side by side.** Work, personal and each client live in different boxes. An agent in one
-  cannot reach the others.
-- **Tabs with an owner.** Several agents share a box without seeing or closing each other's tabs.
+- **Separate accounts, side by side.** Work, personal and each client live in different boxes. What an agent
+  reaches depends on its token: with a per-box token, only that box; the installation token reaches all of them.
 - **A whole desktop, not a tab.** Real mouse and keyboard on a real screen, a downloads folder, and remote
   desktop (RDP) for you.
 - **It does not live on your laptop.** Put it on a server and the boxes stay on, signed in, when you close the
