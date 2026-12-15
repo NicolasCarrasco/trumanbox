@@ -66,10 +66,10 @@ container). **Check for updates** at the bottom of the panel still asks GitHub, 
 The installer uses `:latest`. To stay on one version, name it:
 
 ```bash
-TRUMANBOX_IMAGE=ghcr.io/nicolascarrasco/trumanbox:0.3.0 sh install.sh
+TRUMANBOX_IMAGE=ghcr.io/nicolascarrasco/trumanbox:0.3.1 sh install.sh
 ```
 
-(PowerShell: `$env:TRUMANBOX_IMAGE = "ghcr.io/nicolascarrasco/trumanbox:0.3.0"` before the line.)
+(PowerShell: `$env:TRUMANBOX_IMAGE = "ghcr.io/nicolascarrasco/trumanbox:0.3.1"` before the line.)
 
 ## Go back to the previous version
 
