@@ -43,6 +43,31 @@ dentro de un solo contenedor.
 
 TrumanBox no trae un agente propio. Se suma al que ya usas, como Claude Code o Codex.
 
+## Hecho para tus cuentas de verdad
+
+- **Las claves no pasan por el chat.** Cada box guarda las suyas, amarradas a su sitio. El agente pide una por
+  su nombre, la box la escribe y el agente nunca la ve.
+- **Tu propia conexión.** Corre en tu máquina o tu servidor, así que los sitios ven tu conexión de siempre, no
+  la IP de un servicio de navegadores en la nube.
+- **Los códigos de verificación llegan a ti.** Un enlace abre la pantalla de la box en tu teléfono: escribes el
+  código, tocas Listo y el agente sigue. El código nunca pasa por el chat.
+- **Tareas delicadas, con tu sí.** En *ask*, el agente tiene la instrucción de esperar tu sí antes de pagar o
+  enviar, y nunca ve las claves. Por eso le puedes pasar el banco, los impuestos o la cuenta de un cliente.
+
+## Nuevo en 0.3.0
+
+- **Claves por box:** guardadas en la box, amarradas a su sitio, el agente las usa por nombre y nunca las ve.
+- **Enlace de traspaso:** abre la pantalla de la box en tu teléfono, con el pedido arriba y un botón Listo.
+- **Tokens por box:** cada agente con un token que llega solo a sus boxes.
+- **WebGL con la GPU real** (Linux; por software en lo demás): los sitios que lo piden, bancos incluidos, ya funcionan.
+- **Un perfil de Chrome por box:** sus propios marcadores y una identidad por box.
+- **Cerca de 92 % menos tokens** por tarea, y `?tools=browser|screen` para cargar solo las herramientas que usas.
+- **Las ventanas quedan abiertas** mientras terminas un paso que el agente te pasó.
+
+Todo está en el [CHANGELOG](CHANGELOG.md) y en las [notas de la versión](https://github.com/NicolasCarrasco/trumanbox/releases/tag/v0.3.0).
+Casi todo salió de quienes lo probaron y escribieron, y de usarlo a diario. Sigan escribiendo: los issues y
+correos se leen.
+
 ## La idea
 
 <p align="center"><img src="site/assets/truman-boxes.gif" alt="Un robot trabaja dentro de su propia caja, una persona mira desde afuera y alguien se asoma desde una caja aún más grande" width="560"></p>
@@ -83,8 +108,6 @@ teléfono y lo escribes.
   sesión queda guardada en tu disco y la semana siguiente sigue ahí.
 - **Dos formas de manejarlo.** Control rápido a nivel de página con las herramientas de Playwright (`browser_*`),
   o mouse y teclado reales sobre la pantalla (`screen_*`) para lo que la estructura de la página no alcanza.
-- **Una persona a un clic.** Cuando un paso te necesita (una contraseña, un código en tu teléfono, un captcha
-  que el agente no logra pasar), te entrega la pantalla. Entras por el visor web o por RDP, y el agente sigue.
 - **Varios agentes por box, sin pisarse.** Cada sesión de agente trabaja en sus propias ventanas y no puede ver
   ni tocar las pestañas de otra. Las ventanas emergentes son de quien las abrió.
 - **Siempre encendido, liviano sin uso.** Las boxes se supervisan y se reviven solas. Una box que nadie usa
@@ -179,7 +202,11 @@ primeras boxes, y el panel muestra el comando que conecta tu agente.
    reinicio.
 
 Qué hace cada opción, el sandbox y los comandos del día a día: [docs/es/quickstart.md](docs/es/quickstart.md).
-Actualizar es ejecutar el instalador otra vez, y tu agente puede hacerlo: [docs/es/updating.md](docs/es/updating.md).
+
+**Mantente al día.** Cuando sale una versión, el panel muestra un botón de versión nueva (tu navegador le pregunta a
+GitHub como máximo una vez al día; sin telemetría; `"update_check": false` lo apaga). En GitHub, **Watch → Custom →
+Releases** te avisa por correo de cada versión. Actualizar es ejecutar el instalador otra vez: se conservan las
+boxes, las sesiones y los ajustes, y tu agente puede hacerlo ([docs/es/updating.md](docs/es/updating.md)).
 
 ## Funciona con
 

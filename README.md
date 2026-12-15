@@ -41,6 +41,31 @@ each box is a Linux user with its own display and Chromium, inside a single cont
 
 TrumanBox brings no agent of its own. It plugs into the one you already use, such as Claude Code or Codex.
 
+## Built for your real accounts
+
+- **Passwords stay out of the chat.** Each box keeps its own, tied to its site. The agent asks for one by name,
+  the box types it, and the agent never sees it.
+- **Your own connection.** It runs on your machine or server, so sites see your usual connection, not a cloud
+  browser service's IP.
+- **Verification codes come to you.** A link opens the box's screen on your phone: you type the code, tap Done,
+  and the agent carries on. The code never goes through the chat.
+- **Delicate tasks, with your yes.** On *ask*, the agent is told to wait for your yes before it pays or sends,
+  and it never sees the passwords. That is what lets you hand it the bank, your taxes or a client's account.
+
+## New in 0.3.0
+
+- **Passwords per box:** stored in the box, tied to their site, filled by name, never shown to the agent.
+- **Handoff link:** opens the box's screen on your phone, with the request on top and a Done button.
+- **Per-box tokens:** give each agent a token that reaches only its boxes.
+- **WebGL on the real GPU** (Linux; software elsewhere): sites that need it, banks among them, now work.
+- **One Chrome profile per box:** its own bookmarks and one identity per box.
+- **About 92 % fewer tokens** per task, and `?tools=browser|screen` to load only the tools you use.
+- **Windows stay open** while you finish a step the agent handed you.
+
+Everything is in the [CHANGELOG](CHANGELOG.md) and the [release notes](https://github.com/NicolasCarrasco/trumanbox/releases/tag/v0.3.0).
+Most of this came from people who tried it and wrote in, and from using it every day. Keep it coming: issues and
+emails are read.
+
 ## The idea
 
 <p align="center"><img src="site/assets/truman-boxes.gif" alt="A robot works inside its own box, a person watches from outside, and someone peeks in from an even bigger box" width="560"></p>
@@ -80,8 +105,6 @@ supplier portal asks for a code, you open the link on your phone and type it.
   saved on your disk and is still there next week.
 - **Two ways to drive.** Fast page-level control with the Playwright tools (`browser_*`), or a real mouse and
   keyboard on the screen (`screen_*`) for everything the page structure cannot reach.
-- **A person one click away.** When a step needs you (a password, a code on your phone, a captcha the agent
-  cannot pass), it hands you the screen. You step in through the web viewer or RDP, and it carries on.
 - **Many agents per box, without collisions.** Each agent session works in its own windows and cannot see or
   touch another session's tabs. Popups belong to whoever opened them.
 - **Always on, light when idle.** Boxes are supervised and revive themselves. A box nobody has used for
@@ -169,7 +192,11 @@ panel shows the command that connects your agent.
    shopping for my store accounts"*. No new MCP server, no restart.
 
 What each flag does, the sandbox option and day-to-day commands: [docs/quickstart.md](docs/quickstart.md).
-Updating is running the installer again, and your agent can do it: [docs/updating.md](docs/updating.md).
+
+**Stay up to date.** When a release is out, the panel shows a new-version button (your browser asks GitHub at most
+once a day; no telemetry; `"update_check": false` turns it off). On GitHub, **Watch → Custom → Releases** emails
+you each release. Updating is running the installer again: boxes, logins and settings are kept, and your agent can
+do it ([docs/updating.md](docs/updating.md)).
 
 ## Works with
 
