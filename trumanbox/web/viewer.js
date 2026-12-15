@@ -4,13 +4,12 @@ import { api, ApiError, NAME_RE, isWorking } from "./api.js";
 import { t, onLangChange } from "./i18n.js";
 import { h, clear, icon, mark, prefsControls, spinner, toast, openDialog, field } from "./ui.js";
 import { alertText } from "./vault.js";
-import { Gestures, pinchView, transformPoint, scrollFor, fitZoom, wheelDelta, charKeysym, textDiff, steps, zoomAround, ZOOM_MAX, LONG_MS } from "./touch.js";
+import { Gestures, pinchView, transformPoint, scrollFor, fitZoom, wheelDelta, charKeysym, textDiff, isTextCursor, steps, zoomAround, zoomFloor, nextZoom, ZOOM_MAX, ZOOM_STEPS, LONG_MS } from "./touch.js";
 
 const NOVNC_RFB = "/novnc/core/rfb.js";
 const MAX_RETRY_S = 10;
 const AGENTS_EVERY_MS = 3000;
 const ALERT_SHOW_MS = 12000;
-const ZOOMS = [75, 100, 125, 150, 175, 200];
 const KEY_CONTROL_L = 0xffe3;
 const KEY_V = 0x0076;
 const DOUBLE_GAP_MS = 60; // between the two clicks of a long press
@@ -33,7 +32,7 @@ function boxFromLocation() {
 function readZoom() {
   try {
     const saved = Number(window.localStorage.getItem("trumanbox.viewer.zoom"));
-    if (ZOOMS.includes(saved)) return saved;
+    if (ZOOM_STEPS.includes(saved)) return saved;
     if (window.localStorage.getItem("trumanbox.viewer.fit") === "0") return 100; // the older setting
   } catch {
     /* storage blocked */
@@ -177,8 +176,9 @@ function paintZoom() {
   fitBtn.setAttribute("aria-pressed", String(v.zoom === "fit"));
   pctBtn.textContent = `${v.zoom === "fit" ? currentZoom() || 100 : Math.round(v.zoom)}%`;
   const now = v.zoom === "fit" ? currentZoom() || 100 : v.zoom;
-  outBtn.disabled = now <= ZOOMS[0];
-  inBtn.disabled = now >= ZOOMS[ZOOMS.length - 1];
+  const fit = fitNow();
+  outBtn.disabled = nextZoom(now, -1, fit) === null;
+  inBtn.disabled = nextZoom(now, 1, fit) === null;
   if (!menuEl.hidden) paintMenu();
 }
 
@@ -209,10 +209,12 @@ function setZoom(zoom) {
   if (v.rfb) v.rfb.focus();
 }
 
+// The steps go down past fitting the window (a phone shows a desktop screen at about 30%), and fitting
+// is one of the stops on the way.
 function stepZoom(direction) {
   const now = v.zoom === "fit" ? currentZoom() || 100 : v.zoom;
-  const next = direction > 0 ? ZOOMS.find((z) => z > now) : [...ZOOMS].reverse().find((z) => z < now);
-  if (next) setZoom(next);
+  const next = nextZoom(now, direction, fitNow());
+  if (next !== null) setZoom(next);
 }
 
 function scheduleReconnect() {
@@ -266,6 +268,7 @@ async function connect() {
   rfb.resizeSession = false;
   rfb.focusOnClick = true;
   rfb.background = "transparent";
+  watchCursor(rfb);
   applyZoom();
 
   rfb.addEventListener("connect", () => {
@@ -645,7 +648,8 @@ function fitNow() {
 
 /** Leave the view at zoom z with the canvas's top-left corner at `want` (client pixels). */
 function commitView(z, want) {
-  if (z <= fitNow() * 1.03) {
+  const fit = fitNow();
+  if (Math.abs(z - fit) <= fit * 0.03) {
     v.zoom = "fit";
     applyZoom();
     return;
@@ -661,7 +665,10 @@ function commitView(z, want) {
 const gestures = new Gestures({
   pressStart: (p) => ((touch.at = p), showRing(p)),
   pressCancel: hideRing,
-  tap: (p) => click(p, useRight()),
+  tap: (p) => {
+    click(p, useRight());
+    offerKeyboard();
+  },
   longPress: (p) => {
     ring.classList.add("fired");
     window.setTimeout(() => ((ring.hidden = true), ring.classList.remove("fired")), 250);
@@ -718,7 +725,7 @@ const gestures = new Gestures({
     if (!canvas || !canvas.width) return;
     const r = scroll.getBoundingClientRect();
     const c0 = canvas.getBoundingClientRect();
-    touch.pinch = { o: { x: r.left, y: r.top }, m0, d0, z0: (c0.width / canvas.width) * 100, zMin: fitNow(), c0, view: null };
+    touch.pinch = { o: { x: r.left, y: r.top }, m0, d0, z0: (c0.width / canvas.width) * 100, zMin: zoomFloor(fitNow()), c0, view: null };
     scroll.classList.add("pinching");
   },
   pinchMove: (m, d) => {
@@ -770,7 +777,7 @@ function onTouch(e) {
   for (const tp of e.changedTouches) {
     if (e.type === "touchstart") {
       if (v.phase === "connected") gestures.start(tp.identifier, tp.clientX, tp.clientY, now);
-    } else if (e.type === "touchmove") gestures.move(tp.identifier, tp.clientX, tp.clientY);
+    } else if (e.type === "touchmove") gestures.move(tp.identifier, tp.clientX, tp.clientY, now);
     else gestures.end(tp.identifier, tp.clientX, tp.clientY, now, e.type === "touchcancel");
   }
 }
@@ -778,6 +785,8 @@ function onTouch(e) {
 for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
   scroll.addEventListener(type, onTouch, { capture: true, passive: false });
 }
+// Safari ignores user-scalable=no and zooms the page on a pinch anywhere: its own gesture events say no.
+for (const type of ["gesturestart", "gesturechange"]) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 
 // ----- touch: the on-screen keyboard and the keys it lacks -----
 
@@ -872,13 +881,18 @@ kbd.addEventListener("compositionend", () => {
 kbd.addEventListener("keydown", (e) => {
   // Keys that change nothing in a text field arrive only here (a hardware keyboard sends them all).
   const keysym = KEYS[e.key];
-  if (!keysym || e.isComposing || composing) return;
+  if (!keysym) return;
+  // Android keyboards with suggestions (Gboard, Samsung) keep the word being typed "composing" until a space,
+  // and their Enter arrives in the middle of that: a real Enter (keyCode 13), unlike a desktop IME's Enter
+  // that only confirms the text (keyCode 229). The letters already went out with the input events.
+  const enterNow = e.key === "Enter" && e.keyCode === 13;
+  if ((e.isComposing || composing) && !enterNow) return;
   e.preventDefault();
   sendKeysym(keysym, KEY_CODES[e.key] || null);
-  if (e.key === "Enter") kbdReset();
+  if (e.key === "Enter" && !composing) kbdReset(); // while composing, compositionend resets the field
 });
 kbd.addEventListener("blur", () => window.setTimeout(paintTouchbar, 0));
-kbd.addEventListener("focus", () => (kbdReset(), paintTouchbar()));
+kbd.addEventListener("focus", () => (kbdReset(), hideOffer(), paintTouchbar()));
 
 const touchBtn = (onclick) => {
   const btn = h("button", { class: "btn ghost small", type: "button", onclick });
@@ -886,7 +900,52 @@ const touchBtn = (onclick) => {
   btn.addEventListener("pointerdown", (e) => e.preventDefault());
   return btn;
 };
-const kbdBtn = touchBtn(() => (kbdOpen() ? kbd.blur() : kbd.focus()));
+const kbdBtn = touchBtn(() => (kbdOpen() ? kbd.blur() : openKbd()));
+kbdBtn.classList.add("viewer-kbd-btn");
+
+function openKbd() {
+  hideOffer();
+  kbd.focus();
+}
+
+// The box's pointer turns into an I-beam over a text field. Right after a tap there, a button offers the
+// phone's keyboard (the page cannot open it by itself: the phone wants a tap on a field of ours).
+const cursorState = { text: false };
+const OFFER_WAIT_MS = 700; // the box answers a tap with the new pointer shape within this
+const OFFER_SHOW_MS = 6000;
+const offerBtn = h("button", { class: "btn primary small viewer-kbd-offer", type: "button", hidden: true, onclick: openKbd });
+offerBtn.addEventListener("pointerdown", (e) => e.preventDefault());
+let offerTimer = 0;
+
+function watchCursor(rfb) {
+  const update = rfb._updateCursor; // noVNC 1.6: every new pointer shape from the box goes through here
+  if (typeof update !== "function") return;
+  rfb._updateCursor = function (rgba, hotx, hoty, w, h) {
+    try {
+      cursorState.text = isTextCursor(rgba, w, h);
+    } catch {
+      cursorState.text = false;
+    }
+    return update.call(this, rgba, hotx, hoty, w, h);
+  };
+}
+
+function offerKeyboard() {
+  if (!document.body.classList.contains("touch")) return;
+  window.setTimeout(() => {
+    if (kbdOpen() || v.phase !== "connected" || !cursorState.text) return hideOffer();
+    clear(offerBtn).append(icon("keyboard", 18), h("span", null, t("viewer.touch.type")));
+    offerBtn.title = t("viewer.touch.type.hint");
+    offerBtn.hidden = false;
+    window.clearTimeout(offerTimer);
+    offerTimer = window.setTimeout(hideOffer, OFFER_SHOW_MS);
+  }, OFFER_WAIT_MS);
+}
+
+function hideOffer() {
+  window.clearTimeout(offerTimer);
+  offerBtn.hidden = true;
+}
 const keyBtns = ["Enter", "Backspace", "Tab", "Escape"].map((k) => [k, touchBtn(() => sendKeysym(KEYS[k], KEY_CODES[k]))]);
 const dragBtn = touchBtn(() => ((touch.drag = !touch.drag), paintTouchbar()));
 const lockBtn = touchBtn(() => ((touch.lock = !touch.lock), paintTouchbar()));
@@ -902,7 +961,7 @@ function paintTouchbar() {
     btn.title = t(key);
     if (pressed !== undefined) btn.setAttribute("aria-pressed", String(pressed));
   };
-  clear(kbdBtn).append(icon("keyboard", 18));
+  clear(kbdBtn).append(icon("keyboard", 18), h("span", { class: "viewer-kbd-label" }, t("viewer.touch.keyboard")));
   kbdBtn.setAttribute("aria-label", t("viewer.touch.keyboard"));
   kbdBtn.title = t("viewer.touch.keyboard");
   kbdBtn.setAttribute("aria-pressed", String(kbdOpen()));
@@ -1015,7 +1074,7 @@ paintBar();
 onLangChange(paintBar);
 onLangChange(() => handoffItem && paintHandoff(handoffItem));
 connect();
-stage.append(elsewhereEl, alertsEl, ring);
+stage.append(elsewhereEl, alertsEl, ring, offerBtn);
 document.body.insertBefore(handoffEl, stage);
 layout();
 compactMq.addEventListener("change", layout);

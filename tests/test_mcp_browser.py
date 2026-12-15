@@ -152,6 +152,60 @@ async def test_a_person_in_the_viewer_takes_the_screen(browser_rig):
     assert not (await a.tool("box_focus", {"action": "acquire"}))["isError"]
 
 
+async def test_box_view_while_a_person_holds_the_screen(browser_rig):
+    """The person is in the viewer (it holds the screen) and an agent asks for them: the agent's window comes
+    up for the person, the handoff is made, and the screen stays the person's."""
+    rig = browser_rig
+    a, c = await rig.client("agent-a"), await rig.client("agent-c")
+    await a.tool("browser_navigate", {"url": page("A")})
+    await c.tool("browser_navigate", {"url": page("C")})
+    assert await until(lambda: (rig.runtime.top_window() or "").startswith("C:")), "C opened last"
+    await mcp.take_focus(BOX, "viewer", 5)
+
+    view = await a.tool("box_view", {"ask": "takeover", "question": "Sign in, please"})
+    assert not view["isError"], view["text"]
+    data = view["structuredContent"]
+    assert data["viewer_url"].endswith(f"/viewer/{BOX}") and data["handoff_url"]
+    assert data["focus"] == "person"
+    assert await until(lambda: (rig.runtime.top_window() or "").startswith("A:")), "A's window is put on top"
+    held = mcp.focus(BOX)
+    assert held["kind"] == "person" and held["session"] is None, "the person keeps the screen"
+    assert (await a.tool("screen_type", {"text": "x"}))["code"] == "focus_held", "the agent gets no screen tools"
+
+    # Another session working through CDP does not bury A's window while the person looks at it.
+    assert not (await c.tool("browser_tabs", {"action": "new", "url": page("C2")}))["isError"]
+    await asyncio.sleep(0.8)
+    assert (rig.runtime.top_window() or "").startswith("A:"), "A's window stays on top for the person"
+    # The viewer renews its hold while the person uses it: A's window is still the one it keeps up.
+    await mcp.take_focus(BOX, "viewer", 5)
+    assert rig.state.focus().get("target"), "a renewal keeps the window shown to the person"
+
+    # The same handoff, reopened for its next part, works the same way.
+    again = await a.tool("box_view", {"handoff_id": data["handoff_id"], "question": "Now the code"})
+    assert not again["isError"] and again["structuredContent"]["handoff_id"] == data["handoff_id"], again["text"]
+
+    # box_focus still cannot take the screen from the person, and says why.
+    got = await a.tool("box_focus", {"action": "acquire"})
+    assert got["code"] == "focus_held" and "box_view" in got["text"]
+
+    # Released by A: the person's hold no longer keeps A's window up.
+    assert not (await a.tool("box_release"))["isError"]
+    assert not rig.state.focus().get("target") and mcp.focus(BOX)["kind"] == "person"
+    assert await mcp.take_focus(BOX, "viewer", 0) is None
+
+
+async def test_focus_held_by_an_agent_says_who_and_for_how_long(browser_rig):
+    rig = browser_rig
+    a, c = await rig.client("agent-a"), await rig.client("agent-c")
+    await a.tool("browser_navigate", {"url": page("A")})
+    await c.tool("browser_navigate", {"url": page("C")})
+    assert not (await c.tool("box_focus", {"action": "acquire"}))["isError"]
+    got = await a.tool("box_view")
+    assert got["code"] == "focus_held"
+    assert "agent-c" in got["text"] and re.search(r"\d+ min", got["text"]), got["text"]
+    assert not (await c.tool("box_focus", {"action": "release"}))["isError"]
+
+
 async def test_exclusive_lock(browser_rig):
     rig = browser_rig
     a, b = await rig.client("agent-a"), await rig.client("agent-b")
@@ -634,3 +688,97 @@ async def test_snapshots_are_compact_and_screenshots_small_by_default(browser_ri
     high = await a.tool("browser_take_screenshot", {"quality": "high"})
     assert next(c for c in high["content"] if c["type"] == "image")["mimeType"] == "image/png"
     await a.tool("box_release")
+
+
+# ---------------------------------------------------------------------- lanes (subagents of one session)
+
+async def test_two_lanes_of_one_session_keep_their_own_tabs(browser_rig):
+    """Subagents share their client's MCP session: with a lane each, they get their own tabs and active tab."""
+    rig = browser_rig
+    a = await rig.client("agent-a")
+    listed = {t["name"]: t for t in (await a.post("tools/list"))[1]["result"]["tools"]}
+    assert all("lane" in t["inputSchema"]["properties"] for n, t in listed.items() if n.startswith("browser_"))
+    assert "lane" in listed["box_release"]["inputSchema"]["properties"]
+
+    base = await a.tool("browser_navigate", {"url": page("N")})  # no lane: the session itself, as before
+    r1, r2 = await asyncio.gather(a.tool("browser_navigate", {"url": page("L1"), "lane": "one"}),
+                                  a.tool("browser_navigate", {"url": page("L2"), "lane": "two"}))
+    assert not base["isError"] and not r1["isError"] and not r2["isError"], (base["text"], r1["text"], r2["text"])
+    assert "L1:0" in r1["text"] and "L2:0" in r2["text"], "lane never reaches Playwright as an argument"
+    parent = rig.session(a)
+    one, two = parent.lanes["one"], parent.lanes["two"]
+    w0, w1, w2 = rig.owned(a), rig.state.owned_by(one.id), rig.state.owned_by(two.id)
+    assert len(w0) == len(w1) == len(w2) == 1 and not (w0 & w1 or w0 & w2 or w1 & w2)
+    assert len(child_pids()) == 3, "one Playwright per lane"
+
+    # Navigating in one lane does not move the other's active tab.
+    moved = await a.tool("browser_navigate", {"url": page("L1b"), "lane": "one"})
+    assert "L1b:0" in moved["text"]
+    s2 = await a.tool("browser_snapshot", {"lane": "two"})
+    s0 = await a.tool("browser_snapshot")
+    assert "add L2" in s2["text"] and "L1" not in s2["text"] and "add N" in s0["text"] and "L1" not in s0["text"]
+    click = await a.tool("browser_click", {"element": "add L2", "target": ref(s2["text"], "add L2"), "lane": "two"})
+    assert not click["isError"], click["text"]
+    pages = await browser_pages()
+    assert titles(pages, w2) == ["L2:1"] and titles(pages, rig.state.owned_by(one.id)) == ["L1b:0"]
+    assert titles(pages, w0) == ["N:0"]
+    tabs = await a.tool("browser_tabs", {"action": "list", "lane": "one"})
+    assert "L1b" in tabs["text"] and "L2" not in tabs["text"] and "- 1:" not in tabs["text"]
+
+    info = (await a.tool("box_info"))["structuredContent"]
+    assert info["my_windows"] == 3 and info["my_lanes"] == {"one": 1, "two": 1} and not info["other_sessions"]
+    listed = {s["id"]: s for s in mcp.sessions(BOX)}
+    assert listed[one.id]["lane"] == "one" and listed[one.id]["parent"] == parent.id
+
+    # Releasing one lane leaves the other lane and the session's own window open.
+    released = (await a.tool("box_release", {"lane": "one"}))["structuredContent"]
+    assert released["closed_windows"] == 1 and released["lane"] == "one"
+    live = set(await browser_pages())
+    assert not (rig.state.owned_by(one.id) & live) and w2 <= live and w0 <= live and one.closed
+    assert "add L2" in (await a.tool("browser_snapshot", {"lane": "two"}))["text"]
+    again = await a.tool("browser_navigate", {"url": page("L1c"), "lane": "one"})
+    assert "L1c:0" in again["text"] and parent.lanes["one"] is not one, "the lane opens again on its next call"
+
+    # Without a lane, box_release closes everything of the session, lanes included (as before lanes).
+    released = (await a.tool("box_release"))["structuredContent"]
+    assert released["closed_windows"] == 3
+    assert not parent.lanes and not rig.owned(a) and [s["id"] for s in mcp.sessions(BOX)] == [parent.id]
+    assert (await a.tool("browser_navigate", {"url": page("X"), "lane": 5}))["code"] == "invalid_arguments"
+
+
+async def test_a_popup_belongs_to_its_openers_lane(browser_rig):
+    rig = browser_rig
+    a = await rig.client("agent-a")
+    await asyncio.gather(a.tool("browser_navigate", {"url": page("A"), "lane": "pop"}),
+                         a.tool("browser_navigate", {"url": page("B"), "lane": "other"}))
+    snap = await a.tool("browser_snapshot", {"lane": "pop"})
+    click = await a.tool("browser_click", {"element": "popup A", "target": ref(snap["text"], "popup A"), "lane": "pop"})
+    assert not click["isError"], click["text"]
+    lane = rig.session(a).lanes["pop"]
+    assert await until(lambda: len(rig.state.owned_by(lane.id)) == 2), "the popup joins the opener's lane"
+    assert len(rig.state.owned_by(rig.session(a).lanes["other"].id)) == 1 and not rig.owned(a)
+    other = await a.tool("browser_tabs", {"action": "list", "lane": "other"})
+    assert "popup-A" not in other["text"]
+
+
+async def test_lanes_on_the_single_endpoint(browser_rig):
+    rig = browser_rig
+    hub = McpClient(rig.http, "hub-lanes", HUB_URL)
+    await hub.initialize()
+    try:
+        r1, r2 = await asyncio.gather(hub.tool("browser_navigate", {"box": BOX, "url": page("H1"), "lane": "x"}),
+                                      hub.tool("browser_navigate", {"box": BOX, "url": page("H2"), "lane": "y"}))
+        assert "H1:0" in r1["text"] and "H2:0" in r2["text"]
+        inner = rig.gateway.hubs[hub.session_id].inner[BOX]
+        assert set(inner.lanes) == {"x", "y"}
+        sx = await hub.tool("browser_snapshot", {"box": BOX, "lane": "x"})
+        assert "add H1" in sx["text"] and "H2" not in sx["text"]
+        boxes = (await hub.tool("boxes_list"))["structuredContent"]["boxes"]
+        mine = [s for s in boxes[0]["sessions"] if s["yours"]]
+        assert sorted(s.get("lane") or "" for s in mine) == ["", "x", "y"]
+        released = (await hub.tool("box_release", {"lane": "x"}))["structuredContent"]
+        assert released["boxes"] == {BOX: 1} and released["lane"] == "x" and set(inner.lanes) == {"y"}
+        assert "add H2" in (await hub.tool("browser_snapshot", {"box": BOX, "lane": "y"}))["text"]
+    finally:
+        assert await hub.delete() == 200
+    assert not rig.gateway.list_sessions(BOX), "ending the session ends its lanes"

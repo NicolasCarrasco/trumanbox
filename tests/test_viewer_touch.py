@@ -230,3 +230,64 @@ def test_zooming_twice_keeps_the_touched_point_in_place():
       console.log(JSON.stringify({ to, under: { x: to.x + (p.x - c.x) * 2, y: to.y + (p.y - c.y) * 2 } }));
     """)
     assert got["under"] == {"x": 110, "y": 220}
+
+
+def test_a_quick_tap_that_wanders_a_little_is_still_a_click_and_a_slow_one_is_not():
+    """From a phone (Reddit, S24 Ultra): a thumb rolls as it lifts. Quick and within TAP_SLOP_PX: a click where
+    it went down. Held longer and moved: a scroll, never a click and never a long press."""
+    got = run(RECORDER + """
+      g.start(1, 100, 200, now); advance(60); g.move(1, 112, 208, now); advance(40); g.end(1, 114, 209, now);
+      const quick = kinds().slice(); const at = log.find((e) => e[0] === "tap")?.[1]; log.length = 0;
+      g.start(2, 100, 200, now); advance(T.TAP_MS + 50); g.move(2, 115, 200, now); advance(50); g.end(2, 115, 200, now);
+      const slow = kinds().slice(); log.length = 0;
+      g.start(3, 100, 200, now); advance(50); g.move(3, 100, 200 + T.TAP_SLOP_PX + 5, now); g.end(3, 100, 230, now);
+      const far = kinds().slice(); log.length = 0;
+      g.start(4, 100, 200, now); advance(50); g.move(4, 115, 200, now); advance(T.LONG_MS); g.end(4, 115, 200, now);
+      const held = kinds().slice();
+      console.log(JSON.stringify({ quick, at, slow, far, held }));
+    """)
+    assert got["quick"] == ["pressStart", "pressCancel", "tap"] and got["at"] == {"x": 100, "y": 200}
+    assert "tap" not in got["slow"] and "dragStart" in got["slow"]
+    assert "tap" not in got["far"] and "dragStart" in got["far"]
+    assert "tap" not in got["held"] and "longPress" not in got["held"]
+
+
+def test_zoom_goes_out_past_75_to_fit_and_no_further_than_25_or_fit():
+    """From a phone: the - button stopped at 75%, a desktop screen fits a phone at about 30%."""
+    got = run("""
+      const walk = (from, dir, fit) => { const out = []; let z = from;
+        for (let i = 0; i < 20; i++) { const n = T.nextZoom(z, dir, fit); if (n === null) break; out.push(n); z = n === "fit" ? fit : n; }
+        return out; };
+      console.log(JSON.stringify({ phone: walk(100, -1, 24), phoneUp: walk(24, 1, 24), desk: walk(100, -1, 80),
+                                   floors: [T.zoomFloor(24), T.zoomFloor(80), T.zoomFloor(0)] }));
+    """)
+    assert got["phone"] == [75, 67, 50, 33, "fit"]
+    assert got["phoneUp"][:2] == [33, 50] and got["phoneUp"][-1] == 200
+    assert got["desk"] == ["fit", 75, 67, 50, 33, 25]  # fitting (80%) is a stop on the way
+    assert got["floors"] == [24, 25, 25]
+
+
+def test_an_i_beam_is_a_text_cursor_and_an_arrow_or_a_hand_is_not():
+    got = run("""
+      const img = (w, h, on) => { const a = new Uint8Array(w * h * 4);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on(x, y)) a[(y * w + x) * 4 + 3] = 255; return a; };
+      const beam = img(24, 24, (x, y) => y >= 3 && y <= 20 && (x === 11 || ((y <= 4 || y >= 19) && x >= 8 && x <= 14)));
+      const arrow = img(24, 24, (x, y) => y >= 1 && y <= 19 && x >= 1 && x <= 1 + y * 0.6);
+      const hand = img(24, 24, (x, y) => y >= 2 && y <= 21 && x >= 4 && x <= 19);
+      const empty = img(24, 24, () => false);
+      console.log(JSON.stringify([beam, arrow, hand, empty].map((a) => T.isTextCursor(a, 24, 24))));
+    """)
+    assert got == [True, False, False, False]
+
+
+def test_the_phone_keyboard_is_labelled_offered_on_text_and_its_enter_is_not_lost():
+    viewer = (ROOT / "trumanbox/web/viewer.js").read_text()
+    css = (ROOT / "trumanbox/web/trumanbox.css").read_text()
+    i18n = (ROOT / "trumanbox/web/i18n.js").read_text()
+    # Gboard and Samsung keep a word composing until a space; their Enter (keyCode 13) must still go out.
+    assert 'e.key === "Enter" && e.keyCode === 13' in viewer
+    assert "viewer-kbd-label" in viewer and "watchCursor(rfb)" in viewer and "offerKeyboard()" in viewer
+    # No page zoom from anywhere on the viewer page, Safari included.
+    assert "touch-action: pan-x pan-y" in css and '"gesturestart"' in viewer
+    for key in ("viewer.touch.type", "viewer.touch.type.hint"):
+        assert i18n.count(f'"{key}":') == 2, key

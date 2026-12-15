@@ -366,6 +366,14 @@ when a session holds more than `TRUMANBOX_TAB_SOFT_CAP` (6) windows, the next re
 suggesting to close tabs. `browser_navigate` acts in the current tab (Playwright's behaviour, kept); a new tab
 is a new window. `box_release` and the end of a session close its windows.
 
+**Lanes.** Subagents share their client's MCP session. Every `browser_*` tool and `box_release` take an
+optional `lane` (a string, up to 64 characters): `Session.lane_session(lane)` gives a lane its own `Session`
+(own id, CDP filter and Playwright child) under the client's (`parent`), so windows and the active tab are
+keyed by (session, lane) and popups follow their opener's lane. No lane is the session itself. A lane shares
+its parent's focus, exclusive lock (`owner_id`) and handoffs, touches the parent on every call, is never
+"left behind", and ends with it. `box_release {lane}` closes that lane only; without `lane`, the session and
+all its lanes. Details: [MCP.md](MCP.md#lanes-subagents-that-share-a-session).
+
 ## Chrome profiles
 
 One `--user-data-dir` (`/data/boxes/<name>/profile/`) can hold several Chrome profiles (`Default`, `Profile 1`,
@@ -539,7 +547,7 @@ mcp.setup(app, *, runtime=None, secrets=None, manager=None) -> Gateway
                                    # adds /mcp and /mcp/<box> to the aiohttp app; the keyword arguments
                                    # replace trumanbox.runtime / trumanbox.secrets / trumanbox.api (the
                                    # functions that create and change boxes) in tests
-mcp.sessions(box_name)             # list[{"id", "client", "windows", "busy", "last_used", "has_focus"}]
+mcp.sessions(box_name)             # list[{"id", "client", "windows", "busy", "last_used", "has_focus", "lane", "parent"}]
 mcp.focus(box_name)                # {"who", "kind", "reason", "until", "session", "needs_person"} or None
 mcp.usage(box_name)                # {"tokens", "calls", "top"}: tokens agents spent on the box today, estimated
 await mcp.take_focus(box_name, who, minutes)    # a person entered (who: "viewer" or "rdp");
@@ -829,13 +837,13 @@ required `box` argument:
 | `box_create` | `{name, purpose?, autonomy?, pace?}` a new box, asleep until its first use, usable in the same session |
 | `box_update` | `{box, purpose?, sites?, autonomy?, pace?, idle_sleep_minutes?}`; `sites` replaces the box's whole list of sites |
 | `box_sleep`, `box_wake` | `{box}` stop or start the box's browser; logins and open pages are kept |
-| `browser_*` | Everything `@playwright/mcp` exposes but `browser_run_code_unsafe`, filtered so a session only sees its own tabs and never the browser's credential pages. `browser_snapshot` is compact unless `full: true` (`changes: true`: a diff); `browser_take_screenshot` adds `quality` and `region` (docs/MCP.md, "Token use") |
+| `browser_*` | `{lane?, ...}` Everything `@playwright/mcp` exposes but `browser_run_code_unsafe`, filtered so a session (or its lane) only sees its own tabs and never the browser's credential pages. `browser_snapshot` is compact unless `full: true` (`changes: true`: a diff); `browser_take_screenshot` adds `quality` and `region` (docs/MCP.md, "Token use") |
 | `box_info` | Box name, purpose, `box_notes`, `sites`, `seen_sites`, `logins`, `logins_checked`, `secrets` (`[{name, sites}]`), autonomy, pace, `settings` (the values agents may read, never a security setting), paths, viewer URL, RDP address, state, who else is using it. Never wakes the box |
 | `box_note` | `{note?, site?, replace?, scope?}` add a dated line to the box's notes (or rewrite them) and/or a site; with `scope: "site"`, `note` is about `site` only (`site_notes`, 500 characters per site; an empty note with `replace` removes it). Refuses secrets (`note_refused`), `notes_full` past 2000 characters. Wakes nothing, opens no session |
 | `box_secrets` | Names and sites of the box's secrets, never values. Wakes nothing, opens no session |
 | `box_fill_secret` | `{name, target, element?, pace?}` type a stored secret into a field (ref or CSS selector) key by key, only on the secret's sites → `{filled, field, origin, holds_value}`, never the value. Records a sensitive action; `vault_locked` while a passphrase vault is locked |
 | `box_request_secret` | `{name, site, note?}` ask the person for a secret: → `{url, ...}`, the panel's form filled in. Never a value. Wakes nothing, opens no session |
-| `box_release` | Close this session's windows in that box; without `box`, in every box it used |
+| `box_release` | `{lane?}` Close this session's windows in that box (lanes included); without `box`, in every box it used; with `lane`, only that lane's |
 | `box_view` | Bring a person in: give them the viewer link and hold the screen focus |
 | `box_focus` | `{action: "acquire" \| "release"}` bring this session's window to the front |
 | `box_exclusive` | `{action: "acquire" \| "release"}` rare: block other sessions |

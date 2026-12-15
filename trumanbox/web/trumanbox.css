@@ -2921,6 +2921,7 @@ li.is-working .session-state {
 
 /* Touch is handled by viewer.js (touch.js): the browser must not scroll or zoom the page itself. */
 .viewer-page {
+  touch-action: pan-x pan-y; /* no page zoom anywhere, also from the bars: a pinch zooms only the picture */
   overscroll-behavior: none;
   -webkit-user-select: none;
   user-select: none;
@@ -3021,6 +3022,30 @@ li.is-working .session-state {
   padding: 0 var(--s2);
   font-size: 13px;
   white-space: nowrap;
+}
+
+.viewer-touchbar .viewer-kbd-btn {
+  gap: 6px;
+  font-weight: 600;
+}
+
+.viewer-kbd-btn[aria-pressed="true"] {
+  background: var(--human-soft);
+}
+
+/* Offered right after a tap on a text field in the box (its pointer turned into an I-beam). */
+.viewer-kbd-offer {
+  position: absolute;
+  left: 50%;
+  bottom: var(--s3);
+  z-index: 6;
+  gap: 6px;
+  transform: translateX(-50%);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
+}
+
+.viewer-kbd-offer[hidden] {
+  display: none;
 }
 
 .viewer-kbd {

@@ -269,7 +269,7 @@ With Tailscale, install its app on the phone and open the panel's MagicDNS addre
 | Tap | Left click where you tapped |
 | Hold one finger (half a second) | Double click; a ring fills under your finger and the phone vibrates when it goes |
 | Drag one finger | Scrolls the page in the box. Switch **Scroll** to **Select** in the bar to drag instead (select text, move things) |
-| Pinch | Zooms the view around your fingers. Only your view: the box's screen does not change |
+| Pinch | Zooms the view around your fingers, out to the whole screen. Only your view: the box's screen and the page in it do not change |
 | Drag two fingers | Moves the zoomed view |
 | Tap twice with two fingers | Back to fit (the fit button in the top bar does the same) |
 | **Right click** in the bar | The next tap is a right click |
@@ -277,7 +277,7 @@ With Tailscale, install its app on the phone and open the panel's MagicDNS addre
 | **Lock** in the bar | Two fingers stop zooming, so a drag is not taken for a pinch |
 | **2×** in the bar | Twice the fitted size around your last touch; again to fit |
 
-The keyboard button opens your phone's keyboard; what you type goes to the box, accents and `ñ` included (letters outside plain ASCII go through the box's clipboard, so they replace what it held). The
+**Keyboard** in the bar opens your phone's keyboard (after you tap a text field in the box, a **Type here** button offers it too); what you type goes to the box, suggestions and autocorrect included, accents and `ñ` included (letters outside plain ASCII go through the box's clipboard, so they replace what it held). The
 bar also has Enter, Backspace, Tab and Esc, which some phone keyboards lack. To paste longer text, use **Paste**
 in the top bar.
 

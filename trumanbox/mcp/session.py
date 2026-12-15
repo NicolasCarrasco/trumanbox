@@ -53,6 +53,10 @@ POINTER_TOOLS = {"browser_click": "target", "browser_hover": "target", "browser_
 _POINTER_BOX = re.compile(r"\[box=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+)\]")
 QUIET_SESSION_S = float(os.environ.get("TRUMANBOX_QUIET_SESSION_S", "120"))
 KEEP_QUIET_SESSIONS = int(os.environ.get("TRUMANBOX_KEEP_QUIET_SESSIONS", "2"))
+# Lanes: subagents of one client share its MCP session, so each can name a lane to get windows and an active
+# tab of its own (``Session.lane_session``). A lane is a session of its own under the client's.
+MAX_LANES = int(os.environ.get("TRUMANBOX_MAX_LANES", "16"))
+LANE_MAX_CHARS = 64
 PLAYWRIGHT_CAPS = os.environ.get("TRUMANBOX_PLAYWRIGHT_CAPS", "vision,pdf")
 # Playwright tools agents do not get. browser_run_code_unsafe runs its code in the Playwright MCP process, not in
 # the page: a few lines reach Node's own modules from there, and with them every file the TrumanBox service can
@@ -309,9 +313,15 @@ def pointer_spot(reply: dict, ref: str, window: tuple, viewport: tuple) -> tuple
 
 class Session:
     def __init__(self, gateway: "Gateway", box: config.Box, client: str, handle: str | None = None,
-                 identity: tuple[str, str] | None = None):
+                 identity: tuple[str, str] | None = None, parent: "Session | None" = None,
+                 lane: str | None = None):
         self.gateway = gateway
         self.box = box
+        # A lane (``lane_session``): its own windows, active tab and Playwright, under the client's session
+        # (``parent``), which holds the screen focus, the exclusive lock and the handoffs for all its lanes.
+        self.parent = parent
+        self.lane = lane
+        self.lanes: dict[str, Session] = {}  # lane name -> the lane's session (only on a session without parent)
         # (clientInfo name, remote address[, box token id]): who opened it, when it is known
         self.identity = identity
         self.grant_id = "global"  # the agent token that opened it: only that token is served this session
@@ -352,6 +362,35 @@ class Session:
 
     def touch(self) -> None:
         self.last_used = time.time()
+        if self.parent is not None:
+            self.parent.touch()  # a lane at work keeps its client's session alive
+
+    @property
+    def owner_id(self) -> str:
+        """The id the box's focus and exclusive lock know: the client's session, for a lane as for itself."""
+        return self.parent.id if self.parent is not None else self.id
+
+    def live_lanes(self) -> dict[str, "Session"]:
+        self.lanes = {name: s for name, s in self.lanes.items() if not s.closed}
+        return self.lanes
+
+    def lane_session(self, lane: str | None) -> "Session":
+        """The session that serves ``lane``: this one without a lane, else the lane's own (opened now if needed).
+
+        Two subagents of one client send their calls through the same MCP session; with one Playwright and one
+        set of windows they would share the active tab and navigate each other's pages. A lane gets its own."""
+        if not lane:
+            return self
+        if self.parent is not None:
+            return self.parent.lane_session(lane)
+        s = self.live_lanes().get(lane)
+        if s is None or s.box.index != self.box.index:
+            if len(self.lanes) >= MAX_LANES:
+                raise BoxError("too_many_lanes", f"This session already has {MAX_LANES} lanes in box "
+                                                 f"'{self.box.name}'. Release one (box_release with its lane) "
+                                                 f"or reuse a lane name.", lanes=sorted(self.lanes))
+            s = self.lanes[lane] = self.gateway.open_lane(self, lane)
+        return s
 
     async def _clear_clipboard(self) -> None:
         """One of this session's tabs reached a credential page: "Copy password" may have been pressed."""
@@ -481,7 +520,7 @@ class Session:
 
     async def call_browser(self, name: str, args: dict) -> dict:
         """Forward a ``browser_*`` call to this session's Playwright MCP. Returns a tool result."""
-        self.state.check_exclusive(self.id)
+        self.state.check_exclusive(self.owner_id)
         await self.show_pointer(name, args)
         retried = False
         while True:
@@ -559,6 +598,15 @@ class Session:
             await windows.raise_window(self.box.cdp_port, target)
         return focus
 
+    async def show_to_person(self) -> dict | None:
+        """``box_view`` while a person holds the screen (viewer, RDP): the screen stays theirs, and this session's
+        window is put and kept on top for them. None when the screen is not a person's (take_focus decides)."""
+        target = self.filter.front_target()
+        focus = self.state.show_to_person(self.id, target)
+        if focus is not None and target:
+            await windows.raise_window(self.box.cdp_port, target)
+        return focus
+
     async def close_windows(self) -> int:
         mine = self.windows()
         closed = 0
@@ -580,8 +628,12 @@ class Session:
             return False
 
     def empty(self) -> bool:
-        """Nothing to lose by ending it: no Playwright process, no windows, no call running."""
-        return self._child is None and not self.busy and not self.windows()
+        """Nothing to lose by ending it: no Playwright process, no windows, no call running (lanes included)."""
+        return (self._child is None and not self.busy and not self.windows()
+                and all(s.empty() for s in self.live_lanes().values()))
+
+    def lanes_busy(self) -> bool:
+        return any(s.busy for s in self.live_lanes().values())
 
     async def stop_idle_child(self) -> bool:
         """Stop the Playwright child of a quiet session (it costs memory); windows stay open."""
@@ -665,11 +717,16 @@ class HubSession:
         self.inner = {name: s for name, s in self.inner.items() if not s.closed}
         return self.inner
 
-    async def release(self, box_name: str | None = None) -> dict[str, int]:
-        """End this client's session in one box, or in all of them. ``{box: windows closed}``."""
+    async def release(self, box_name: str | None = None, lane: str | None = None) -> dict[str, int]:
+        """End this client's session in one box, or in all of them (with ``lane``: only that lane's session
+        there). ``{box: windows closed}``."""
         done: dict[str, int] = {}
         for name, s in list(self.live().items()):
-            if box_name in (None, name):
+            if lane and box_name in (None, name):
+                mine = s.live_lanes().get(lane)
+                if mine is not None:
+                    done[name] = await self.gateway.close(mine)
+            elif box_name in (None, name):
                 self.inner.pop(name, None)
                 done[name] = await self.gateway.close(s)
         return done
@@ -763,6 +820,15 @@ class Gateway:
 
     # ------------------------------------------------------------------ sessions
 
+    def open_lane(self, parent: Session, lane: str) -> Session:
+        """A lane of ``parent`` (``Session.lane_session``): a session of its own, never counted as left behind."""
+        session = Session(self, parent.box, parent.client, identity=parent.identity, parent=parent, lane=lane)
+        session.grant_id, session.scope = parent.grant_id, parent.scope
+        self.sessions[session.secret] = session
+        self.by_id[session.id] = session
+        log.info("%s: session %s opened lane %r (session %s)", parent.box.name, parent.id, lane, session.id)
+        return session
+
     def open(self, box: config.Box, client: str, handle: str | None = None,
              identity: tuple[str, str] | None = None) -> Session:
         """A new session. ``identity`` is (clientInfo name, remote address): when the same client already
@@ -801,7 +867,7 @@ class Gateway:
         now = now or time.time()
         quiet = sorted((s for s in self.sessions.values()
                         if s.box.name == box.name and s.identity == identity and not s.handle
-                        and not s.busy and not s.closed and now - s.last_used >= QUIET_SESSION_S
+                        and s.parent is None and not s.busy and not s.lanes_busy() and not s.closed and now - s.last_used >= QUIET_SESSION_S
                         and not self.keep_open(s)),
                        key=lambda s: s.last_used, reverse=True)
         return quiet[KEEP_QUIET_SESSIONS:] if len(quiet) > KEEP_QUIET_SESSIONS else []
@@ -817,6 +883,12 @@ class Gateway:
         return s
 
     async def close(self, session: Session) -> int:
+        closed = 0
+        for lane in list(session.lanes.values()):  # a session's lanes end with it
+            closed += await self.close(lane)
+        session.lanes.clear()
+        if session.parent is not None and session.parent.lanes.get(session.lane or "") is session:
+            session.parent.lanes.pop(session.lane or "")
         pending = self._handoff(session)
         if pending is not None and pending.get("status") == "pending" and not session.closed:
             log.warning("%s: session %s is closing while its handoff %s (%s) still waits for the person; the "
@@ -826,7 +898,7 @@ class Gateway:
         if session.handle and self.by_handle.get((session.box.name, session.handle)) is session:
             self.by_handle.pop((session.box.name, session.handle))
         try:
-            return await session.close()
+            return closed + await session.close()
         finally:
             self.by_id.pop(session.id, None)
             p = self.pacers.get(session.box.name)
@@ -888,12 +960,14 @@ class Gateway:
         """
         now = now or time.time()
         limit = self.idle_seconds if self.idle_seconds is not None else config.load().session_idle_minutes * 60
-        expired = [s for s in self.sessions.values() if not s.busy and not self.keep_open(s)
+        expired = [s for s in self.sessions.values() if not s.busy and not s.lanes_busy() and not self.keep_open(s)
                    and now - self.idle_since(s) > (min(limit, EMPTY_SESSION_IDLE_S) if s.empty() else limit)]
         for s in list(self.sessions.values()):
             if s not in expired and now - s.last_used > CHILD_IDLE_S and await s.stop_idle_child():
                 log.info("%s: session %s is quiet, Playwright stopped until its next call", s.box.name, s.id)
         for s in expired:
+            if s.closed:  # a lane that ended with its session, earlier in this loop
+                continue
             log.info("%s: session %s idle for %d min, closing%s", s.box.name, s.id,
                      (now - self.idle_since(s)) // 60, self._handoff_note(s))
             await self.close(s)
@@ -983,6 +1057,8 @@ class Gateway:
         self.hubs.clear()
         self.hub_handles.clear()
         for s in list(self.sessions.values()):
+            if s.closed:  # a lane, closed with its session
+                continue
             try:
                 await asyncio.wait_for(self.close(s), 15)
             except (asyncio.TimeoutError, Exception):  # noqa: BLE001
@@ -1000,7 +1076,8 @@ class Gateway:
                 continue
             focus = s.state.focus()
             out.append({"id": s.id, "client": s.client, "windows": len(s.windows()), "busy": bool(s.busy),
-                        "last_used": s.last_used, "has_focus": bool(focus and focus.get("session") == s.id)})
+                        "last_used": s.last_used, "has_focus": bool(focus and focus.get("session") == s.id),
+                        "lane": s.lane, "parent": s.parent.id if s.parent is not None else None})
         return sorted(out, key=lambda d: d["last_used"], reverse=True)
 
     async def box_reset(self, box_name: str) -> int:
@@ -1008,7 +1085,7 @@ class Gateway:
         focus and lock. Hub sessions stay; their next call there opens a fresh session. Returns how many."""
         ended = 0
         for s in list(self.sessions.values()):
-            if s.box.name == box_name:
+            if s.box.name == box_name and not s.closed:
                 await self.close(s)
                 ended += 1
         for hub in self.hubs.values():

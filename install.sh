@@ -301,37 +301,105 @@ rdp_ports() {
   done
 }
 
+# The ports whose `tailscale serve` forwards this install set up, one per line, so that taking them away later
+# touches those and nothing else. One file per container name: a second install (another --name and port, a
+# test) keeps its own list. Installs made before 0.3.1 have none, and then nothing is taken away.
+ts_record() {
+  printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/trumanbox/tailscale-serve.$NAME"
+}
+
+# ts_forwards_to_self STATUS PORT: true when, in STATUS (`tailscale serve status --json`), tailscaled forwards
+# PORT to 127.0.0.1:PORT, the target this installer sets. A forward that now points elsewhere is somebody
+# else's. Whitespace goes first, so the pretty-printed and the compact JSON read the same.
+ts_forwards_to_self() {
+  printf '%s\n' "$1" | tr -d ' \t\r\n' | grep -q "\"$2\":{[^}]*\"TCPForward\":\"127\.0\.0\.1:$2\""
+}
+
 # tailscale_serve: tailscaled listens on PORT and 3390-3399 of the tailnet address and forwards each one to
 # 127.0.0.1, where Docker publishes TrumanBox. The setting lives in tailscaled and comes back with it after a
 # reboot; Docker only ever binds 127.0.0.1, which exists from the first instant, so there is no boot race.
+# Each forward that tailscaled accepts is written down (ts_record) as it goes.
 tailscale_serve() {
   TS_OK=1
-  for p in "$PORT" $(rdp_ports); do
-    if ! ts_try serve --bg --yes --tcp "$p" "tcp://127.0.0.1:$p"; then
-      case "$ts_out" in
-        *"flag provided but not defined: -yes"*) ts_try serve --bg --tcp "$p" "tcp://127.0.0.1:$p" && continue ;;
-      esac
+  rec="$(ts_record)"
+  want=" $PORT $(rdp_ports | tr '\n' ' ')"
+  # A forward an earlier run set and this one does not (another --port, or --no-rdp now) goes first, if it
+  # still points where that run left it.
+  if [ -f "$rec" ]; then
+    status="$(tailscale serve status --json 2>/dev/null || true)"
+    recorded="$(cat "$rec" 2>/dev/null || true)"
+    for p in $recorded; do
+      case "$p" in '' | *[!0-9]*) continue ;; esac
+      case "$want " in *" $p "*) continue ;; esac
+      if ts_forwards_to_self "$status" "$p"; then ts_try serve --tcp="$p" off || true; fi
+    done
+  fi
+  mkdir -p "$(dirname "$rec")" 2>/dev/null && : >"$rec" 2>/dev/null || true
+  for p in $want; do
+    if ts_try serve --bg --yes --tcp "$p" "tcp://127.0.0.1:$p"; then
+      :
+    elif case "$ts_out" in *"flag provided but not defined: -yes"*) true ;; *) false ;; esac &&
+      ts_try serve --bg --tcp "$p" "tcp://127.0.0.1:$p"; then
+      :
+    else
       TS_OK=0
       printf '%s\n' "$ts_out" >&2
       break
     fi
+    printf '%s\n' "$p" >>"$rec" 2>/dev/null || true
   done
 }
 
-# tailscale_unserve PORT: remove the forwards tailscale_serve made (and only those).
+# tailscale_unserve PORT...: remove the forwards tailscale_serve made for this install, and only those: the
+# ports in its record (ts_record), each one only while it still forwards to 127.0.0.1 on that same port.
+# PORT... are the ports this container publishes; they are used only when there is no record (an install
+# made before 0.3.1, or forwards set by hand), and then nothing is removed: another install may be using
+# them (a test install's uninstall once took away the forwards of the one in daily use). The person gets
+# the exact commands instead.
 tailscale_unserve() {
   have tailscale || return 0
+  rec="$(ts_record)"
   status="$(tailscale serve status --json 2>/dev/null || true)"
-  removed=0
-  for p in "$1" 3390 3391 3392 3393 3394 3395 3396 3397 3398 3399; do
-    if printf '%s\n' "$status" | grep -q "\"TCPForward\": *\"127.0.0.1:$p\""; then
-      ts_try serve --tcp="$p" off && removed=1
+  if [ -f "$rec" ]; then
+    if [ -z "$status" ]; then
+      say "Could not read Tailscale's forwards (tailscale serve status), so they stay. Their list is in $rec." \
+        "No se pudieron leer los reenvíos de Tailscale (tailscale serve status), así que se quedan. Su lista está en $rec."
+      return 0
     fi
-  done
-  if [ "$removed" = 1 ]; then
-    say "Removed the Tailscale forwards to TrumanBox (tailscale serve)." \
-      "Se quitaron los reenvíos de Tailscale hacia TrumanBox (tailscale serve)."
+    removed=""
+    kept=""
+    recorded="$(cat "$rec" 2>/dev/null || true)"
+    for p in $recorded; do
+      case "$p" in '' | *[!0-9]*) continue ;; esac
+      if ts_forwards_to_self "$status" "$p"; then
+        if ts_try serve --tcp="$p" off; then removed="$removed $p"; else kept="$kept $p"; fi
+      fi
+    done
+    if [ -n "$kept" ]; then
+      # shellcheck disable=SC2086 # one line per port
+      printf '%s\n' $kept >"$rec" 2>/dev/null || true
+      printf '%s\n' "$ts_out" >&2
+      say "Tailscale did not remove the forwards on$kept (see its message above). Run, for each port: tailscale serve --tcp=PORT off" \
+        "Tailscale no quitó los reenvíos de$kept (mira su mensaje arriba). Ejecuta, por cada puerto: tailscale serve --tcp=PUERTO off"
+    else
+      rm -f "$rec"
+    fi
+    if [ -n "$removed" ]; then
+      say "Removed the Tailscale forwards to TrumanBox (tailscale serve):$removed." \
+        "Se quitaron los reenvíos de Tailscale hacia TrumanBox (tailscale serve):$removed."
+    fi
+    return 0
   fi
+  left=""
+  for p in "$@"; do
+    if ts_forwards_to_self "$status" "$p"; then left="$left $p"; fi
+  done
+  [ -n "$left" ] || return 0
+  say "Tailscale still forwards$left to 127.0.0.1. This installer has no record of setting them up (an install before 0.3.1, or made by hand), so they stay: another install may use them. If they were this one's, remove them with:" \
+    "Tailscale todavía reenvía$left a 127.0.0.1. Este instalador no tiene registro de haberlos puesto (una instalación anterior a 0.3.1, o hechos a mano), así que se quedan: otra instalación puede usarlos. Si eran de esta, quítalos con:"
+  for p in $left; do
+    echo "  tailscale serve --tcp=$p off"
+  done
 }
 
 # Linux keeps TrumanBox up after a reboot on a private address only with this setting: see the header.
@@ -441,10 +509,16 @@ if [ "$UNINSTALL" = 1 ]; then
     fi
   fi
   if dk inspect "$NAME" >/dev/null 2>&1; then
-    old_port="$(dk port "$NAME" 6900/tcp 2>/dev/null | sed -n '1s/.*:\([0-9][0-9]*\)$/\1/p')"
+    # Its ports, read from its configuration (`docker port` is empty while it is stopped): with no record of
+    # Tailscale forwards, they are the ones the person is told about.
+    # shellcheck disable=SC2016 # Go template, not shell
+    bindings="$(dk inspect --format '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{$p}}={{println .HostPort}}{{end}}{{end}}' "$NAME" 2>/dev/null || true)"
+    old_port="$(printf '%s\n' "$bindings" | sed -n 's|^6900/tcp=\([0-9][0-9]*\)$|\1|p' | sed -n 1p)"
+    old_rdp="$(printf '%s\n' "$bindings" | sed -n 's|^339[0-9]/tcp=\([0-9][0-9]*\)$|\1|p' | sort -un | tr '\n' ' ')"
     dk rm -f "$NAME" >/dev/null
     say "Container $NAME stopped and removed." "Contenedor $NAME detenido y eliminado."
-    tailscale_unserve "${old_port:-$PORT}"
+    # shellcheck disable=SC2086 # one word per port
+    tailscale_unserve ${old_port:-} $old_rdp
   else
     say "There is no container named $NAME." "No hay un contenedor llamado $NAME."
   fi
@@ -752,7 +826,8 @@ if [ "$REMOTE" = tailscale ]; then
     "Pidiéndole a Tailscale que reenvíe el puerto $PORT$( [ "$NO_RDP" = 0 ] && echo ' y 3390-3399') a TrumanBox (tailscale serve)..."
   tailscale_serve
 elif [ "$REMOTE" = local ]; then
-  tailscale_unserve "$PORT"
+  # shellcheck disable=SC2046 # one word per port
+  tailscale_unserve "$PORT" $(rdp_ports)
 fi
 if [ -n "$BIND" ]; then reboot_setting; fi
 

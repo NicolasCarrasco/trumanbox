@@ -4,7 +4,7 @@
 // The viewer replaces it: it listens on the element around noVNC's canvas, before the canvas does, and
 // turns touches into these actions:
 //
-//   one finger tap            left click where the finger was
+//   one finger tap            left click where the finger went down (a quick one may wander TAP_SLOP_PX)
 //   one finger long press     double click (after LONG_MS; the viewer shows a ring and vibrates)
 //   one finger drag           scroll the page in the box (wheel), or press-move-release in "select" mode
 //   hold, then move           in "select" mode: press, hold, move and release (sliders, drag and drop)
@@ -15,10 +15,31 @@
 // so tests/test_viewer_touch.py runs it under node.
 
 export const MOVE_PX = 10; // a finger that moves less than this is still a tap or a long press
+export const TAP_SLOP_PX = 24; // a quick touch may wander this far and still be a tap (a thumb rolls as it lifts)
+export const TAP_MS = 250; // "quick": lifted within this
 export const LONG_MS = 500;
 export const TWO_TAP_MS = 300; // two fingers down and up within this is a two-finger tap
 export const DOUBLE_MS = 450; // two two-finger taps within this reset the view
 export const ZOOM_MAX = 400; // percent of the box's real pixels
+export const ZOOM_MIN = 25; // the smallest view, unless fitting the whole screen needs less
+export const ZOOM_STEPS = [25, 33, 50, 67, 75, 100, 125, 150, 175, 200]; // the - and + buttons
+
+/** The smallest zoom the view may take: the whole screen in the window, or ZOOM_MIN if that is smaller. */
+export function zoomFloor(fit) {
+  return Math.min(fit > 0 ? fit : ZOOM_MIN, ZOOM_MIN);
+}
+
+/**
+ * The zoom the - or + button goes to from `now`: the next step in that direction, where fitting the window
+ * counts as one more step (returned as "fit"). null at either end.
+ */
+export function nextZoom(now, direction, fit) {
+  const near = (a, b) => Math.abs(a - b) <= Math.max(1, b * 0.03);
+  const stops = [...ZOOM_STEPS.filter((z) => !near(z, fit)), fit].filter((z) => z >= zoomFloor(fit) - 0.01).sort((a, b) => a - b);
+  const next = direction > 0 ? stops.find((z) => z > now + 0.5) : [...stops].reverse().find((z) => z < now - 0.5);
+  if (next === undefined) return null;
+  return next === fit ? "fit" : next;
+}
 export const REMOTE_PX_PER_NOTCH = 80; // finger travel, in the box's pixels, for one wheel step
 export const NOVNC_WHEEL_STEP = 50; // noVNC sends one wheel button press per 50 px of wheel delta
 
@@ -115,8 +136,29 @@ export function textDiff(before, after) {
 }
 
 /**
+ * Whether a cursor image (RGBA, w x h) is a text cursor, the I-beam a box shows over a text field: what is
+ * drawn is narrow and tall. An arrow or a hand is about as wide as it is tall.
+ */
+export function isTextCursor(rgba, w, h) {
+  let [x0, y0, x1, y1] = [w, h, -1, -1];
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      if (rgba[(y * w + x) * 4 + 3] > 64) {
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+      }
+    }
+  }
+  const bw = x1 - x0 + 1;
+  const bh = y1 - y0 + 1;
+  return x1 >= 0 && bh >= 12 && bw <= 11 && bh >= bw * 1.8;
+}
+
+/**
  * Turns touch points into gestures. Feed it start/move/end/cancel with the touch id, client x, y and the
- * time; it calls `on.<name>(...)`: pressStart(p), pressCancel(), tap(p), longPress(p), dragStart(p),
+ * time (move without a time never waits for a quick tap); it calls `on.<name>(...)`: pressStart(p), pressCancel(), tap(p), longPress(p), dragStart(p),
  * dragMove(p, start), dragEnd(p), longMove(p), longEnd(p), pinchStart(m, d), pinchMove(m, d), pinchEnd(), twoTap(),
  * doubleTwoTap().
  * `timers` is { set(fn, ms) -> id, clear(id) }, so tests can run the clock by hand.
@@ -151,10 +193,12 @@ export class Gestures {
     if (this.state === "idle") {
       this.touches.set(id, { x0: x, y0: y, x, y });
       this.state = "press";
+      this.pressAt = t;
       this.emit("pressStart", { x, y });
       this.timer = this.timers.set(() => {
         this.timer = null;
-        if (this.state !== "press") return;
+        const p = this.touches.get(id);
+        if (this.state !== "press" || !p || Math.hypot(p.x - p.x0, p.y - p.y0) > MOVE_PX) return;
         this.state = "long";
         this.emit("longPress", { x, y });
       }, LONG_MS);
@@ -175,13 +219,16 @@ export class Gestures {
     this.ignored.add(id); // a third finger, or a finger once a drag or a long press has begun
   }
 
-  move(id, x, y) {
+  move(id, x, y, t) {
     const p = this.touches.get(id);
     if (!p) return;
     p.x = x;
     p.y = y;
-    const moved = Math.hypot(x - p.x0, y - p.y0) > MOVE_PX;
-    if (this.state === "press" && moved) {
+    const far = Math.hypot(x - p.x0, y - p.y0);
+    const moved = far > MOVE_PX;
+    // Early in a press a little wander is a tap in the making, not a scroll (or a drag that selects text).
+    const settling = this.state === "press" && t !== undefined && t - this.pressAt < TAP_MS && far <= TAP_SLOP_PX;
+    if (this.state === "press" && moved && !settling) {
       this.stopTimer();
       this.emit("pressCancel");
       this.state = "drag";
@@ -210,7 +257,9 @@ export class Gestures {
     if (this.state === "press") {
       this.stopTimer();
       this.emit("pressCancel");
-      if (!cancelled) this.emit("tap", { x: p.x0, y: p.y0 });
+      // A wander past MOVE_PX is a tap only when the finger lifted quickly (see move).
+      const still = Math.hypot(p.x - p.x0, p.y - p.y0) <= MOVE_PX || t === undefined || t - this.pressAt < TAP_MS;
+      if (!cancelled && still) this.emit("tap", { x: p.x0, y: p.y0 });
       this.state = "done";
     } else if (this.state === "drag") {
       this.emit("dragEnd", { x: p.x, y: p.y });
