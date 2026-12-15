@@ -6,6 +6,23 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-14
+
+### Added
+
+- **Lanes, for subagents that share a box.** Subagents an agent starts (Claude Code's, for example) talk to
+  TrumanBox through their parent's MCP connection, so they were one session: one set of windows and one active
+  tab, and two of them in the same box switched each other's tab and navigated each other's pages. Every
+  `browser_*` tool and `box_release` now take an optional `lane` (any short name): windows and the active tab
+  belong to (session, lane), each lane gets its own Playwright, and a popup joins its opener's lane.
+  `box_release {lane}` closes only that lane's windows; without `lane`, and with no lane at all, everything
+  works as before. The server instructions say: "If you split work across subagents that use the same box, give
+  each its own lane (any short name)." `box_info` adds `my_lanes`. See
+  [docs/MCP.md](docs/MCP.md#lanes-subagents-that-share-a-session).
+- **Ready for the official MCP registry.** A `server.json` at the root of the repository describes the image
+  (`ghcr.io/nicolascarrasco/trumanbox`, `docker run` arguments, the `/mcp` endpoint and its bearer header), and
+  the image carries the label `io.modelcontextprotocol.server.name` the registry checks. Not published yet.
+
 ### Fixed
 
 - **The viewer on a phone, from a tester's report (Android, Chrome, Samsung S24 Ultra).** The **−** button stopped
@@ -17,6 +34,11 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   button offers the phone's keyboard. A quick tap that wanders up to 24 px as the thumb lifts is still a click
   where it went down (before, past 10 px it was a small scroll and the click was lost). A pinch that starts on the
   top or bottom bar no longer zooms the page itself, Safari included.
+- **Uninstalling no longer removes another install's Tailscale forwards.** `--uninstall` (and `--local`) took
+  away every `tailscale serve` forward on the panel port and 3390-3399, so uninstalling a second install (another
+  `--name` and `--port`) cut remote access to the first. The installer now records the ports it forwards and
+  removes only those, while they still point at this install; with no record (installs before 0.3.1) it removes
+  nothing and prints the `tailscale serve --tcp=PORT off` commands to run by hand.
 
 ## [0.3.0] - 2026-12-14
 
@@ -488,5 +510,6 @@ The first public version.
 - Chromium's sandbox is off under Docker's default seccomp profile (plain `docker run`).
 - RDP passwords are 8 characters (VNC authentication).
 
-[Unreleased]: https://github.com/NicolasCarrasco/trumanbox/compare/v0.3.0...main
+[Unreleased]: https://github.com/NicolasCarrasco/trumanbox/compare/v0.3.1...main
+[0.3.1]: https://github.com/NicolasCarrasco/trumanbox/releases/tag/v0.3.1
 [0.3.0]: https://github.com/NicolasCarrasco/trumanbox/releases/tag/v0.3.0
