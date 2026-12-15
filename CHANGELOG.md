@@ -21,7 +21,7 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   [docs/MCP.md](docs/MCP.md#lanes-subagents-that-share-a-session).
 - **Ready for the official MCP registry.** A `server.json` at the root of the repository describes the image
   (`ghcr.io/nicolascarrasco/trumanbox`, `docker run` arguments, the `/mcp` endpoint and its bearer header), and
-  the image carries the label `io.modelcontextprotocol.server.name` the registry checks. Not published yet.
+  the image carries the label `io.modelcontextprotocol.server.name` the registry checks. Published as `io.github.NicolasCarrasco/trumanbox`.
 
 ### Fixed
 
