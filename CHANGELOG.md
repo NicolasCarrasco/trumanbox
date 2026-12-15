@@ -48,7 +48,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   said UTC.
 - **`pipx install trumanbox` and `npx trumanbox`.** A small launcher on PyPI and npm: `trumanbox install` downloads
   and runs the official installer, and any other command runs inside the container. TrumanBox itself still runs
-  in Docker. Published by `.github/workflows/packages.yml` on each version tag.
+  in Docker. Published by `.github/workflows/packages.yml` on version tags once the PyPI and npm accounts are
+  set up (repository variable `PUBLISH_LAUNCHERS`); until then, use the one-line installer.
 - **The panel says when a new version is out.** Once a day at most, your browser asks GitHub for the latest
   release (no cookies, no referrer; the server makes no request). If it is newer, a small **v0.X.Y available**
   button appears in the top bar, opening what's new and the command to update; **Remind me later** hides that
@@ -240,6 +241,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Changed
 
+- **A sleeping box is about 20 MB.** Measured again: the screen keeps about 19 MB of its own memory, plus shared
+  libraries counted once for all boxes. The README and docs said 12-15 MB.
+- **README headline:** "Your AI agent, with its own computer.", and a line saying these are early versions.
 - **Agents are told which Chrome profile and account they act as.** One line in `box_info`, and the instructions
   say: never switch Chrome profiles or turn sync on or off; if the account looks wrong, tell the person.
 - **First start after the update pins the profile the box already used.** A box with no pin gets the profile

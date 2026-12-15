@@ -216,7 +216,7 @@ disco. La box despierta sola con el siguiente uso: cualquier llamada de un agent
 o se conecta por RDP, o **Despertar** en su tarjeta.
 
 - **Cuánto ahorra.** En una medición, una box con tres pestañas pasó de cerca de 440 MB despierta a cerca de
-  15 MB dormida.
+  20 MB dormida.
 - **Qué tan rápido despierta.** Cerca de medio segundo hasta que el navegador responde, más lo que tarden las
   páginas en cargar. Por RDP ves primero la pantalla vacía por un momento.
 - **Qué vuelve.** Las ventanas que estaban abiertas, con la sesión iniciada y recargadas. Un formulario a medio

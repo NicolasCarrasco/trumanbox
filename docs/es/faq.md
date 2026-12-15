@@ -74,14 +74,14 @@ Hasta 10 por contenedor. El límite real es la memoria: como regla práctica, ca
 ## ¿Cómo crece la memoria al sumar agentes?
 
 Pagas por las boxes despiertas, no por las que existen. Las boxes nacen dormidas y se vuelven a dormir cuando
-nadie las usa. Medido en una box con tres pestañas: cerca de 434 MB despierta, cerca de 15 MB dormida, y cerca de
+nadie las usa. Medido en una box con tres pestañas: cerca de 434 MB despierta, cerca de 20 MB dormida, y cerca de
 medio segundo para despertar hasta que el navegador responde. Varios agentes que comparten una box comparten su
 navegador: suman pestañas, no navegadores.
 
 ## ¿Qué pasa con una box que nadie está usando?
 
 Se duerme a los 30 minutos: su navegador se cierra y libera la memoria, y las sesiones quedan en disco. En una
-medición, una box con tres pestañas pasó de cerca de 434 MB a cerca de 15 MB. Cualquier llamada de un agente,
+medición, una box con tres pestañas pasó de cerca de 434 MB a cerca de 20 MB. Cualquier llamada de un agente,
 abrir el visor, conectarse por RDP o **Despertar** la trae de vuelta en cerca de medio segundo, con sus pestañas
 recargadas (un formulario a medio llenar no se conserva). El límite se cambia por box o para toda la
 instalación: [Boxes](boxes.md#dormir).

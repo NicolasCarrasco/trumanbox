@@ -18,7 +18,7 @@ Debian 12, y acceso por SSH con llave. No hay que abrir ningún puerto de entrad
 
 | | Memoria |
 |---|---|
-| Una box dormida (su navegador cerrado, la pantalla se mantiene) | unos 12-26 MB |
+| Una box dormida (su navegador cerrado, la pantalla se mantiene) | unos 20 MB |
 | Una box activa, unas pocas pestañas normales | unos 330-440 MB |
 | Una box activa, varias sesiones de agentes y pestañas pesadas | 1-2 GB |
 

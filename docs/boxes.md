@@ -190,7 +190,7 @@ A box nobody has used for 30 minutes goes to sleep: its browser exits and frees 
 and RDP stay up. Logins are kept, because they live in the profile on disk. The box wakes by itself on the next
 use: any agent tool call, a person opening the viewer or connecting over RDP, or **Wake** on its card.
 
-- **What it saves.** In one measurement, a box with three tabs went from about 440 MB awake to about 15 MB
+- **What it saves.** In one measurement, a box with three tabs went from about 440 MB awake to about 20 MB
   asleep.
 - **How fast it wakes.** About half a second until the browser answers, plus the time the pages take to load.
   Over RDP you see the empty screen for a moment first.

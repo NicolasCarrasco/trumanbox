@@ -195,7 +195,7 @@ the session reach the disk) while its screen and its RDP listener stay up. `stat
   blank one is opened); a browser that fails to start with its old windows is started once more with a
   blank one.
 - **What it saves.** Measured on the development container (amd64, 1600x1000), a box with three tabs:
-  434 MB awake, 15 MB asleep (only the screen is left); waking took 0.5 s until CDP answered, plus the time
+  434 MB awake, about 20 MB asleep (only the screen is left); waking took 0.5 s until CDP answered, plus the time
   the restored pages need to load. `memory_mb` in the state document is the
   PSS of the box's processes (screen and browser), read from `/proc/<pid>/smaps_rollup`.
 
@@ -207,6 +207,9 @@ On the development container (amd64, 1600x1000, limit 4 GB), sum of the boxes' P
 |---|---|---|
 | Two boxes just created | 598 MB (two browsers on a blank tab) | 26 MB (two screens) |
 | Three sleeping boxes, after `box_info` on each | 850 MB (all three woke up) | 38 MB (none did) |
+
+Measured again for 0.3.0: a sleeping box holds about 19 MB of its own memory (the screen's `RssAnon`), plus
+shared libraries counted once for all boxes; the public texts say "about 20 MB".
 
 Two Chromium switches were tried and not adopted:
 

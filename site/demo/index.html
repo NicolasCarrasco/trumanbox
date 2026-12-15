@@ -23,7 +23,7 @@
     ?motion=1       play even when the system asks for reduced motion
     window.kbDemo.seek(seconds)   from a script
 
-  Facts on screen (sleep after 30 minutes, about 440 MB awake, about 15 MB asleep) come from
+  Facts on screen (sleep after 30 minutes, about 440 MB awake, about 20 MB asleep) come from
   docs/ARCHITECTURE.md. If they are measured again, change MEM below.
 -->
 <style>
@@ -352,7 +352,7 @@ body.story { overflow: auto; }
 'use strict';
 
 /* ---------- facts and text ---------- */
-var MEM = { awake: 440, asleep: 15 };   /* MB, one measurement of a box with three tabs (docs/ARCHITECTURE.md) */
+var MEM = { awake: 440, asleep: 20 };   /* MB, one measurement of a box with three tabs (docs/ARCHITECTURE.md) */
 var T = 43;                              /* total seconds */
 var SCENES = [0, 5, 10.5, 17.5, 22.5, 31.5];          /* where each scene starts */
 var HERO = [4.2, 9.6, 15.2, 20.6, 26.6, 36.6];        /* the frame that best shows each scene */

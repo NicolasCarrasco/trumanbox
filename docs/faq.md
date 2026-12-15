@@ -71,14 +71,14 @@ tabs 1–2 GB.
 ## How does memory grow as I add agents?
 
 You pay for the boxes that are awake, not for the ones that exist. Boxes start asleep and sleep again when
-nobody uses them. Measured on one box with three tabs: about 434 MB awake, about 15 MB asleep, and about half a
+nobody uses them. Measured on one box with three tabs: about 434 MB awake, about 20 MB asleep, and about half a
 second to wake until the browser answers. Several agents sharing one box share its browser, so they add tabs,
 not browsers.
 
 ## What happens to a box nobody is using?
 
 It goes to sleep after 30 minutes: its browser exits and the memory is freed, while logins stay on disk. In one
-measurement a box with three tabs went from about 434 MB to about 15 MB. Any agent call, opening the viewer,
+measurement a box with three tabs went from about 434 MB to about 20 MB. Any agent call, opening the viewer,
 connecting over RDP or **Wake** brings it back in about half a second, with its tabs reloaded (a half-filled
 form is not kept). Change the limit per box or for the whole installation: [Boxes](boxes.md#sleep).
 

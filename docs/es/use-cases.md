@@ -271,7 +271,7 @@ Herramientas: `boxes_list`, `box_info`. Probado: 2026-12-12, the-internet.heroku
 
 > (No hay que escribir nada: pasa solo tras 30 minutos sin uso, o con `box_sleep`.)
 
-Una box pasó de 323 MB a 12 MB dormida. La llamada siguiente la despertó y cargó una página en 1,1 s. `box_info`
+Una box pasó de 323 MB a cerca de 20 MB dormida. La llamada siguiente la despertó y cargó una página en 1,1 s. `box_info`
 respondió `asleep: true` sin despertarla.
 
 Herramientas: `box_sleep`, `box_info`, `browser_navigate`. Probado: 2026-12-12, saucedemo.com.
@@ -363,7 +363,7 @@ lejos de los agentes (28), deja que varios agentes compartan un inicio de sesió
 
 **...un servicio de navegadores alojado?** Tus sesiones iniciadas viven entonces en servidores de otro, detrás de
 sus direcciones IP, a menudo cobradas por hora. Las boxes corren en tu máquina con tu conexión, duermen en unos
-12 MB cuando nadie las usa (25) y llevan un registro que no guarda contenido (29). Eso sí, un servicio alojado no
+20 MB cuando nadie las usa (25) y llevan un registro que no guarda contenido (29). Eso sí, un servicio alojado no
 necesita una máquina tuya; si no tienes una, cuenta.
 
 **...el uso de computador que mi agente ya trae?** Ese maneja tu propia pantalla y tu propia sesión. Una box es

@@ -4,7 +4,7 @@
 
 <h1 align="center">TrumanBox</h1>
 
-<p align="center"><strong>A self-hosted browser hypervisor for AI agents.</strong><br>
+<p align="center"><strong>Your AI agent, with its own computer.</strong><br>
 Many isolated, signed-in desktops on one server, one MCP endpoint for any agent,<br>
 and you step in only when a site asks for a code. Open source.</p>
 
@@ -16,6 +16,8 @@ and you step in only when a site asks for a code. Open source.</p>
 </p>
 
 <p align="center"><sub>by <a href="https://nicocarrasco.dev">Nicolás Carrasco</a> · Santiago, Chile</sub></p>
+
+<p align="center"><em>Early versions: used daily, still rough in places. Issues and contributions are very welcome.</em></p>
 
 <p align="center">
   <a href="README.es.md">Español</a> ·
@@ -83,7 +85,7 @@ supplier portal asks for a code, you open the link on your phone and type it.
 - **Many agents per box, without collisions.** Each agent session works in its own windows and cannot see or
   touch another session's tabs. Popups belong to whoever opened them.
 - **Always on, light when idle.** Boxes are supervised and revive themselves. A box nobody has used for
-  30 minutes goes to sleep (about 434 MB down to about 15 MB) and wakes in about half a second on the next use.
+  30 minutes goes to sleep (about 434 MB down to about 20 MB) and wakes in about half a second on the next use.
 - **Yours, and private.** One container on your own computer or server. Your logins and files stay there:
   TrumanBox itself sends nothing out (the panel only asks GitHub, from your browser and once a day, whether
   there is a new version; [it can be turned off](docs/updating.md#is-there-a-new-version)). Localhost only by
@@ -332,7 +334,7 @@ The full contract is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the MCP de
 
 Measured on the system TrumanBox grew out of: an idle box uses 110–360 MB of memory; one with several sessions
 and heavy tabs uses 1–2 GB. A sleeping box keeps only its screen: in one measurement, a box with three tabs went
-from about 434 MB awake to about 15 MB asleep, and woke in about half a second.
+from about 434 MB awake to about 20 MB asleep, and woke in about half a second.
 
 ### Where it runs
 

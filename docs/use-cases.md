@@ -263,7 +263,7 @@ Tools: `boxes_list`, `box_info`. Tested: 2026-12-12, the-internet.herokuapp.com.
 
 > (Nothing to type: it happens on its own after 30 idle minutes, or with `box_sleep`.)
 
-A box went from 323 MB to 12 MB asleep. The next call woke it and loaded a page in 1.1 s. `box_info` answered
+A box went from 323 MB to about 20 MB asleep. The next call woke it and loaded a page in 1.1 s. `box_info` answered
 `asleep: true` without waking it.
 
 Tools: `box_sleep`, `box_info`, `browser_navigate`. Tested: 2026-12-12, saucedemo.com.
@@ -351,7 +351,7 @@ holds only the accounts its job needs (16, 27), keeps credential pages away from
 agents share one sign-in without sharing windows (13, 14, 15), and the rules are yours (30, 31).
 
 **...a hosted browser service?** Your signed-in sessions then live on someone else's servers, behind their IP
-addresses, often billed by the hour. Boxes run on your machine with your connection, sleep at about 12 MB when idle
+addresses, often billed by the hour. Boxes run on your machine with your connection, sleep at about 20 MB when idle
 (25), and keep a log that records no content (29). A hosted service needs no machine of your own, though; if you
 have none, that counts.
 

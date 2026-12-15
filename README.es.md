@@ -4,7 +4,7 @@
 
 <h1 align="center">TrumanBox</h1>
 
-<p align="center"><strong>Un hipervisor de navegadores para agentes de IA, en tu propio servidor.</strong><br>
+<p align="center"><strong>Tu agente de IA, con su propio computador.</strong><br>
 Muchos escritorios aislados y con sesión iniciada en una sola máquina, un endpoint MCP para cualquier agente,<br>
 y tú entras solo cuando un sitio pide un código. De código abierto.</p>
 
@@ -16,6 +16,8 @@ y tú entras solo cuando un sitio pide un código. De código abierto.</p>
 </p>
 
 <p align="center"><sub>por <a href="https://nicocarrasco.dev">Nicolás Carrasco</a> · Santiago, Chile</sub></p>
+
+<p align="center"><em>Primeras versiones: lo uso a diario y todavía tiene bordes por pulir. Issues y aportes, muy bienvenidos.</em></p>
 
 <p align="center">
   <a href="README.md">English</a> ·
@@ -86,7 +88,7 @@ teléfono y lo escribes.
 - **Varios agentes por box, sin pisarse.** Cada sesión de agente trabaja en sus propias ventanas y no puede ver
   ni tocar las pestañas de otra. Las ventanas emergentes son de quien las abrió.
 - **Siempre encendido, liviano sin uso.** Las boxes se supervisan y se reviven solas. Una box que nadie usa
-  hace 30 minutos se duerme (de cerca de 434 MB a cerca de 15 MB) y despierta en cerca de medio segundo al
+  hace 30 minutos se duerme (de cerca de 434 MB a cerca de 20 MB) y despierta en cerca de medio segundo al
   siguiente uso.
 - **Tuyo, y privado.** Un contenedor en tu propio computador o servidor. Tus sesiones y archivos se quedan ahí:
   TrumanBox no envía nada hacia afuera (solo el panel le pregunta a GitHub, desde tu navegador y una vez al día,
@@ -347,7 +349,7 @@ El contrato completo está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) y el 
 
 Medido en el sistema del que nació TrumanBox: una box sin uso ocupa entre 110 y 360 MB de memoria; una con varias
 sesiones y pestañas pesadas, entre 1 y 2 GB. Una box dormida conserva solo su pantalla: en una medición, una box
-con tres pestañas pasó de cerca de 434 MB despierta a cerca de 15 MB dormida, y despertó en cerca de medio
+con tres pestañas pasó de cerca de 434 MB despierta a cerca de 20 MB dormida, y despertó en cerca de medio
 segundo.
 
 ### Dónde corre

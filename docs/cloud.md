@@ -17,7 +17,7 @@ and SSH access with a key. No inbound port has to be opened for TrumanBox.
 
 | | Memory |
 |---|---|
-| A sleeping box (its browser closed, screen kept) | about 12-26 MB |
+| A sleeping box (its browser closed, screen kept) | about 20 MB |
 | An active box, a few normal tabs | about 330-440 MB |
 | An active box, several agent sessions and heavy tabs | 1-2 GB |
 
