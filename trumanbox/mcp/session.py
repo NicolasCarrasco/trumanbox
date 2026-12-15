@@ -1080,6 +1080,14 @@ class Gateway:
                         "lane": s.lane, "parent": s.parent.id if s.parent is not None else None})
         return sorted(out, key=lambda d: d["last_used"], reverse=True)
 
+    def session_tab(self, box_name: str, session_id: str) -> str | None:
+        """The tab a session of that box worked in last (or any of its own): what the panel shows of it.
+        None for a session that is closed, belongs to another box or has no tab."""
+        for s in self.sessions.values():
+            if s.id == session_id and s.box.name == box_name and not s.closed:
+                return s.filter.front_target()
+        return None
+
     async def box_reset(self, box_name: str) -> int:
         """The box is about to be wiped: end every session in it (their windows close) and forget its
         focus and lock. Hub sessions stay; their next call there opens a fresh session. Returns how many."""

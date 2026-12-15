@@ -562,7 +562,7 @@ mcp.BoxError                       # tool failure with a stable .code (docs/MCP.
 
 | Route | Auth | What |
 |---|---|---|
-| `GET /` and any other path | none | The panel's static files (`trumanbox/web/`; `/#wall` is the wall: every awake box from `screenshot.png`, about once a second, no VNC connection); `/novnc/*` is the vendored noVNC |
+| `GET /` and any other path | none | The panel's static files (`trumanbox/web/`; `/#wall` is the wall: every awake box from `screenshot.png`, about once a second, no VNC connection, and under each box one picture per agent session from `sessions/<id>/screenshot.jpg` when it has two or more); `/novnc/*` is the vendored noVNC |
 | `GET /api/health` | none | `{ok: true, version}`. Liveness for Docker and scripts |
 | `GET /api/state` | none before setup; then cookie or bearer | The state document, below |
 | `POST /api/setup` | none, first run only | `{admin_password, generated?, boxes:[{name, purpose?, autonomy?, idle_sleep_minutes?}]}` → `{ok, agent_token, mcp_url, commands, boxes:[<secrets>]}` and the session cookie. `generated: true` marks the password as made up by a script, so the panel offers to replace it. `409` once done |
@@ -581,6 +581,7 @@ mcp.BoxError                       # tool failure with a stable .code (docs/MCP.
 | `DELETE /api/tokens/<id>` | cookie | Revoke a box token; its next request is refused. `404` when there is no such token |
 | `POST /api/boxes/<box>/{start,stop,revive,sleep}` | cookie or bearer | Lifecycle → `{ok, actions: [str], status: {display, browser, rdp, asleep}}`. `start` and `revive` wake a sleeping box; `sleep` answers `409` while the box is in use unless `?force=1` |
 | `GET /api/boxes/<box>/screenshot.png?w=480` | cookie or bearer | Screen thumbnail (PNG). `409` when the box has no screen up. Does not wake a sleeping box (its screen is up and empty) |
+| `GET /api/boxes/<box>/sessions/<id>/screenshot.jpg?w=320` | cookie | One MCP session's tab (the one it used last), captured from Chromium (`Page.captureScreenshot`), so it shows a window under others and raises nothing. JPEG, 120 to 1600 px wide, shared for 2 s between panels. `404` (`no_window`) for a session with no window in that box; `409` when the capture fails. The panel shows one per session under a box's screen when the box has two or more |
 | `GET /api/boxes/<box>/secrets` | cookie | The secrets document, below |
 | `GET /api/boxes/<box>/vault` | cookie | Box secrets: `{box, backend, secrets: [{name, kind, sites, any_site, created, updated}]}` (links add `command`, `shell`, `env_file`, `json_field`), never a value |
 | `PUT /api/boxes/<box>/vault/<name>` | cookie | `{value, sites: [origin] \| "a, b"}` or `{value, any_site: true}` store or replace → `{ok, box, secret: {...}}`. `400` when the name, value or a site is not valid, when neither sites nor `any_site` is given, or for any other field (links are CLI only); `423` while a passphrase vault is locked |

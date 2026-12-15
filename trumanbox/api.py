@@ -732,6 +732,8 @@ async def reset_box(box: Box) -> list[str]:
             log.exception("mcp.box_reset(%s) failed", box.name)
     for key in [k for k in _shots if k[0] == box.name]:
         _shots.pop(key, None)
+    for key in [k for k in _session_shots if k[0] == box.name]:
+        _session_shots.pop(key, None)
     kept = memory.load(box)  # the person's notes and sites say what the box is for: they survive the wipe
     await runtime.reset(box)
     memory.save(box, kept)
@@ -839,6 +841,41 @@ async def screenshot(request: web.Request) -> web.Response:
             _shots.clear()
         _shots[(box.name, width)] = (time.monotonic(), png)
     return web.Response(body=png, content_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+_session_shots: dict[tuple[str, str, int], tuple[float, bytes]] = {}
+SESSION_SHOT_TTL = 2.0  # seconds: several panels asking for the same session's thumbnail share one capture
+
+
+async def session_screenshot(request: web.Request) -> web.Response:
+    """A JPEG of the tab an MCP session worked in last, captured from Chromium and not from the screen: it
+    works while another window (or a person) has the box's screen, and it raises nothing. The person only
+    (panel cookie): it is how the panel shows every agent of a box, not only the one on top."""
+    _need(request)
+    box = _box(request, config.load())
+    sid = request.match_info["sid"]
+    try:
+        width = int(request.query.get("w", "0") or 0)
+    except ValueError:
+        return _error(400, "w is a number of pixels")
+    width = max(120, min(width or 480, 1600))
+    key = (box.name, sid, width)
+    cached = _session_shots.get(key)
+    if cached and time.monotonic() - cached[0] < SESSION_SHOT_TTL:
+        return web.Response(body=cached[1], content_type="image/jpeg", headers={"Cache-Control": "no-store"})
+    mcp = _mcp()
+    tab = mcp.session_tab(box.name, sid) if mcp is not None and hasattr(mcp, "session_tab") else None
+    if not tab:
+        return _error(404, f"session {sid} has no window in box {box.name}", code="no_window")
+    from .mcp import windows
+    try:
+        jpeg, _ = await windows.capture(box.cdp_port, tab, edge=width, jpeg=70)
+    except windows.BoxError as exc:
+        return _error(409, exc.message, code=exc.code)
+    if len(_session_shots) > 64:
+        _session_shots.clear()
+    _session_shots[key] = (time.monotonic(), jpeg)
+    return web.Response(body=jpeg, content_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 async def box_secrets_route(request: web.Request) -> web.Response:
@@ -1434,6 +1471,7 @@ def setup(app: web.Application) -> None:
         web.post("/api/tokens", create_token),
         web.delete("/api/tokens/{id:[0-9a-f]{8}}", revoke_token),
         web.get(f"/api/boxes/{box}/screenshot.png", screenshot),
+        web.get(f"/api/boxes/{box}/sessions/{{sid:[0-9a-f]{{8}}}}/screenshot.jpg", session_screenshot),
         web.get(f"/api/boxes/{box}/secrets", box_secrets_route),
         web.get(f"/api/boxes/{box}/vault", list_vault),
         web.get(f"/api/boxes/{box}/events", box_events),

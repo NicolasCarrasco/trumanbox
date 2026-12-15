@@ -373,6 +373,13 @@ export const api = {
       signal,
     });
   },
+  /** JPEG blob of the tab an agent session used last: captured from Chromium, so it shows even under other windows. */
+  sessionShot(name, sid, width, signal) {
+    return request("GET", `/api/boxes/${enc(name)}/sessions/${enc(sid)}/screenshot.jpg?w=${Number(width) || 320}`, undefined, {
+      raw: true,
+      signal,
+    });
+  },
   vncUrl(name) {
     const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
     return `${scheme}//${window.location.host}/api/boxes/${enc(name)}/vnc`;

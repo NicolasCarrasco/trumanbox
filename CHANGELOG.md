@@ -6,6 +6,16 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Added
+
+- **Every agent of a box, not only the one on top.** A box has one screen, so its picture in the panel and on the
+  Wall only showed the window on top: when two agents worked in the same box, the other one worked out of sight.
+  When a box has two or more sessions with a window, its card and its Wall tile now show one small picture per
+  session under the screen, labeled with the client, whether it is working and whether it has the screen. The
+  pictures are captured from Chromium (the tab each session used last), so they show a window that sits under
+  another one or under a person in the viewer, and they raise nothing. They refresh every 4 seconds while the
+  panel is open. New route for the panel only: `GET /api/boxes/<box>/sessions/<id>/screenshot.jpg`.
+
 ## [0.3.1] - 2026-12-14
 
 ### Added
