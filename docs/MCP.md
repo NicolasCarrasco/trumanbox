@@ -80,6 +80,27 @@ and a tool call that needs the browser wakes a sleeping box first: `browser_*`, 
 `asleep: true`). Measured on the development container: the browser answers about 0.6 s after the call
 that wakes it; the windows it had come back within the next 3 s.
 
+### Lanes: subagents that share a session
+
+Subagents an agent starts (Claude Code's, for example) send their calls through their parent's MCP
+connection, so to TrumanBox they are one session: one set of windows and one active tab. Two of them working
+in the same box at once would switch each other's tab and navigate each other's pages. A **lane** keeps them
+apart: every `browser_*` tool and `box_release` take an optional `lane`, any short name (up to 64 characters).
+
+- Windows and the active tab belong to (session, lane). Each lane gets its own windows and its own Playwright
+  process, opened on its first call; a popup belongs to the lane of the tab that opened it (`openerId`).
+- No `lane` is the session itself, exactly as before lanes existed.
+- `box_release {lane}` closes only that lane's windows (and stops its Playwright); the other lanes and the
+  session's own windows stay. `box_release` without `lane` closes everything of the session, lanes included.
+  On `/mcp`, `box_release {lane}` without `box` does it in every box the session used.
+- The screen focus, the exclusive lock and handoffs stay the session's: a lane shares them with its session.
+- `box_info` counts the lanes' windows in `my_windows` and lists them in `my_lanes` (`{lane: windows}`);
+  `boxes_list` marks them `yours` with their `lane`; the panel lists each lane as a session of its own. A lane
+  ends like any session (idle limits, `DELETE`), and its session's end ends it. At most 16 lanes per session
+  and box (`TRUMANBOX_MAX_LANES`; past that, `too_many_lanes`).
+- The instructions tell the agent: "If you split work across subagents that use the same box, give each its
+  own lane (any short name)." The orchestrating agent passes the name on to each subagent.
+
 ## What the agent is told
 
 `initialize` (and `server/discover`) return `instructions` written for the box (and a "Pace" section: see

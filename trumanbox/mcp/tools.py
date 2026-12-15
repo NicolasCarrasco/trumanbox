@@ -59,6 +59,7 @@ screen_capture and screen_click / screen_type / screen_key / screen_scroll.
 - A box nobody uses is asleep (so is a new one until its first use): its browser is stopped, logins \
 and open pages are kept. box_info answers without waking it; your first browser_* or screen_* call \
 wakes it (that call takes a few seconds longer).
+- If you split work across subagents that use the same box, give each its own lane (any short name).
 - When you finish, call box_release: it closes your windows and keeps the logins.
 - Errors are JSON with a stable "code".
 - Autonomy of this box: {autonomy}. {rule}"""
@@ -229,6 +230,13 @@ def _memory_listing(box: config.Box) -> str:
 
 
 _NO_ARGS = {"type": "object", "properties": {}, "additionalProperties": False}
+LANE_LINE = "If you split work across subagents that use the same box, give each its own lane (any short name)."
+# The ``lane`` argument of every browser_* tool and of box_release (session.Session.lane_session).
+LANE_ARG = {"type": "string", "maxLength": 64,
+            "description": "Optional. Your own tabs within this session: " + LANE_LINE}
+_RELEASE_LANE_ARG = {"type": "string", "maxLength": 64,
+                     "description": "Close only this lane's windows. Without it, every window of the session, "
+                                    "all lanes included."}
 _QUALITY_ARG_SCREEN = {"type": "string", "enum": list(config.QUALITIES),
                        "description": "\"low\" (1024 px), \"normal\" (1280 px JPEG) or \"high\" (full "
                                       "resolution PNG). Default: the box's setting."}
@@ -257,7 +265,8 @@ OWN_TOOLS = [
     _tool("box_release",
           "Close this session's windows and give back the screen focus and the exclusive lock if held. "
           "Call it when your browser work is done. The browser stays open and logged in; your next "
-          "browser_* call opens a fresh window.", _NO_ARGS),
+          "browser_* call opens a fresh window. With \"lane\", only that lane's windows close.",
+          {"type": "object", "properties": {"lane": _RELEASE_LANE_ARG}, "additionalProperties": False}),
     _tool("box_view",
           "Bring a person in. Puts your window on top of the box's screen, holds the screen for a few "
           "minutes and returns a viewer link to give to the person, who then sees and controls the same "
@@ -443,13 +452,15 @@ def annotate(playwright_tools: list[dict]) -> list[dict]:
         return _annotated[1]
     out = []
     for tool in pace.annotate(playwright_tools):
+        tool = copy.deepcopy(tool)
+        schema = tool.get("inputSchema")
+        if not isinstance(schema, dict):
+            schema = tool["inputSchema"] = {"type": "object"}
         if tool.get("name") in _LEAN_ARGS:
-            tool = copy.deepcopy(tool)
             tool["description"] = (tool.get("description") or "").rstrip() + _LEAN_NOTES[tool["name"]]
-            schema = tool.get("inputSchema")
-            if not isinstance(schema, dict):
-                schema = tool["inputSchema"] = {"type": "object"}
             schema.setdefault("properties", {}).update(copy.deepcopy(_LEAN_ARGS[tool["name"]]))
+        if str(tool.get("name", "")).startswith("browser_"):
+            schema.setdefault("properties", {})["lane"] = LANE_ARG
         out.append(tool)
     _annotated = (id(playwright_tools), out)
     return out
@@ -495,6 +506,14 @@ async def call(session: "Session", name: str, args: dict | None, holder: object 
     """Run one ``tools/call`` for a session. Always returns a tool result; never raises BoxError. ``holder`` is
     the MCP session that remembers which links it was given (the hub's; by default, ``session``)."""
     args = args if isinstance(args, dict) else {}
+    if holder is None:
+        holder = session  # the client's session, not a lane: links and notices are given once per client
+    try:
+        lane = _lane(args, name)
+        if lane and name.startswith("browser_"):
+            session = session.lane_session(lane)
+    except BoxError as e:
+        return error(e)
     session.touch()
     session.busy += 1
     try:
@@ -506,8 +525,8 @@ async def call(session: "Session", name: str, args: dict | None, holder: object 
             except Exception:  # noqa: BLE001 - the fill will say what is wrong with the link
                 log.exception("%s: fetching linked secrets ahead", session.box.name)
         result = await _run(session, name, args)
-        _share_link(holder if holder is not None else session, session, name, result)
-        if name == "box_info" and holder is None:  # /mcp/<box>; the hub adds it in hub_call
+        _share_link(holder, session, name, result)
+        if name == "box_info" and holder is session:  # /mcp/<box>; the hub adds it in hub_call
             _update_notice(session, result)
         return result
     except BoxError as e:
@@ -518,6 +537,18 @@ async def call(session: "Session", name: str, args: dict | None, holder: object 
     finally:
         session.busy -= 1
         session.touch()
+
+
+def _lane(args: dict, name: str) -> str | None:
+    """Take ``lane`` out of a browser_* call's arguments (box_release keeps it): its name, or None."""
+    if not (name.startswith("browser_") or name == "box_release"):
+        return None
+    lane = args.pop("lane", None) if name != "box_release" else args.get("lane")
+    if lane is None:
+        return None
+    if not isinstance(lane, str) or len(lane.strip()) > 64:
+        raise BoxError("invalid_arguments", "lane is a short name (a string of up to 64 characters).", tool=name)
+    return lane.strip() or None
 
 
 # Tools that only read or change TrumanBox's own bookkeeping: they are answered without a browser, so
@@ -700,7 +731,8 @@ async def describe(gateway: "Gateway", cfg: config.Config, box: config.Box, sess
     state = gateway.state(box)
     focus, lock = state.focus(), state.exclusive()
     mine = session.id if session is not None else None
-    others = [x for x in gateway.list_sessions(box.name) if x["id"] != mine]
+    others = [x for x in gateway.list_sessions(box.name) if x["id"] != mine and x.get("parent") != mine]
+    lanes = session.live_lanes() if session is not None else {}
     status = await box_state(gateway, box)
     sleeping = status == "asleep"
 
@@ -736,7 +768,9 @@ async def describe(gateway: "Gateway", cfg: config.Config, box: config.Box, sess
         "state": status,
         "browser_up": status == "running",
         "asleep": sleeping,
-        "my_windows": len(session.windows()) if session is not None else 0,
+        "my_windows": (len(session.windows()) + sum(len(x.windows()) for x in lanes.values())
+                       if session is not None else 0),
+        **({"my_lanes": {name: len(x.windows()) for name, x in sorted(lanes.items())}} if lanes else {}),
         "other_sessions": [{"id": x["id"], "client": x["client"], "windows": x["windows"]} for x in others],
         "focus": holder(focus, True),
         "exclusive": holder(lock, False),
@@ -762,7 +796,17 @@ async def _box_info(s: "Session", args: dict) -> dict:
 
 
 async def _box_release(s: "Session", args: dict) -> dict:
-    closed = await s.close_windows()
+    lane = _lane(args, "box_release")
+    if lane:
+        mine = s.live_lanes().get(lane) if s.parent is None else None
+        closed = await s.gateway.close(mine) if mine is not None else 0
+        return ok({"closed_windows": closed, "lane": lane,
+                   "message": f"Lane '{lane}' closed: its windows are gone, the other lanes and the browser's "
+                              f"logins are untouched."})
+    closed = 0
+    for other in list(s.live_lanes().values()):
+        closed += await s.gateway.close(other)
+    closed += await s.close_windows()
     s.state.release_focus(s.id)
     s.state.release_exclusive(s.id)
     return ok({"closed_windows": closed,
@@ -1848,6 +1892,7 @@ your first browser_* or screen_* call wakes it. Listing and box_info never do.
 rule of the box you act in. "ask": before you send, pay, publish or delete anything on the person's \
 accounts, say exactly what you are about to do and wait for their yes. "full": carry the task through \
 and report what you did.
+- If you split work across subagents that use the same box, give each its own lane (any short name).
 - When you finish, call box_release (closes your windows, keeps logins).
 - You can create, describe, tune, wake and sleep boxes. Deleting a box, and its passwords, stay \
 with the person (the TrumanBox panel): deleting a box destroys its saved logins.
@@ -1957,7 +2002,8 @@ MANAGE_NAMES = {t["name"] for t in MANAGE_TOOLS}
 _HUB_RELEASE = (
     "Close your windows in a box and give back its screen focus and exclusive lock if held. Call it when "
     "your browser work is done. Without \"box\" it does so in every box this session used. The browsers "
-    "stay open and logged in; your next browser_* call there opens a fresh window.")
+    "stay open and logged in; your next browser_* call there opens a fresh window. With \"lane\", only that "
+    "lane's windows close.")
 
 
 def with_box(tool: dict, required: bool = True) -> dict:
@@ -2027,7 +2073,12 @@ async def hub_call(hub: "HubSession", name: str, args: dict | None) -> dict:
         cfg = _cfg(hub)
         if name == "box_release":
             target = _the_box(cfg, args, name).name if args.get("box") is not None else None
-            closed = await hub.release(target)
+            lane = _lane(args, name)
+            closed = await hub.release(target, lane=lane)
+            if lane:
+                return ok({"closed_windows": sum(closed.values()), "boxes": closed, "lane": lane,
+                           "message": f"Lane '{lane}' closed: its windows are gone, the other lanes and the "
+                                      f"browsers' logins are untouched."})
             return ok({"closed_windows": sum(closed.values()), "boxes": closed,
                        "message": "Windows closed, focus and exclusive lock released. The browsers stay logged in."})
         box = _the_box(cfg, args, name)
@@ -2097,7 +2148,8 @@ async def _listed(hub: "HubSession", cfg: config.Config, box: config.Box) -> dic
         "memory_mb": round(used, 1) if isinstance(used, (int, float)) else None,
         "idle_sleep_minutes": cfg.idle_sleep(box),
         "sessions": [{"id": x["id"], "client": x["client"], "windows": x["windows"], "busy": x["busy"],
-                      "yours": mine is not None and x["id"] == mine.id}
+                      "yours": mine is not None and mine.id in (x["id"], x.get("parent")),
+                      **({"lane": x["lane"]} if x.get("lane") else {})}
                      for x in gateway.list_sessions(box.name)],
         "screen": screen,
         "viewer_url": viewer_url(cfg, box),
