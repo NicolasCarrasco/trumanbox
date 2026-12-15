@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
 ### Added
 
 - **Agents hear about a new version too.** When the panel's daily look at GitHub finds a newer release, the
@@ -474,4 +476,5 @@ The first public version.
 - Chromium's sandbox is off under Docker's default seccomp profile (plain `docker run`).
 - RDP passwords are 8 characters (VNC authentication).
 
-[Unreleased]: https://github.com/NicolasCarrasco/trumanbox/commits/main
+[Unreleased]: https://github.com/NicolasCarrasco/trumanbox/compare/v0.3.0...main
+[0.3.0]: https://github.com/NicolasCarrasco/trumanbox/releases/tag/v0.3.0

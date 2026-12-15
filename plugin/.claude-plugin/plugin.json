@@ -1,6 +1,6 @@
 {
   "name": "trumanbox",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Give Claude its own browsers: real Chromium boxes with persistent logins, driven over MCP, with a side panel that shows every box live.",
   "author": {
     "name": "TrumanBox contributors"

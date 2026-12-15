@@ -14,7 +14,7 @@ import sys
 import tempfile
 import urllib.request
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 REPO = "https://github.com/NicolasCarrasco/trumanbox"
 RAW = "https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main"
