@@ -539,6 +539,7 @@ if dk inspect "$NAME" >/dev/null 2>&1; then
   # The private address and the public name it was given, so an update keeps them.
   # Read from the container's configuration, not `docker port`, which is empty while it is stopped (as after
   # a reboot that left it unable to bind its address: the very case a re-run is meant to repair).
+  # shellcheck disable=SC2016 # Go template, not shell
   CUR_BIND="$(dk inspect --format '{{range $p, $b := .HostConfig.PortBindings}}{{if eq $p "6900/tcp"}}{{range $b}}{{println .HostIp}}{{end}}{{end}}{{end}}' "$NAME" 2>/dev/null |
     sed 's/^\[//; s/\]$//' | grep -v -x -e '' -e 127.0.0.1 -e ::1 -e 0.0.0.0 -e :: | sed -n 1p || true)"
   CUR_HOST="$(dk inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$NAME" 2>/dev/null |
