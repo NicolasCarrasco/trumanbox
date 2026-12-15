@@ -108,13 +108,40 @@ a pull request with the exact configuration helps the next person.
 ChatGPT and other clients that connect from a vendor's cloud need a public HTTPS address, and TrumanBox listens
 on localhost by design. A managed tunnel is on the roadmap.
 
+## Load fewer tools
+
+The server offers 52 tools: 31 `browser_*` (Playwright), 5 `screen_*` and 16 box tools (`boxes_list`, `box_*`).
+Their definitions take about 13,000 tokens of the agent's context (about 7,800 for `browser_*`, 1,200 for
+`screen_*`, 4,000 for the box tools); with no box yet, only the five management tools are listed.
+
+An agent that only needs part of them can ask for less with `?tools=` on the address. The box tools always
+come, so it can still list, pick and hand over boxes:
+
+| Address | Offers |
+|---|---|
+| `http://localhost:6900/mcp` | Everything |
+| `http://localhost:6900/mcp?tools=browser` | Page tools and box tools, no `screen_*` |
+| `http://localhost:6900/mcp?tools=screen` | Real mouse and keyboard and box tools, no `browser_*` |
+
+```bash
+claude mcp remove trumanbox -s user     # the installer registered the full one
+claude mcp add --transport http -s user trumanbox "http://localhost:6900/mcp?tools=browser" --header "Authorization: Bearer tb_..."
+```
+
+For Codex, add `?tools=browser` to `url` in `~/.codex/config.toml`. Running the installer again registers the
+full address again.
+
+A tool left out cannot be called either. To keep every tool loaded but let Claude Code run only some without
+asking, use a narrower permission instead: `--allowedTools "mcp__trumanbox__browser_*"` (the same pattern
+works in `permissions.allow` in `settings.json`).
+
 ## What the agent gets
 
 | Tool | What |
 |---|---|
 | `boxes_list` | Every box: name, purpose, autonomy and its rule, state (`running`, `asleep`, `stopped`, `down`), memory, who is using it, who holds the screen, viewer URL, RDP address. Never wakes a box |
 | `box_create {name, purpose?, autonomy?}` | A new box, asleep until its first use and usable in the same session. Names: lowercase letters, digits and dashes, starting with a letter, up to 24 characters (capitals and spaces are accepted and stored as lowercase and dashes, with a `note` in the result); at most 10 boxes. Errors: `invalid_name`, `box_exists`, `too_many_boxes`, `invalid_arguments` |
-| `box_update {box, purpose?, autonomy?, idle_sleep_minutes?}` | Change a box's settings |
+| `box_update {box, purpose?, sites?, autonomy?, pace?, idle_sleep_minutes?}` | Change a box's settings; `sites` replaces its list of sites |
 | `box_sleep {box}`, `box_wake {box}` | Stop a box's browser to free memory (`box_in_use` while somebody uses it), or start it |
 | `browser_*`, `screen_*`, `box_info`, `box_view`, `box_focus`, `box_exclusive`, `box_revive` | The per-box tools, each with a required `box` argument. An unknown name is error `unknown_box`, with the names that exist |
 | `box_release {box?}` | End this session's work in that box and close its windows; without `box`, in every box the session touched |
@@ -164,12 +191,15 @@ The web viewer and RDP are how a **person** gets that same real mouse and keyboa
 - **A sleeping box wakes on the first call that needs its browser.** That call takes a moment longer. Listing
   the tools, `boxes_list` and `box_info` never wake a box.
 - **Sessions end by themselves** after 20 minutes without use (15 if they have no windows open), and their
-  windows close.
+  windows close. Not while a request of theirs ([handoff](handoff.md)) waits for you or you are on the box's screen.
 - **Clients on the newest, stateless MCP revision** must name their session with a `Trumanbox-Session: <name>`
   header (two agents need two names). Clients that still use `initialize`, which is nearly all of them today,
   need nothing. Details in [MCP.md](MCP.md), which also describes the advanced per-box endpoints
   (`/mcp/<box>`, one box's tools only).
 - **Changing the token:** `docker exec trumanbox trumanbox token --rotate` prints a new one and the old one stops
   working. Update every client.
+- **A token for some boxes only:** `docker exec trumanbox trumanbox token add shop` prints a token that reaches
+  only `shop`, with the line to connect it. Use it in place of the main token, same server, same URL. The agent
+  sees only those boxes and cannot create boxes. See [Boxes](boxes.md#a-token-for-some-boxes-only).
 - **TrumanBox on another machine:** use that host's name in the URL and read [Remote access](remote-access.md)
   first.

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -75,7 +76,7 @@ def test_the_panel_knows_when_an_agent_is_working_and_says_everything_in_both_la
         never: isWorking({ busy: false, lastUsed: null }),
         window: WORKING_MS,
         missing: [...en].filter((k) => !es.has(k)).concat([...es].filter((k) => !en.has(k))),
-        has: ["viewer.elsewhere", "viewer.elsewhere.open", "login.forgot.windows", "wall.title", "viewer.zoom.in"].every((k) => en.has(k)),
+        has: ["viewer.elsewhere", "viewer.elsewhere.open", "login.forgot.windows", "wall.title", "viewer.zoom.in", "feedback.button", "nudge.text", "update.pill", "update.later", "update.notes", "conf.key.update_check", "conf.desc.update_check", "conf.key.share_link", "conf.desc.share_link", "conf.opt.share_link.when_needed", "star.button", "star.hint", "feedback.star"].every((k) => en.has(k)),
       }));
     """
     out = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT, capture_output=True, text=True)
@@ -84,3 +85,32 @@ def test_the_panel_knows_when_an_agent_is_working_and_says_everything_in_both_la
     assert got["busy"] and got["recent"] and not got["old"] and not got["never"]
     assert 10_000 <= got["window"] <= 20_000
     assert got["missing"] == [] and got["has"]
+
+
+def test_the_feedback_menu_only_links_to_the_repo_and_prefills_a_real_field():
+    """The panel's feedback links open GitHub in a new tab; the bug link fills the form's version field."""
+    js = (ROOT / "trumanbox/web/feedback.js").read_text()
+    assert "fetch(" not in js and "sendBeacon" not in js and "XMLHttpRequest" not in js, "links only, nothing sent"
+    hosts = set(re.findall(r"https?://([^/\"`]+)", js))
+    assert hosts == {"github.com"}, hosts
+    assert 'target: "_blank", rel: "noopener noreferrer"' in js
+    form = (ROOT / ".github/ISSUE_TEMPLATE/bug_report.yml").read_text()
+    assert 'template: "bug_report.yml"' in js and "id: version" in form and 'q.set("version"' in js
+    # Star: its own link in the top bar (no star count fetched), and in the menu only where the bar has no room
+    assert 'star: REPO' in js and 'const REPO = "https://github.com/NicolasCarrasco/trumanbox"' in js
+    assert 'outLink(LINKS.star, "btn outline small star-btn")' in js and 'narrow(item(LINKS.star' in js
+    app = (ROOT / "trumanbox/web/app.js").read_text()
+    assert "updateBtn, star, feedback, prefsControls()" in app, "order: update pill, Star, Feedback, the rest"
+    css = (ROOT / "trumanbox/web/trumanbox.css").read_text()
+    assert ".top-actions .star-btn {\n    display: none;" in css and ".fb-menu .fb-narrow {\n    display: flex;" in css
+
+
+def test_only_the_panel_looks_for_new_versions_and_without_cookies_or_referrer():
+    """The update check runs in the person's browser (web/app.js), honours update_check and sends nothing of ours."""
+    js = (ROOT / "trumanbox/web/app.js").read_text()
+    calls = re.findall(r"fetch\(([^;]+)", js)
+    assert len(calls) == 1 and "RELEASES" in calls[0], calls
+    assert 'credentials: "omit"' in calls[0] and 'referrerPolicy: "no-referrer"' in calls[0]
+    assert "autoCheck(result.state.updateCheck)" in js and "if (!enabled" in js
+    for path in (ROOT / "trumanbox").rglob("*.py"):
+        assert "api.github.com" not in path.read_text(), f"{path}: the server never calls out"

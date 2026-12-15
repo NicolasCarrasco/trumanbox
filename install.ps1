@@ -11,6 +11,9 @@
 # stays unless -Purge is added). `irm | iex` cannot pass parameters: set $env:TRUMANBOX_YES = 1 or
 # $env:TRUMANBOX_PORT = 6900 first, or save the file and run   .\install.ps1 -Yes -Port 6900
 #
+# Remote access over a private network (install.sh --remote tailscale / --bind) is not an option here: on
+# Windows follow docs/remote-access.md, "Publishing on a private address", by hand. The reboot race it handles is a Linux one.
+#
 # This file and install.sh are the one place the installation steps live: the instructions for AI agents
 # (docs/install-with-your-agent.md) and the Claude Code plugin run them instead of repeating them.
 # (-Name, -Volume, -Image, -NoAgent, -NoRdp and -NoOpen exist for the project's own tests.)
@@ -303,12 +306,20 @@ function Main {
         }
     }
 
+    # The machine's time zone as an IANA name (PowerShell 7 / .NET 6 and later), so the boxes don't say UTC.
+    $HostTz = $null
+    try {
+        $iana = $null
+        if ([System.TimeZoneInfo]::TryConvertWindowsIdToIanaId([System.TimeZoneInfo]::Local.Id, [ref]$iana)) { $HostTz = $iana }
+    } catch { }
+
     function StartContainer([string]$Profile) {
         $a = @('run', '-d', '--name', $Name, '--restart', 'unless-stopped', '--shm-size=1g', '--stop-timeout', '30')
         if ($Profile) { $a += @('--security-opt', "seccomp=$Profile") }
         $a += @('-p', "127.0.0.1:${Port}:6900")
         if (-not $NoRdp) { $a += @('-p', '127.0.0.1:3390-3399:3390-3399') }
         if ($Port -ne 6900) { $a += @('-e', "TRUMANBOX_PUBLIC_PORT=$Port") }
+        if ($HostTz) { $a += @('-e', "TZ=$HostTz") }
         $a += @('-v', "${Volume}:/data", $Image)
         $out = Run docker @a
         return @{ Ok = ($script:LastCode -eq 0); Out = $out }

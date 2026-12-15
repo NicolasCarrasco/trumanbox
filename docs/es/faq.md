@@ -39,7 +39,8 @@ agente sigue.
 
 No. TrumanBox corre en tu máquina o en tu servidor, y TrumanBox por sí mismo no se comunica con nadie: no hay
 cuenta ni telemetría. El único tráfico es el de los navegadores de tus boxes, más el de tus agentes hablando
-con su proveedor de modelos, como siempre. Las capturas y el contenido de las páginas que lee un agente llegan
+con su proveedor de modelos, como siempre, más el panel preguntándole a GitHub desde tu navegador, una vez al
+día, si hay una versión nueva ([se puede apagar](updating.md#hay-una-versión-nueva)). Las capturas y el contenido de las páginas que lee un agente llegan
 al modelo de ese agente, igual que cualquier otra cosa que lea.
 
 ## ¿Qué agentes funcionan?
@@ -73,14 +74,14 @@ Hasta 10 por contenedor. El límite real es la memoria: como regla práctica, ca
 ## ¿Cómo crece la memoria al sumar agentes?
 
 Pagas por las boxes despiertas, no por las que existen. Las boxes nacen dormidas y se vuelven a dormir cuando
-nadie las usa. Medido en una box con tres pestañas: cerca de 434 MB despierta, cerca de 15 MB dormida, y cerca de
+nadie las usa. Medido en una box con tres pestañas: cerca de 434 MB despierta, cerca de 20 MB dormida, y cerca de
 medio segundo para despertar hasta que el navegador responde. Varios agentes que comparten una box comparten su
 navegador: suman pestañas, no navegadores.
 
 ## ¿Qué pasa con una box que nadie está usando?
 
 Se duerme a los 30 minutos: su navegador se cierra y libera la memoria, y las sesiones quedan en disco. En una
-medición, una box con tres pestañas pasó de cerca de 434 MB a cerca de 15 MB. Cualquier llamada de un agente,
+medición, una box con tres pestañas pasó de cerca de 434 MB a cerca de 20 MB. Cualquier llamada de un agente,
 abrir el visor, conectarse por RDP o **Despertar** la trae de vuelta en cerca de medio segundo, con sus pestañas
 recargadas (un formulario a medio llenar no se conserva). El límite se cambia por box o para toda la
 instalación: [Boxes](boxes.md#dormir).
@@ -98,16 +99,16 @@ cliente. Evita que un agente use la cuenta equivocada, y borrar una box elimina 
 
 ## ¿Cómo dejo una box limpia, como nueva?
 
-Bórrala junto con su perfil y vuelve a crearla con el mismo nombre. En el panel: **Eliminar**, marca **Eliminar
-también el perfil del navegador** y crea la box de nuevo. Desde la línea de comandos:
+Restablécela. Un paso, un par de segundos:
 
 ```bash
-docker exec trumanbox trumanbox rm ads --purge    # borra perfil, descargas y salidas; no se puede deshacer
-docker exec trumanbox trumanbox add ads "Cuentas de anuncios"
+docker exec trumanbox trumanbox reset ads    # borra sesiones, cookies, historial y descargas; no se puede deshacer
 ```
 
-La box nueva tiene un perfil limpio, sin sesiones y con otra contraseña RDP. Los agentes no pueden hacerlo: no
-hay herramienta MCP para borrar una box. Ver [Boxes](boxes.md#borrar-una-box).
+En el panel: **Eliminar** en la tarjeta de la box, luego **Restablecer box** en "O empezar de cero", y confirma.
+La box vuelve vacía, con el mismo nombre, propósito, autonomía, puerto RDP y contraseña RDP, dormida hasta su
+primer uso. Los agentes que trabajaban en ella se desconectan. Los agentes no pueden hacerlo por su cuenta: no hay
+herramienta MCP para restablecer ni borrar una box. Ver [Boxes](boxes.md#restablecer-una-box).
 
 ## ¿Las sesiones sobreviven a reiniciar el contenedor?
 
@@ -130,10 +131,30 @@ de autonomía: *pregunta primero* le indica al agente que te consulte antes de e
 y *total* le indica que siga adelante. Es una instrucción que el agente lee, no un candado. El control firme es
 qué cuentas pones en qué box. Más en [Usar TrumanBox con seguridad](security.md).
 
+## Si un agente queda comprometido, ¿llega a todas mis cuentas?
+
+Con el token de agente principal, sí: ese token llega a todas las boxes. Por eso conviene darle a cada agente un
+**token de box** que llegue solo a las boxes que su trabajo necesita
+(`docker exec trumanbox trumanbox token add shop`). Un agente con ese token no ve las demás boxes, ni por MCP ni
+por la API, y no puede crear boxes nuevas. Si una página maliciosa lo desvía, o el token se filtra, el daño se
+queda en las cuentas de esas boxes; revoca el token con `trumanbox token revoke <id>` y
+[restablece](#cómo-dejo-una-box-limpia-como-nueva) la box si quieres partir de cero. Las cuentas que pones en
+cada box siguen siendo el límite firme. Ver [Un token por agente](security.md#un-token-por-agente).
+
 ## ¿Los sitios lo detectan como automatización?
 
 TrumanBox no intenta esconderse. Es un Chromium sin modificar, en una pantalla común, con tu sesión de siempre, manejado
 por el protocolo de DevTools. Los términos de cada sitio valen para ti, hagas clic tú o tu agente.
+
+## ¿Los sitios van a bloquear a mi agente?
+
+A veces, y nada garantiza que no. Lo que ayuda: una box es un navegador de verdad, con tu sesión y tu propia
+IP, y por defecto navega al ritmo de una persona ([Ritmo natural](boxes.md#ritmo-natural)): unos segundos
+entre páginas, un momento antes de cada clic, el tiempo de escribir. Muchas veces esa es la diferencia entre un
+script que recibe un 403 y una box que lee la misma página. Si un sitio igual pone reparos (una página de
+"tráfico inusual", un captcha que vuelve, un 403 o 429), al agente se le indica detenerse y pedirte ayuda con
+el enlace del visor en vez de reintentar. TrumanBox no trae trucos para no ser detectado ni resolvedores de
+captchas.
 
 ## ¿Qué hace con robots.txt?
 
@@ -145,9 +166,9 @@ recorrer sitios, le corresponde a quien lo usa.
 
 Linux amd64 con Docker Engine es el camino principal y está probado; Ubuntu no se distingue de cualquier otra
 distribución acá. Windows 11 con Docker Desktop, que corre sobre WSL2, también está probado: instalación, panel,
-visor y agentes. El RDP desde Windows con `mstsc` todavía no se prueba. macOS llega próximamente, y también
-arm64 (Apple Silicon, placas y servidores ARM): todas las dependencias tienen versión arm64. Si pruebas alguno
-antes, cuéntanos cómo te va.
+visor y agentes. El RDP desde Windows con `mstsc` todavía no se prueba. La imagen
+para macOS y arm64 (Apple Silicon, placas y servidores ARM) está publicada desde la 0.2.0, pero todavía sin
+probar en una máquina real. Si pruebas una, cuéntanos cómo te va.
 
 ## ¿Se puede correr sin Docker?
 
@@ -175,18 +196,16 @@ Pasa en Linux cuando TrumanBox se publica en la dirección de una red privada (T
 localhost. Al arrancar, Docker puede partir antes de que esa red tenga su dirección, no logra publicar los
 puertos en ella, deja el contenedor detenido y no vuelve a intentarlo. `docker ps -a` lo muestra como `Exited`.
 
-La mejor solución es un ajuste del sistema, una sola vez, que deja a Docker reservar una dirección que aún no
-existe:
+Vuelve a ejecutar el instalador con la opción de acceso remoto, que lo resuelve:
 
-```bash
-echo 'net.ipv4.ip_nonlocal_bind = 1' | sudo tee /etc/sysctl.d/99-trumanbox.conf
-sudo sysctl --system
-```
+- En Tailscale, `--remote tailscale`: TrumanBox se queda en `127.0.0.1` y Tailscale le reenvía sus puertos, así
+  que no hay orden de arranque que pueda fallar.
+- En WireGuard u otra red privada, `--bind <dirección>`: el instalador ofrece el ajuste del sistema que permite
+  a Docker reservar una dirección que aún no existe (`net.ipv4.ip_nonlocal_bind = 1`).
 
-Las instalaciones que se quedan en `127.0.0.1` (el instalador, un túnel SSH, un proxy inverso) no se ven
-afectadas. Para recuperarlo ahora, y si el panel sigue sin responder tras reiniciarlo, ver
-[Acceso remoto](remote-access.md#2-una-red-privada-tailscale-wireguard). Una próxima opción del instalador
-dejará listo el acceso remoto por una red privada con esto resuelto.
+Las instalaciones que se quedan en `127.0.0.1` (el instalador sin opciones, un túnel SSH, un proxy inverso) no
+se ven afectadas. Para recuperarlo ahora, y si el panel sigue sin responder tras reiniciarlo, ver
+[Acceso remoto](remote-access.md#si-trumanbox-se-detuvo-tras-un-reinicio).
 
 ## ¿Está encendido el sandbox de Chromium?
 

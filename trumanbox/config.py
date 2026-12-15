@@ -4,6 +4,7 @@ Every part of TrumanBox reads boxes through this module. See docs/ARCHITECTURE.m
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -12,6 +13,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,23}$")
+PROFILE_RE = re.compile(r"^(Default|Profile [0-9]{1,4})$")  # Chrome's profile folder names (trumanbox/profiles.py)
 DAEMON_PORT = 6900
 # The name people are shown instead of "localhost": browsers resolve every *.localhost name to this
 # machine with nothing to install. Agents and RDP clients keep plain "localhost" (not every command-line
@@ -21,6 +23,8 @@ VNC_BASE = 5900
 CDP_BASE = 9200
 RDP_BASE = 3389
 AUTONOMY = ("ask", "full")
+PACES = ("natural", "fast")  # how fast a box's browser is driven: trumanbox/mcp/pace.py
+QUALITIES = ("low", "normal", "high")  # size of the screenshots agents get: trumanbox/mcp/lean.py
 MAX_IDLE_SLEEP_MINUTES = 7 * 24 * 60
 
 # The shape of everything under the data directory has a number, written as ``schema`` in config.toml.
@@ -37,6 +41,10 @@ class NewerData(Exception):
     """The data directory was written by a newer TrumanBox than this one."""
 
 
+class Pinned(ValueError):
+    """The setting is fixed for this box in settings.json: the panel and agents cannot change it."""
+
+
 def data_dir() -> Path:
     return Path(os.environ.get("TRUMANBOX_DATA", "/data"))
 
@@ -49,6 +57,10 @@ class Box:
     autonomy: str = "ask"  # "ask": confirm with the person before sending, paying, publishing, deleting; "full"
     idle_sleep_minutes: int | None = None  # None: the installation's default; 0: this box never sleeps
     show_pointer: bool = True  # glide the screen's pointer to what the agent's page tools act on
+    pace: str = "natural"  # "natural": short pauses before page loads, clicks and typing; "fast": none
+    image_quality: str = "normal"  # screenshots for agents: "low" 1024 px, "normal" 1280 px JPEG, "high" as is
+    chrome_profile: str = ""  # the Chrome profile folder agents use ("Default", "Profile 1"); "": not pinned yet
+    chrome_sync: bool = True  # False: Chrome sync off and no new profiles in this box (trumanbox/profiles.py)
 
     @property
     def display(self) -> str:
@@ -105,6 +117,9 @@ class Config:
     session_idle_minutes: int = 20  # an MCP session with windows ends after this long without a call
     idle_sleep_minutes: int = 30  # a box nobody uses for this long stops its browser; 0 disables
     memory_pressure_percent: int = 80  # above this share of the container's memory, idle boxes sleep; 0 disables
+    # What settings.json put over config.toml: (box name or "", field) -> the value config.toml had. ``save``
+    # writes those back, so a value pinned in settings.json is never copied into config.toml.
+    overlaid: dict = field(default_factory=dict, repr=False, compare=False)
 
     @property
     def public_url(self) -> str:
@@ -174,6 +189,13 @@ def _parse(raw: dict, environment: bool = True) -> Config:
                 "memory_pressure_percent"):
         if key in raw:
             setattr(cfg, key, int(raw[key]))
+    if environment:  # settings.json wins over config.toml, the environment over both (trumanbox/settings.py)
+        from . import settings
+        for key in FILE_KEYS:
+            value = settings.file_value(key)
+            if value is not settings._UNSET and value != getattr(cfg, key):
+                cfg.overlaid[("", key)] = getattr(cfg, key)
+                setattr(cfg, key, value)
     for env, key, cast in (
         ("TRUMANBOX_BIND", "bind", str),
         ("TRUMANBOX_PUBLIC_SCHEME", "public_scheme", str),
@@ -194,8 +216,44 @@ def _parse(raw: dict, environment: bool = True) -> Config:
         cfg.boxes[name] = Box(name=name, index=int(s["index"]), purpose=str(s.get("purpose", "")),
                               autonomy=autonomy if autonomy in AUTONOMY else "ask",
                               idle_sleep_minutes=None if idle is None else max(0, int(idle)),
-                              show_pointer=s.get("show_pointer") is not False)
+                              show_pointer=s.get("show_pointer") is not False,
+                              pace=s.get("pace") if s.get("pace") in PACES else "natural",
+                              image_quality=s.get("image_quality") if s.get("image_quality") in QUALITIES
+                              else "normal",
+                              chrome_profile=_profile_dir(s.get("chrome_profile")),
+                              chrome_sync=s.get("chrome_sync") is not False)
+        if environment:
+            cfg.boxes[name] = _pin(cfg, cfg.boxes[name])
     return cfg
+
+
+def _profile_dir(value) -> str:
+    return value if isinstance(value, str) and PROFILE_RE.match(value) else ""
+
+
+# Installation-wide keys of config.toml that settings.json may also hold.
+FILE_KEYS = ("screen", "idle_sleep_minutes", "memory_pressure_percent")
+BOX_FIELDS = ("pace", "autonomy", "show_pointer", "idle_sleep_minutes", "image_quality")
+
+
+def _pin(cfg: Config, box: Box) -> Box:
+    """The box with the values settings.json pins for it (``"boxes": {"<name>": {...}}``)."""
+    from . import settings
+    pins = {k: v for k, v in settings.pinned(box.name).items() if k in BOX_FIELDS}
+    for key, value in pins.items():
+        if getattr(box, key) != value:
+            cfg.overlaid.setdefault((box.name, key), getattr(box, key))
+    return replace(box, **pins) if pins else box
+
+
+def screen_of(cfg: Config, box: Box | None) -> str:
+    """The screen size of a box: settings.json's ``boxes.<name>.screen``, else the installation's."""
+    if box is not None:
+        from . import settings
+        value, source = settings.resolve("screen", box.name)
+        if source == "box":
+            return value
+    return cfg.screen
 
 
 def _q(value: str) -> str:
@@ -203,6 +261,7 @@ def _q(value: str) -> str:
 
 
 def save(cfg: Config) -> None:
+    cfg = _own(cfg)
     lines = [
         f"schema = {SCHEMA}",
         f"screen = {_q(cfg.screen)}",
@@ -225,12 +284,37 @@ def save(cfg: Config) -> None:
             lines.append(f"idle_sleep_minutes = {box.idle_sleep_minutes}")
         if not box.show_pointer:
             lines.append("show_pointer = false")
+        if box.pace != "natural":
+            lines.append(f"pace = {_q(box.pace)}")
+        if box.image_quality != "normal":
+            lines.append(f"image_quality = {_q(box.image_quality)}")
+        if box.chrome_profile:
+            lines.append(f"chrome_profile = {_q(box.chrome_profile)}")
+        if not box.chrome_sync:
+            lines.append("chrome_sync = false")
         lines.append("")
     p = path()
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
     tmp.write_text("\n".join(lines))
     tmp.replace(p)
+
+
+def _own(cfg: Config) -> Config:
+    """``cfg`` with the values config.toml had where settings.json put its own over them (``overlaid``)."""
+    if not cfg.overlaid:
+        return cfg
+    own = replace(cfg, boxes=dict(cfg.boxes), overlaid={})
+    for (name, key), value in cfg.overlaid.items():
+        if not name:
+            from . import settings
+            if getattr(own, key) == settings.file_value(key):  # unchanged since it was loaded
+                setattr(own, key, value)
+        elif name in own.boxes:
+            from . import settings
+            if settings.pinned(name).get(key, settings._UNSET) == getattr(own.boxes[name], key):
+                own.boxes[name] = replace(own.boxes[name], **{key: value})
+    return own
 
 
 def slug(name: str) -> str:
@@ -243,8 +327,14 @@ def add_box(cfg: Config, name: str, purpose: str = "") -> Box:
         raise ValueError("box names are lowercase letters, digits and dashes, starting with a letter")
     if name in cfg.boxes:
         raise ValueError(f"box {name!r} already exists")
-    box = Box(name=name, index=cfg.next_index(), purpose=purpose)
-    cfg.boxes[name] = box
+    from . import settings
+    defaults = {}  # settings.json's top-level pace, autonomy and show_pointer are the defaults of new boxes
+    for key in ("pace", "autonomy", "show_pointer", "image_quality"):
+        value = settings.file_value(key)
+        if value is not settings._UNSET:
+            defaults[key] = value
+    box = Box(name=name, index=cfg.next_index(), purpose=purpose, **defaults)
+    box = cfg.boxes[name] = _pin(cfg, box)
     return box
 
 
@@ -252,10 +342,18 @@ _UNSET = object()
 
 
 def update_box(cfg: Config, name: str, *, purpose=_UNSET, autonomy=_UNSET, idle_sleep_minutes=_UNSET,
-               show_pointer=_UNSET) -> Box:
+               show_pointer=_UNSET, pace=_UNSET, image_quality=_UNSET, chrome_profile=_UNSET,
+               chrome_sync=_UNSET) -> Box:
     """Change a box's settings in ``cfg`` (validated; the caller saves). ``idle_sleep_minutes=None``
     goes back to the installation's default."""
     box = cfg.boxes[name]
+    from . import settings
+    pins = settings.pinned(name)
+    for key, value in (("autonomy", autonomy), ("idle_sleep_minutes", idle_sleep_minutes),
+                       ("show_pointer", show_pointer), ("pace", pace), ("image_quality", image_quality)):
+        if value is not _UNSET and key in pins and value != pins[key]:
+            raise Pinned(f"{key} of box {name} is fixed in settings.json (boxes.{name}.{key} = "
+                         f"{json.dumps(pins[key])}); the person changes it there")
     changes: dict = {}
     if purpose is not _UNSET:
         if not isinstance(purpose, str):
@@ -276,5 +374,35 @@ def update_box(cfg: Config, name: str, *, purpose=_UNSET, autonomy=_UNSET, idle_
         if not isinstance(show_pointer, bool):
             raise ValueError("show_pointer is true or false")
         changes["show_pointer"] = show_pointer
+    if pace is not _UNSET:
+        if pace not in PACES:
+            raise ValueError('pace is "natural" or "fast"')
+        changes["pace"] = pace
+    if image_quality is not _UNSET:
+        if image_quality not in QUALITIES:
+            raise ValueError('image_quality is "low", "normal" or "high"')
+        changes["image_quality"] = image_quality
+    if chrome_profile is not _UNSET:
+        if not isinstance(chrome_profile, str) or not PROFILE_RE.match(chrome_profile):
+            raise ValueError('chrome_profile is a Chrome profile folder: "Default" or "Profile <number>"')
+        changes["chrome_profile"] = chrome_profile
+    if chrome_sync is not _UNSET:
+        if not isinstance(chrome_sync, bool):
+            raise ValueError("chrome_sync is true or false")
+        changes["chrome_sync"] = chrome_sync
     box = cfg.boxes[name] = replace(box, **changes)
     return box
+
+
+def pin_chrome_profile(name: str, folder: str) -> Box | None:
+    """Write the first pin of a box that had none (``runtime`` does it the first time it starts the browser).
+    Load, change and save in one go, with no await in between. None when the box is gone or already pinned."""
+    if not PROFILE_RE.match(folder):
+        return None
+    cfg = load()
+    box = cfg.boxes.get(name)
+    if box is None or box.chrome_profile:
+        return box
+    cfg.boxes[name] = replace(box, chrome_profile=folder)
+    save(cfg)
+    return cfg.boxes[name]

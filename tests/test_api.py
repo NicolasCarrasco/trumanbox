@@ -53,6 +53,9 @@ class FakeRuntime:
     async def remove(self, box, purge=False):
         self.calls.append(("remove", box.name, purge))
 
+    async def reset(self, box):
+        self.calls.append(("reset", box.name))
+
     async def status(self, box):
         return {"display": self.up, "browser": self.up, "rdp": self.up}
 
@@ -72,10 +75,11 @@ def fake(monkeypatch, tmp_path):
     api._login_failures.clear()
     api._shots.clear()
     recorder = FakeRuntime()
-    for name in ("ensure_up", "revive", "stop", "remove", "status", "screenshot", "sleep", "memory_mb", "start_asleep"):
+    for name in ("ensure_up", "revive", "stop", "remove", "reset", "status", "screenshot", "sleep", "memory_mb", "start_asleep"):
         monkeypatch.setattr(runtime, name, getattr(recorder, name))
     monkeypatch.setattr(runtime, "screen_clients", lambda box: recorder.clients)
     runtime._activity.clear()
+    runtime._person_activity.clear()
     return recorder
 
 
@@ -328,6 +332,23 @@ async def test_screenshot(client, fake):
         fake.up = False
         r = await anon.get("/api/boxes/work/screenshot.png", headers=bearer())
         assert r.status == 409 and "error" in await r.json()
+
+
+@pytest.mark.asyncio
+async def test_screenshot_for_a_token_is_refused_while_a_credentials_page_is_open(client, fake, monkeypatch):
+    from trumanbox.mcp import tools as mcp_tools
+
+    async def open_pages(port):
+        return ["chrome://password-manager/passwords"]
+
+    monkeypatch.setattr(mcp_tools, "credential_pages_open", open_pages)
+    await do_setup(client)
+    async with await anonymous(client) as anon:
+        r = await anon.get("/api/boxes/work/screenshot.png", headers=bearer())
+        assert r.status == 409 and (await r.json())["code"] == "credentials_page_open"
+        assert not [c for c in fake.calls if c[0] == "screenshot"]
+    r = await client.get("/api/boxes/work/screenshot.png")  # the person's own panel still sees it
+    assert r.status == 200
 
 
 @pytest.mark.asyncio
@@ -632,3 +653,81 @@ async def test_first_steps_are_ticked_and_can_be_dismissed(client):
     assert (await client.post("/api/onboarding/dismiss", json={})).status == 200
     onboarding._cache = None  # as after a restart: it is on the disk
     assert (await (await client.get("/api/state")).json())["onboarding"] == {**blank, "agent": True, "dismissed": True}
+
+
+# ---------------------------------------------------------------- box tokens and reset
+
+@pytest.mark.asyncio
+async def test_box_tokens_from_the_panel_api(client, fake):
+    await do_setup(client, ({"name": "work"}, {"name": "personal"}))
+    r = await client.post("/api/tokens", json={"boxes": ["work"], "label": "mail agent"})
+    assert r.status == 201
+    made = await r.json()
+    token = made["token"]
+    assert token.startswith("tb_") and made["boxes"] == ["work"] and made["label"] == "mail agent"
+    assert made["mcp_url"] == "http://bay.test:16900/mcp" and f"Bearer {token}" in made["commands"]["claude"]
+    listed = await (await client.get("/api/tokens")).json()
+    assert listed == {"tokens": [{"id": made["id"], "label": "mail agent", "boxes": ["work"],
+                                  "created": made["created"]}]}, "the token itself is never shown again"
+    for body in ({"boxes": []}, {"boxes": "work"}, {"boxes": ["nope"]}, {}):
+        assert (await client.post("/api/tokens", json=body)).status == 400, body
+
+    scoped = {"Authorization": f"Bearer {token}"}
+    async with await anonymous(client) as anon:
+        assert (await anon.get("/api/tokens", headers=bearer())).status == 401, "managing tokens is the person's"
+        assert (await anon.post("/api/tokens", json={"boxes": ["work"]}, headers=scoped)).status == 401
+        state = await (await anon.get("/api/state", headers=scoped)).json()
+        assert [b["name"] for b in state["boxes"]] == ["work"], "a box token sees only its boxes"
+        everything = await (await anon.get("/api/state", headers=bearer())).json()
+        assert [b["name"] for b in everything["boxes"]] == ["work", "personal"], "the installation's token: all"
+        assert (await anon.post("/api/boxes/personal/start", headers=scoped)).status == 404
+        assert (await anon.get("/api/boxes/personal/screenshot.png", headers=scoped)).status == 404
+        assert ("ensure_up", "personal") not in fake.calls
+        assert (await anon.post("/api/boxes/work/start", headers=scoped)).status == 200
+        assert (await anon.get("/api/boxes/work/screenshot.png", headers=scoped)).status == 200
+        assert (await anon.post("/api/boxes/work/reset", headers=scoped)).status == 401, "reset is the person's"
+
+        evil = {"Origin": "http://evil.example"}
+        assert (await client.delete(f"/api/tokens/{made['id']}", headers=evil)).status == 403
+        assert (await client.delete(f"/api/tokens/{made['id']}")).status == 200
+        assert (await client.delete(f"/api/tokens/{made['id']}")).status == 404
+        assert (await anon.get("/api/state", headers=scoped)).status == 401, "revoked: refused at once"
+
+
+@pytest.mark.asyncio
+async def test_deleting_a_box_takes_it_out_of_every_token(client, fake):
+    await do_setup(client, ({"name": "work"}, {"name": "qa"}))
+    made = await (await client.post("/api/tokens", json={"boxes": ["work", "qa"]})).json()
+    assert (await client.delete("/api/boxes/qa")).status == 200
+    assert secrets.grant(made["token"]).boxes == {"work"}
+    assert (await client.post("/api/boxes", json={"name": "qa"})).status == 201
+    async with await anonymous(client) as anon:
+        state = await (await anon.get("/api/state", headers={"Authorization": f"Bearer {made['token']}"})).json()
+    assert [b["name"] for b in state["boxes"]] == ["work"], "a new box with an old name is not handed to the token"
+
+
+@pytest.mark.asyncio
+async def test_reset_wipes_a_box_and_keeps_name_settings_and_password(client, fake):
+    await do_setup(client, ({"name": "work", "purpose": "main", "autonomy": "full", "idle_sleep_minutes": 90},))
+    before = config.load().boxes["work"]
+    password = secrets.box_password("work")
+    fake.calls.clear()
+    r = await client.post("/api/boxes/work/reset")
+    assert r.status == 200, await r.text()
+    done = await r.json()
+    assert done["ok"] and done["box"]["name"] == "work" and "wiped" in done["actions"][0]
+    assert fake.calls == [("reset", "work"), ("start_asleep", "work")], "wiped, then back as a new box"
+    after = config.load().boxes["work"]
+    assert (after.index, after.purpose, after.autonomy, after.idle_sleep_minutes) == \
+        (before.index, "main", "full", 90)
+    assert secrets.box_password("work") == password and done["box"]["rdp_port"] == 13390
+    assert (await client.post("/api/boxes/nope/reset")).status == 404
+    assert (await client.post("/api/boxes/work/reset", headers={"Origin": "http://evil.example"})).status == 403
+
+
+def test_scope_denies_when_nobody_is_signed_in(fake):
+    from aiohttp.test_utils import make_mocked_request
+
+    assert api._scope(make_mocked_request("GET", "/api/state")) == frozenset()
+    bad = make_mocked_request("GET", "/api/state", headers={"Authorization": "Bearer tb_not-a-token"})
+    assert api._scope(bad) == frozenset()

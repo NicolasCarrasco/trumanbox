@@ -38,7 +38,8 @@ browser. When a site asks for a code, you type it from your phone and the agent 
 
 No. TrumanBox runs on your machine or your server, and TrumanBox itself contacts nobody: no account, no
 telemetry. The only traffic is what the browsers in your boxes do, plus your agents talking to their model
-provider as they always do. Screenshots and page contents an agent reads go to that agent's model, like anything else it reads.
+provider as they always do, plus the panel asking GitHub from your browser, once a day, whether there is a new
+version ([it can be turned off](updating.md#is-there-a-new-version)). Screenshots and page contents an agent reads go to that agent's model, like anything else it reads.
 
 ## Which agents work with it?
 
@@ -70,14 +71,14 @@ tabs 1–2 GB.
 ## How does memory grow as I add agents?
 
 You pay for the boxes that are awake, not for the ones that exist. Boxes start asleep and sleep again when
-nobody uses them. Measured on one box with three tabs: about 434 MB awake, about 15 MB asleep, and about half a
+nobody uses them. Measured on one box with three tabs: about 434 MB awake, about 20 MB asleep, and about half a
 second to wake until the browser answers. Several agents sharing one box share its browser, so they add tabs,
 not browsers.
 
 ## What happens to a box nobody is using?
 
 It goes to sleep after 30 minutes: its browser exits and the memory is freed, while logins stay on disk. In one
-measurement a box with three tabs went from about 434 MB to about 15 MB. Any agent call, opening the viewer,
+measurement a box with three tabs went from about 434 MB to about 20 MB. Any agent call, opening the viewer,
 connecting over RDP or **Wake** brings it back in about half a second, with its tabs reloaded (a half-filled
 form is not kept). Change the limit per box or for the whole installation: [Boxes](boxes.md#sleep).
 
@@ -94,16 +95,16 @@ It keeps agents from using the wrong account, and deleting a box removes exactly
 
 ## How do I wipe a box and start fresh?
 
-Delete it together with its profile, then create it again with the same name. In the panel: **Delete**, tick
-**Also delete the browser profile**, then create the box again. From the command line:
+Reset it. One step, a couple of seconds:
 
 ```bash
-docker exec trumanbox trumanbox rm ads --purge    # deletes profile, downloads and output; cannot be undone
-docker exec trumanbox trumanbox add ads "Ad accounts"
+docker exec trumanbox trumanbox reset ads    # wipes logins, cookies, history and downloads; cannot be undone
 ```
 
-The new box has a clean profile, no logins and a new RDP password. Agents cannot do this: there is no MCP tool to
-delete a box. See [Boxes](boxes.md#delete-a-box).
+In the panel: **Delete** on the box's card, then **Reset box** under "Or start over", and confirm. The box comes
+back empty, with the same name, purpose, autonomy, RDP port and RDP password, asleep until its first use.
+Agents working in it are disconnected. Agents cannot do this themselves: there is no MCP tool to reset or delete
+a box. See [Boxes](boxes.md#reset-a-box).
 
 ## Do logins survive restarting the container?
 
@@ -125,10 +126,29 @@ first* tells the agent to check with you before it sends, pays, publishes or del
 carry on. It is an instruction the agent reads, not a lock. The firm control is which accounts you put in which
 box. More in [Using TrumanBox safely](security.md).
 
+## If one agent is compromised, does it reach all my accounts?
+
+With the main agent token, yes: that token reaches every box. So give each agent a **box token** that reaches
+only the boxes its job needs (`docker exec trumanbox trumanbox token add shop`). An agent holding it does not
+see the other boxes at all, over MCP or over the API, and cannot create new ones. If a malicious page steers it,
+or the token leaks, the damage stays inside those boxes' accounts; revoke the token with
+`trumanbox token revoke <id>` and [reset](#how-do-i-wipe-a-box-and-start-fresh) the box if you want a clean
+start. The accounts you put in each box are still the firm limit. See
+[One token per agent](security.md#one-token-per-agent).
+
 ## Will sites detect it as automation?
 
 TrumanBox does not try to hide. It is an unmodified Chromium, on a regular screen, with your regular session,
 driven through the DevTools protocol. Each site's terms apply to you whether you click or your agent does.
+
+## Will sites block my agent?
+
+Sometimes, and nothing guarantees they won't. What helps: a box is a real browser, with your own session and
+your own IP address, and by default it browses at a person's pace ([Pace](boxes.md#pace)): a few seconds
+between page loads, a moment before clicks, typing time. That is often the difference between a script that
+gets a 403 and a box that reads the same page. When a site still pushes back (an "unusual traffic" page, a
+captcha that keeps coming back, a 403 or 429), the agent is told to stop and ask you through the viewer link
+instead of retrying. TrumanBox ships no anti-detection tricks and no captcha solvers.
 
 ## What does it do with robots.txt?
 
@@ -140,9 +160,9 @@ crawl, is up to whoever runs it.
 
 Linux amd64 with Docker Engine is the main path and is tested; Ubuntu is no different from any other
 distribution here. Windows 11 with Docker Desktop, which runs on WSL2, is tested too: install, panel, viewer and
-agents. RDP from Windows with `mstsc` is not tested yet. macOS is
-coming soon, and so is arm64 (Apple Silicon, ARM boards and servers): every dependency has an arm64 build. If
-you try any of these early, tell us how it goes.
+agents. RDP from Windows with `mstsc` is not tested yet. The image
+for macOS and arm64 (Apple Silicon, ARM boards and servers) is published since 0.2.0 but not tested on a real
+machine yet. If you try one, tell us how it goes.
 
 ## Can I run it without Docker?
 
@@ -170,17 +190,16 @@ It happens on Linux when TrumanBox is published on a private network address (Ta
 localhost. At boot Docker can start before that network has its address, cannot publish the ports on it, leaves
 the container stopped and does not try again. `docker ps -a` shows it as `Exited`.
 
-The best fix is a one-time system setting that lets Docker reserve an address that is not up yet:
+Run the installer again with the option for remote access, which handles it:
 
-```bash
-echo 'net.ipv4.ip_nonlocal_bind = 1' | sudo tee /etc/sysctl.d/99-trumanbox.conf
-sudo sysctl --system
-```
+- On Tailscale, `--remote tailscale`: TrumanBox stays on `127.0.0.1` and Tailscale forwards its ports to it, so
+  there is no boot order to get wrong.
+- On WireGuard or another private network, `--bind <address>`: the installer offers the one system setting
+  that lets Docker reserve an address that is not up yet (`net.ipv4.ip_nonlocal_bind = 1`).
 
-Installations that keep the default `127.0.0.1` (the installer, an SSH tunnel, a reverse proxy) are not
-affected. To recover now, and if the panel still does not answer after a restart, see
-[Remote access](remote-access.md#2-a-private-network-tailscale-wireguard). A future installer option will set
-up remote access over a private network with this already handled.
+Installations that keep the default `127.0.0.1` (the installer without options, an SSH tunnel, a reverse proxy)
+are not affected. To recover now, and if the panel still does not answer after a restart, see
+[Remote access](remote-access.md#if-trumanbox-stopped-after-a-reboot).
 
 ## Is Chromium's sandbox on?
 

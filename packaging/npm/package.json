@@ -1,0 +1,14 @@
+{
+  "name": "trumanbox",
+  "version": "0.2.0",
+  "description": "Launcher for TrumanBox: give every AI agent its own computer (real Chromium boxes over MCP).",
+  "license": "Apache-2.0",
+  "author": "Nicolás Carrasco (https://nicocarrasco.dev)",
+  "homepage": "https://nicocarrasco.dev/en/trumanbox/",
+  "repository": { "type": "git", "url": "git+https://github.com/NicolasCarrasco/trumanbox.git", "directory": "packaging/npm" },
+  "bugs": "https://github.com/NicolasCarrasco/trumanbox/issues",
+  "keywords": ["mcp", "ai-agents", "browser", "chromium", "claude-code", "codex"],
+  "bin": { "trumanbox": "bin/trumanbox.js" },
+  "files": ["bin/", "README.md"],
+  "engines": { "node": ">=18" }
+}

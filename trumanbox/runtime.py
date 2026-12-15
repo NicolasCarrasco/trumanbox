@@ -20,7 +20,8 @@ seccomp profile blocks. TrumanBox tests for them at start-up. If they work (``do
 them) Chromium runs sandboxed; if not it runs with ``--no-sandbox``, and what stands between a malicious
 page and the box's profile is then the renderer itself, the box's unprivileged Linux user and the
 container. ``TRUMANBOX_SANDBOX=1`` or ``0`` overrides the test. Without the sandbox Chromium would show a
-warning bar in every window; a managed policy written at start-up hides that bar (and only that).
+warning bar in every window; a managed policy written at start-up hides that bar (and only that). Another
+one is always written: no tab reaches a box's raw CDP port or the profile's files (``guard_policy``).
 
 Sleep: a box nobody uses stops its Chromium and keeps its screen and RDP listener, so a person can still
 connect. ``sleep`` leaves a marker (in the box's state directory, so a box that was asleep when the
@@ -28,11 +29,13 @@ container stopped starts asleep); ``ensure_up`` and ``revive`` wake it.
 
 Every start of the browser asks Chromium for the windows it had (``--restore-last-session``): after
 sleep, after a restart of the container and after a repair alike. A new profile has none and opens on
-the New Tab page.
+the New Tab page. The profile is also set to "continue where you left off": that setting, not the flag, is
+what keeps session cookies (logins without an expiry date) when Chromium starts without its last windows.
 """
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import glob
 import json
 import logging
@@ -46,7 +49,7 @@ import struct
 import time
 from pathlib import Path
 
-from . import config, secrets
+from . import config, profiles, secrets
 from .config import Box
 
 log = logging.getLogger("trumanbox.runtime")
@@ -68,10 +71,17 @@ _locks: dict[str, asyncio.Lock] = {}
 _host_ready = False
 _sandbox: bool | None = None
 _activity: dict[str, float] = {}  # box name -> time.time() of the last sign of use
+_person_activity: dict[str, float] = {}  # box name -> time.time() of the last sign of a person on its screen
 _memory: dict[str, tuple[float, float | None]] = {}  # box name -> (monotonic, MB)
 # Managed-policy directories of the browsers TrumanBox can run (the parent exists when it is installed).
-_POLICY_DIRS = ("/etc/chromium/policies/managed", "/etc/opt/chrome/policies/managed")
+# Each browser's managed-policy folder, and the folder that says that browser is installed. Google Chrome's package
+# does not create /etc/opt/chrome, so the folder itself cannot be the sign.
+_POLICY_DIRS = (("/etc/chromium/policies/managed", "/usr/lib/chromium"),
+                ("/etc/opt/chrome/policies/managed", "/opt/google/chrome"))
 _POLICY_FILE = "trumanbox-no-sandbox.json"
+_GUARD_POLICY_FILE = "trumanbox-guard.json"
+# Hosts a browser reaches its own machine by. The raw CDP ports of every box are blocked on all of them.
+_LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "0.0.0.0", "[::1]", "[::ffff:7f00:1]", "[::]")
 
 
 class BoxError(RuntimeError):
@@ -140,8 +150,10 @@ def _env(box: Box) -> dict[str, str]:
     return env
 
 
-def _screen_size() -> tuple[int, int]:
-    match = re.fullmatch(r"(\d{3,5})x(\d{3,5})", config.load().screen)
+def _screen_size(box: Box | None = None) -> tuple[int, int]:
+    """The box's screen size (settings.json may give a box its own: ``config.screen_of``)."""
+    cfg = config.load()
+    match = re.fullmatch(r"(\d{3,5})x(\d{3,5})", config.screen_of(cfg, box))
     if not match:
         return 1600, 1000
     return int(match.group(1)), int(match.group(2))
@@ -425,21 +437,48 @@ async def ensure_host() -> None:
     _host_ready = True
 
 
-def _write_policy(no_sandbox: bool) -> None:
-    """Without the sandbox, hide Chromium's "unsupported command-line flag" bar with a managed policy.
+def guard_policy(cfg: config.Config | None = None) -> dict:
+    """The managed policy every box's browser runs with, for the person and agents alike:
 
-    Nothing else is managed, and the file is removed again when the sandbox is on, so that browser
-    carries no policy at all. Only done as root (the container): elsewhere /etc is not ours.
+    - the raw CDP port of every box, on every spelling of loopback, is blocked. A page served from it could
+      script it and drive that box's browser with no password (cookies, saved passwords, all of it);
+    - ``file://`` is blocked except each box's ``downloads`` and ``output`` folders. Through the address bar
+      (screen_* tools) an agent could otherwise open, and so download and upload, the profile's own files:
+      ``Cookies`` and ``Login Data`` are only protected by file permissions (``--password-store=basic``).
+    """
+    cfg = cfg or config.load()
+    top = max([10, *(b.index for b in cfg.boxes.values())])
+    blocked = [f"{host}:{config.CDP_BASE + i}" for i in range(1, top + 1) for host in _LOOPBACK_HOSTS]
+    allowed = [f"file://{d}" for b in sorted(cfg.boxes.values(), key=lambda b: b.index)
+               for d in (b.downloads_dir, b.output_dir)]
+    return {"URLBlocklist": ["file://*", *blocked], "URLAllowlist": allowed}
+
+
+def _write_policy(no_sandbox: bool) -> None:
+    """Write the browsers' managed policies (only as root, in the container: elsewhere /etc is not ours).
+
+    - ``trumanbox-guard.json``, always: ``guard_policy()``. Rewritten before every browser start, so a box
+      added later gets its folders.
+    - ``trumanbox-no-sandbox.json``, only without the sandbox: hides Chromium's "unsupported command-line
+      flag" bar, and nothing else. It is removed again when the sandbox is on.
     """
     if not _is_root():
         return
-    for directory in map(Path, _POLICY_DIRS):
-        if not directory.parent.parent.is_dir():  # /etc/chromium or /etc/opt/chrome: browser not installed
+    try:
+        guard = json.dumps(guard_policy()) + "\n"
+    except Exception as exc:  # noqa: BLE001 - a broken config must not stop the browser; the agent guard still holds
+        log.warning("could not build the browser policy: %s", exc)
+        guard = None
+    for directory, installed in ((Path(d), Path(i)) for d, i in _POLICY_DIRS):
+        if not installed.is_dir():  # that browser is not installed
             continue
         target = directory / _POLICY_FILE
         try:
+            directory.mkdir(parents=True, exist_ok=True)
+            if guard is not None:
+                (directory / _GUARD_POLICY_FILE).write_text(guard)
+                (directory / _GUARD_POLICY_FILE).chmod(0o644)
             if no_sandbox:
-                directory.mkdir(parents=True, exist_ok=True)
                 target.write_text(json.dumps({"CommandLineFlagSecurityWarningsEnabled": False}) + "\n")
                 target.chmod(0o644)
             else:
@@ -512,8 +551,15 @@ def xauthority_entry(display_number: int, cookie: bytes) -> bytes:
 
 
 def _write_prefs(box: Box) -> None:
-    """Point Chromium's downloads at the box's folder. Only called while the browser is not running."""
-    prefs_path = box.profile_dir / "Default" / "Preferences"
+    """Point Chromium's downloads at the box's folder and keep its session cookies. Only called while the
+    browser is not running.
+
+    ``session.restore_on_startup = 1`` is "continue where you left off". Chromium keeps session cookies
+    (no expiry date: many logins) across a restart only when its startup setting is that one; the
+    ``--restore-last-session`` flag gives the same on the normal start, but the blank start after a failed
+    restore runs without it and would delete them for good.
+    """
+    prefs_path = profiles.folder(box) / "Preferences"
     try:
         prefs = json.loads(prefs_path.read_text())
     except (OSError, ValueError):
@@ -521,8 +567,10 @@ def _write_prefs(box: Box) -> None:
     wanted = str(box.downloads_dir)
     download = prefs.setdefault("download", {})
     if (download.get("default_directory") == wanted and prefs_path.exists()
-            and prefs.get("profile", {}).get("exit_type") in (None, "Normal")):
+            and prefs.get("profile", {}).get("exit_type") in (None, "Normal")
+            and prefs.get("session", {}).get("restore_on_startup") == 1):
         return
+    prefs.setdefault("session", {})["restore_on_startup"] = 1
     download.update({"default_directory": wanted, "prompt_for_download": False, "directory_upgrade": True})
     prefs.setdefault("savefile", {})["default_directory"] = wanted
     prefs.setdefault("browser", {})["check_default_browser"] = False
@@ -614,7 +662,7 @@ password=ask
 # ---------------------------------------------------------------- starting the three processes
 
 async def _start_display(box: Box) -> None:
-    width, height = _screen_size()
+    width, height = _screen_size(box)
     for stale in (f"/tmp/.X{box.index}-lock", f"/tmp/.X11-unix/X{box.index}"):
         Path(stale).unlink(missing_ok=True)
     uid = _uid(box) if _is_root() else os.getuid()
@@ -629,16 +677,52 @@ async def _start_display(box: Box) -> None:
         "-AcceptSetDesktopSize=0",   # a viewer must not resize the screen under the agent
         "-desktop", f"trumanbox-{box.name}",
     ]
-    await _spawn(box, "display", argv, _env(box), _as_user(box))
+    node = gpu_render_node()
+    if node is not None:  # DRI3 on the GPU: without it Mesa falls back to software (llvmpipe) on this screen
+        argv += ["-rendernode", str(node)]
+    await _spawn(box, "display", argv, _env(box), _gpu_user(box))
+    if node is not None and not await _wait(lambda: _display_ok(box), 15):
+        log.warning("box %s: the screen did not start with the GPU (%s); starting it without", box.name,
+                    _tail(_logs(box) / "display.log"))
+        await _kill(box, "display")
+        await _spawn(box, "display", argv[:-2], _env(box), _as_user(box))
     if not await _wait(lambda: _display_ok(box), 15):
         detail = _tail(_logs(box) / "display.log")
         await _kill(box, "display")
         raise BoxError(f"the screen of box {box.name} did not start: {detail}")
 
 
+def gpu_render_node() -> Path | None:
+    """The host GPU's render node when it was passed in (``--device /dev/dri``), else None.
+
+    Without it WebGL is rendered in software (llvmpipe): it works, slower. TRUMANBOX_GPU=off leaves the GPU
+    unused even when it is there.
+    """
+    if os.environ.get("TRUMANBOX_GPU", "auto").lower() in ("off", "0", "no", "false"):
+        return None
+    nodes = sorted(Path("/dev/dri").glob("renderD*"))
+    return nodes[0] if nodes else None
+
+
+def _gpu_user(box: Box) -> dict:
+    """_as_user, plus the GPU device's group, for the two processes that render on it: the screen and the browser."""
+    kw = _as_user(box)
+    node = gpu_render_node()
+    if kw and node is not None:
+        try:
+            gid = node.stat().st_gid
+        except OSError:
+            return kw
+        if gid != 0:  # never the root group (a device left as root:root, mode 666, needs no group anyway)
+            kw["extra_groups"] = [gid]
+    return kw
+
+
 def browser_args(box: Box, width: int, height: int, sandbox: bool, restore: bool = True) -> list[str]:
     args = [
         f"--user-data-dir={box.profile_dir}",
+        # The profile agents use (trumanbox/profiles.py). Without it Chrome opens whichever it used last.
+        f"--profile-directory={profiles.pinned(box)}",
         f"--remote-debugging-port={box.cdp_port}",
         "--remote-debugging-address=127.0.0.1",
         # No keyring in a container: cookies and saved passwords are protected by file permissions only.
@@ -654,6 +738,16 @@ def browser_args(box: Box, width: int, height: int, sandbox: bool, restore: bool
     ]
     if not sandbox:
         args.append("--no-sandbox")
+    if not box.chrome_sync:  # this box only: the policy files that could do it are shared by every box
+        args.append("--disable-sync")
+    # WebGL through ANGLE on EGL (Mesa): on the GPU when the container has one (gpu_render_node), else in
+    # software (llvmpipe), as on any Linux machine without a graphics card. Without these flags there is no
+    # WebGL at all, and some sites (bank logins among them) treat that as a bot.
+    args += ["--use-gl=angle", "--use-angle=gl-egl", "--ignore-gpu-blocklist"]
+    if gpu_render_node() is not None:
+        args.append("--enable-gpu-rasterization")
+    else:  # software WebGL only: drawing every page through llvmpipe costs about ten times the CPU
+        args += ["--disable-gpu-compositing", "--disable-gpu-rasterization"]
     args += shlex.split(os.environ.get("TRUMANBOX_CHROMIUM_ARGS", ""))
     if restore:  # the windows the browser had when it last exited, and no extra blank one
         return args + ["--restore-last-session"]
@@ -669,12 +763,19 @@ async def _cdp_http(box: Box, method: str, path: str, timeout: float = 3) -> byt
     try:
         writer.write(f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{box.cdp_port}\r\n"
                      f"Connection: close\r\n\r\n".encode())
+        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout)
+        if b" 200 " not in head.split(b"\r\n", 1)[0]:
+            return None
+        # Chrome keeps the connection open whatever "Connection: close" says: read Content-Length bytes,
+        # not until the end of the stream (that waited for the timeout and gave up, every time).
+        length = re.search(rb"(?im)^content-length:\s*(\d+)", head)
+        if length:
+            return await asyncio.wait_for(reader.readexactly(int(length.group(1))), timeout)
         raw = b""
         while chunk := await asyncio.wait_for(reader.read(65536), timeout):
             raw += chunk
-        head, _, body = raw.partition(b"\r\n\r\n")
-        return body if b" 200 " in head.split(b"\r\n", 1)[0] else None
-    except (OSError, asyncio.TimeoutError):
+        return raw
+    except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
         return None
     finally:
         writer.close()
@@ -708,13 +809,32 @@ async def _window_check(box: Box) -> None:
         log.exception("box %s: window check failed", box.name)
 
 
+def _set_session_aside(box: Box) -> None:
+    """Move the saved windows out of the way (to ``Sessions.failed``) before a blank start.
+
+    The profile's startup setting reopens the last windows even without ``--restore-last-session``, and a
+    blank start comes after those windows took the browser down. The cookies are kept; the old window list
+    is kept only for a look by hand. Recent Chromium also writes an encrypted copy of the window list
+    (``Sessions_Encrypted``): it goes aside too, whichever of the two a version reads.
+    """
+    for name in ("Sessions", "Sessions_Encrypted"):
+        sessions = profiles.folder(box) / name
+        if not sessions.is_dir():
+            continue
+        aside = sessions.with_name(name + ".failed")
+        shutil.rmtree(aside, ignore_errors=True)
+        sessions.rename(aside)
+
+
 async def _start_browser(box: Box, restore: bool = True) -> None:
     """Start Chromium and wait until CDP answers.
 
     With ``restore`` it reopens the windows of its last session. If it does not come up that way (a
-    restored page that takes the browser down with it), it is started once more with a blank window.
+    restored page that takes the browser down with it), it is started once more with a blank window: the
+    saved windows are set aside first, the cookies (session ones too) are kept.
     """
-    width, height = _screen_size()
+    width, height = _screen_size(box)
+    box = _with_profile(box)
 
     async def answering() -> bool:
         return await cdp_version(box, 2) is not None
@@ -723,9 +843,14 @@ async def _start_browser(box: Box, restore: bool = True) -> None:
         for name in ("SingletonLock", "SingletonSocket", "SingletonCookie"):
             (box.profile_dir / name).unlink(missing_ok=True)
         _write_prefs(box)
+        _write_policy(not _sandbox)  # this box's folders in the file:// allowlist, before the browser reads it
+        _write_profile_rules(box)
+        if not attempt:
+            _set_session_aside(box)
         argv = [browser_path()] + browser_args(box, width, height, bool(_sandbox), attempt)
-        await _spawn(box, "browser", argv, _env(box), _as_user(box))
+        await _spawn(box, "browser", argv, _env(box), _gpu_user(box))
         if await _wait(answering, 60, 0.5):
+            await _record_profile_context(box)
             if attempt:  # in the background: a wake answers as soon as the browser does
                 task = asyncio.ensure_future(_window_check(box))
                 _background.add(task)
@@ -737,6 +862,131 @@ async def _start_browser(box: Box, restore: bool = True) -> None:
             log.warning("box %s: the browser did not start with its last windows (%s); starting it blank",
                         box.name, detail)
     raise BoxError(f"the browser of box {box.name} did not start: {detail}")
+
+
+# ---------------------------------------------------------------- Chrome profiles (trumanbox/profiles.py)
+
+_PROFILE_CONTEXT = "chrome-context.json"
+
+
+def _with_profile(box: Box) -> Box:
+    """The box as config.toml has it now (its pin may have changed since the caller got it), pinned.
+
+    A box with no pin yet is pinned here, once, to the profile its browser would open anyway (``profiles.guess``):
+    after that, opening another profile by hand no longer changes where agents land after a restart."""
+    try:
+        current = config.load().boxes.get(box.name)
+    except Exception:  # noqa: BLE001 - a broken config.toml must not stop the browser
+        current = None
+    if current is None:
+        return box
+    if not current.chrome_profile:
+        folder = profiles.guess(current)
+        pinned = config.pin_chrome_profile(current.name, folder)
+        if pinned is not None and pinned.chrome_profile:
+            log.info("box %s: Chrome profile pinned to %r (the one it opened last)", box.name, folder)
+            current = pinned
+    return current
+
+
+def _write_profile_rules(box: Box) -> None:
+    """``chrome_sync = false``: no new profiles in this box (``--disable-sync`` in browser_args does the rest).
+    Undone when it goes back to true."""
+    try:
+        profiles.set_add_person(box, box.chrome_sync, _uid(box) if _is_root() else None)
+    except OSError as exc:
+        log.warning("box %s: could not update Local State: %s", box.name, exc)
+
+
+async def _browser_ws(box: Box, calls: list[tuple[str, dict]]) -> list[dict]:
+    """Run browser-level CDP calls in order on a short connection; their results ({} on an error)."""
+    import aiohttp
+    url = (await cdp_version(box) or {}).get("webSocketDebuggerUrl")
+    if not url:
+        return []
+    out: list[dict] = []
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as http:
+            async with http.ws_connect(url, max_msg_size=0) as ws:
+                for n, (method, params) in enumerate(calls, 1):
+                    await ws.send_str(json.dumps({"id": n, "method": method, "params": params}))
+                    async for frame in ws:
+                        msg = json.loads(frame.data)
+                        if msg.get("id") == n:
+                            out.append(msg.get("result") or {})
+                            break
+    except (aiohttp.ClientError, OSError, asyncio.TimeoutError, ValueError) as exc:
+        log.info("box %s: CDP call failed: %r", box.name, exc)
+    return out
+
+
+async def _record_profile_context(box: Box) -> None:
+    """Right after a start only the pinned profile is open, so CDP's default context is that profile's.
+    Its id (with the browser's identity, the debugger URL) goes to the run directory for ``keep_profile``."""
+    url = (await cdp_version(box) or {}).get("webSocketDebuggerUrl")
+    if not url:
+        return
+    context = None
+    for _ in range(10):  # the profile loads a moment after CDP answers
+        got = await _browser_ws(box, [("Target.getBrowserContexts", {})])
+        context = got[0].get("defaultBrowserContextId") if got else None
+        if context:
+            break
+        await asyncio.sleep(0.3)
+    record = run_dir(box) / _PROFILE_CONTEXT
+    try:
+        if context:
+            record.write_text(json.dumps({"browser": url, "context": context, "profile": profiles.pinned(box)}))
+        else:
+            record.unlink(missing_ok=True)
+    except OSError as exc:
+        log.warning("box %s: could not record the profile's CDP context: %s", box.name, exc)
+
+
+async def keep_profile(box: Box) -> str:
+    """Make the pinned profile the one a new CDP target opens in; called before an agent opens a tab.
+
+    Chrome opens new targets in the profile of the window used last. If a person brought another profile's
+    window forward, one of the pinned profile's tabs is activated (that makes it the last used); if it has no
+    window left, the browser is asked for one, the way a second ``chrome --profile-directory`` launch does.
+    Returns what was done: "ok", "activated", "opened" or "unknown" (no record of this browser's start)."""
+    try:
+        record = json.loads((run_dir(box) / _PROFILE_CONTEXT).read_text())
+    except (OSError, ValueError):
+        return "unknown"
+    url = (await cdp_version(box) or {}).get("webSocketDebuggerUrl")
+    if not url:
+        return "unknown"
+    if record.get("browser") != url:
+        return "unknown"
+    wanted = record.get("context")
+    got = await _browser_ws(box, [("Target.getBrowserContexts", {}), ("Target.getTargets", {})])
+    other = got[0].get("defaultBrowserContextId") if got else None
+    if len(got) < 2 or other in (None, wanted):
+        return "ok"
+    pages = [t for t in got[1].get("targetInfos", []) if t.get("type") == "page"
+             and t.get("browserContextId") == wanted]
+    if pages:
+        await _browser_ws(box, [("Target.activateTarget", {"targetId": pages[0]["targetId"]})])
+        how = "activated"
+    else:
+        # No window of it: Chrome may even have unloaded the profile, and it comes back with a new context id.
+        argv = [browser_path(), f"--user-data-dir={box.profile_dir}",
+                f"--profile-directory={record.get('profile') or profiles.pinned(box)}", "about:blank"]
+        await _run(*argv, env=_env(box), ids=_as_user(box), timeout=15)
+        how = "opened"
+    for _ in range(30):
+        got = await _browser_ws(box, [("Target.getBrowserContexts", {})])
+        now = got[0].get("defaultBrowserContextId") if got else None
+        if now and now != other:
+            if now != wanted:  # the pinned profile's new id, from the window just opened in it
+                record["context"] = now
+                with contextlib.suppress(OSError):
+                    (run_dir(box) / _PROFILE_CONTEXT).write_text(json.dumps(record))
+            break
+        await asyncio.sleep(0.1)
+    log.info("box %s: another Chrome profile was in front; %s a window of the pinned one", box.name, how)
+    return how
 
 
 async def _start_rdp(box: Box) -> bool:
@@ -796,9 +1046,18 @@ def _mark_asleep(box: Box, why: str, freed_mb: float | None = None) -> None:
     _asleep_marker(box).write_text(json.dumps(info))
 
 
-def touch(box: Box) -> None:
-    """Somebody is using the box (a tool call, a person's input): the idle clock starts again."""
+def touch(box: Box, person: bool = False) -> None:
+    """Somebody is using the box (a tool call, a person's input): the idle clock starts again. ``person``:
+    it was a person on the screen (viewer input, an RDP client), which also keeps agents' windows open."""
     _activity[box.name] = time.time()
+    if person:
+        _person_activity[box.name] = _activity[box.name]
+
+
+def person_seen(box: Box) -> float | None:
+    """``time.time()`` of the last sign of a person on the box's screen (viewer input, an RDP client), or None.
+    The session reaper counts it as use of every session of the box: the person may be in any of its windows."""
+    return _person_activity.get(box.name)
 
 
 def idle_seconds(box: Box) -> float:
@@ -924,6 +1183,20 @@ async def revive(box: Box, wake: bool = True) -> list[str]:
         return actions
 
 
+async def restart_browser(box: Box) -> bool:
+    """Restart a running browser so it reads the box's Chrome settings again (its pinned profile, sync): it
+    exits the normal way (cookies written) and comes back with its windows. A box that is asleep or stopped
+    is left alone: it uses them at its next start. True if it was restarted."""
+    async with _lock(box):
+        if await cdp_version(box) is None:
+            return False
+        await _kill(box, "browser")
+        await _start_browser(box)
+        _activity[box.name] = time.time()
+        log.info("box %s: browser restarted for its new Chrome profile settings", box.name)
+        return True
+
+
 async def ensure_up(box: Box) -> None:
     """Start whatever is not running, waking the box if it sleeps. Returns when CDP answers."""
     if await _display_ok(box) and await cdp_version(box) is not None and wanted(box) and not asleep(box):
@@ -954,6 +1227,24 @@ async def _halt(box: Box) -> None:
     await _kill(box, "display", grace=3)
     for stale in (f"/tmp/.X{box.index}-lock", f"/tmp/.X11-unix/X{box.index}"):
         Path(stale).unlink(missing_ok=True)
+
+
+async def reset(box: Box) -> None:
+    """Wipe the box's data: stop it and delete its profile, downloads, output and state (logs and the
+    box user's home included). The Linux user, the password and the configuration stay, so
+    ``start_asleep`` brings it back as a new box with the same name, settings, ports and password."""
+    async with _lock(box):
+        await _halt(box)
+        if box.dir.exists():
+            for child in box.dir.iterdir():
+                if child.is_dir() and not child.is_symlink():
+                    shutil.rmtree(child, ignore_errors=True)
+                else:
+                    child.unlink(missing_ok=True)
+        for kind in ("display", "browser", "rdp"):
+            _pidfile(box, kind).unlink(missing_ok=True)
+    _activity.pop(box.name, None)
+    _memory.pop(box.name, None)
 
 
 async def remove(box: Box, purge: bool = False) -> None:
@@ -1061,7 +1352,7 @@ async def screenshot(box: Box, max_width: int | None = None) -> bytes:
     """PNG of the whole screen (all windows, as a person sees it), optionally scaled down to ``max_width``."""
     if not await _display_ok(box):
         raise BoxError(f"box {box.name} has no screen up")
-    width, _ = _screen_size()
+    width, _ = _screen_size(box)
     scale = ""
     if max_width and 16 <= int(max_width) < width:
         scale = f" | pamscale -xsize {int(max_width)}"
@@ -1070,6 +1361,21 @@ async def screenshot(box: Box, max_width: int | None = None) -> bytes:
     if not out.startswith(b"\x89PNG"):
         raise BoxError(f"could not capture the screen of box {box.name}: {err.decode(errors='replace')[-200:]}")
     return out
+
+
+async def screen_image(box: Box, edge: int | None = None, jpeg: int | None = None) -> tuple[bytes, tuple[int, int]]:
+    """The whole screen for an agent: scaled to fit ``edge`` pixels on its long edge, as JPEG at quality ``jpeg``
+    (PNG without it). Returns the image and the screen's own size, so clicks can be mapped back."""
+    if not await _display_ok(box):
+        raise BoxError(f"box {box.name} has no screen up")
+    width, height = _screen_size(box)
+    scale = f" | pamscale -xysize {int(edge)} {int(edge)}" if edge and max(width, height) > int(edge) else ""
+    encode = f"pnmtojpeg -quality {int(jpeg)}" if jpeg else "pnmtopng"
+    pipeline = f"xwd -root -silent | xwdtopnm 2>/dev/null{scale} | {encode} 2>/dev/null"
+    rc, out, err = await _run("sh", "-c", pipeline, env=_env(box), ids=_as_user(box), timeout=20)
+    if not (out.startswith(b"\x89PNG") or out.startswith(b"\xff\xd8")):
+        raise BoxError(f"could not capture the screen of box {box.name}: {err.decode(errors='replace')[-200:]}")
+    return out, (width, height)
 
 
 async def _xdo(box: Box, *args: str, data: bytes | None = None, timeout: float = 30) -> None:
@@ -1104,7 +1410,7 @@ async def screen_click(box: Box, x: int, y: int, button: str = "left", double: b
     """Real mouse click at screen pixel (x, y)."""
     if button not in _BUTTONS:
         raise BoxError("button is left, middle or right")
-    width, height = _screen_size()
+    width, height = _screen_size(box)
     x, y = int(x), int(y)
     if not (0 <= x < width and 0 <= y < height):
         raise BoxError(f"({x}, {y}) is outside the {width}x{height} screen")
@@ -1121,7 +1427,7 @@ async def glide_pointer(box: Box, x: int, y: int, window: tuple[int, int, int, i
     clicks and never touches a window. Done only when the window on top of the screen is the caller's
     (``window`` is its x, y, width, height; ``title`` its page title) and, with a ``person`` on the
     screen, only if they have not moved the pointer since the last look. False when it was skipped."""
-    width, height = _screen_size()
+    width, height = _screen_size(box)
     x, y = int(x), int(y)
     if not (0 <= x < width and 0 <= y < height):
         return False
@@ -1211,8 +1517,23 @@ async def _paste(box: Box, text: str) -> None:
         await owner.wait()
 
 
-async def screen_type(box: Box, text: str) -> None:
-    """Type text into whatever has the keyboard focus. Any Unicode text.
+async def clear_clipboard(box: Box) -> None:
+    """Empty the box's clipboard and primary selection (xclip keeps serving an empty one in the background
+    until something else is copied)."""
+    env, ids = _env(box), _as_user(box)
+    for selection in ("clipboard", "primary"):
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "xclip", "-selection", selection, "-i", "/dev/null", env=env, stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, **ids)
+        except FileNotFoundError as exc:
+            raise BoxError("emptying the clipboard needs the xclip program") from exc
+        await asyncio.wait_for(proc.wait(), 5)
+
+
+async def screen_type(box: Box, text: str, delay_ms: int | None = None) -> None:
+    """Type text into whatever has the keyboard focus. Any Unicode text. ``delay_ms`` is the pause
+    between keys (the box's pace, trumanbox/mcp/pace.py); None is the fast default.
 
     Enter and Tab are always real key presses, and so is a stretch of plain ASCII. A stretch (between
     Enters and Tabs) with any other character in it is pasted through the clipboard instead:
@@ -1224,8 +1545,9 @@ async def screen_type(box: Box, text: str) -> None:
     await _focus_something(box)
     for part in _TYPE_SPLIT.findall(text.replace("\r\n", "\n").replace("\r", "\n")):
         if part.isascii() and all(c in "\n\t" or " " <= c for c in part):
-            await _xdo(box, "type", "--clearmodifiers", "--delay", "12", "--file", "-", data=part.encode(),
-                       timeout=30 + len(part) * 0.1)
+            delay = 12 if delay_ms is None else max(0, int(delay_ms))
+            await _xdo(box, "type", "--clearmodifiers", "--delay", str(delay), "--file", "-", data=part.encode(),
+                       timeout=30 + len(part) * (0.1 + delay / 1000))
         else:
             await _paste(box, part)
 

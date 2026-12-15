@@ -61,7 +61,9 @@ box's browser, acts as the accounts signed in there, without a password or secon
 - Under Docker's default seccomp profile Chromium runs with `--no-sandbox`. A renderer exploit in a hostile page
   is then contained by the box's unprivileged Linux user and the container, not by Chromium's sandbox. A seccomp
   profile that allows user namespaces turns the sandbox on.
-- The agent token is shared by all boxes. Anyone holding it can drive every box.
+- The main agent token reaches every box: anyone holding it can drive all of them. Box tokens
+  (`trumanbox token add <box>`) limit an agent to some boxes; the limit is enforced by the daemon on every MCP
+  and API request, and only a SHA-256 of each box token is stored.
 - Secrets (`secrets.json`) and profiles live in the data volume. Root on the host, and anyone with access to
   the Docker socket, can read them.
 - An agent connected to a box can do whatever that box's accounts can do, including being steered by content

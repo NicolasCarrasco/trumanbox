@@ -1,0 +1,74 @@
+name: Packages
+
+# Publishes the small launcher (`pipx install trumanbox`, `npx trumanbox`) to PyPI and npm on
+# version tags. The launcher only downloads the official installer and forwards commands into the
+# container; its version must match trumanbox/__init__.py (tests/test_launcher_packages.py checks it).
+#
+# PyPI: trusted publishing (no token). On pypi.org, add a publisher for project "trumanbox":
+#   owner NicolasCarrasco, repository trumanbox, workflow packages.yml, environment pypi.
+# npm: the repository secret NPM_TOKEN (an automation token of the npm account that owns "trumanbox").
+#
+# Off until both registries are set up: a tag push runs these jobs only when the repository variable
+# PUBLISH_LAUNCHERS is "true" (gh variable set PUBLISH_LAUNCHERS --body true); otherwise they are skipped
+# and the release is not marked failed. A manual run (workflow_dispatch) always tries.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pypi:
+    if: github.event_name == 'workflow_dispatch' || vars.PUBLISH_LAUNCHERS == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      # Same rule as image.yml: the tag, trumanbox/__init__.py and both launchers say the same version.
+      - name: The tag is the version
+        if: github.event_name == 'push'
+        run: |
+          version="$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' trumanbox/__init__.py)"
+          pypi="$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' packaging/pypi/src/trumanbox_launcher/__init__.py)"
+          npm="$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' packaging/npm/package.json)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ] || [ "$pypi" != "$version" ] || [ "$npm" != "$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, trumanbox $version, PyPI launcher $pypi, npm launcher $npm"
+            exit 1
+          fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build && python -m build --outdir dist packaging/pypi
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  npm:
+    if: github.event_name == 'workflow_dispatch' || vars.PUBLISH_LAUNCHERS == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      # Same rule as image.yml: the tag, trumanbox/__init__.py and both launchers say the same version.
+      - name: The tag is the version
+        if: github.event_name == 'push'
+        run: |
+          version="$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' trumanbox/__init__.py)"
+          pypi="$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' packaging/pypi/src/trumanbox_launcher/__init__.py)"
+          npm="$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' packaging/npm/package.json)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ] || [ "$pypi" != "$version" ] || [ "$npm" != "$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, trumanbox $version, PyPI launcher $pypi, npm launcher $npm"
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+      - run: npm publish --provenance --access public
+        working-directory: packaging/npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

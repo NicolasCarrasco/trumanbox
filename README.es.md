@@ -4,9 +4,9 @@
 
 <h1 align="center">TrumanBox</h1>
 
-<p align="center"><strong>Un hipervisor de navegadores para agentes de IA, en tu propio servidor.</strong><br>
-Muchos escritorios aislados y con sesión iniciada en una sola máquina, un endpoint MCP para cualquier agente,<br>
-y tú entras solo cuando un sitio pide un código. De código abierto.</p>
+<p align="center"><strong>Tu agente de IA, con su propio computador.</strong><br>
+Muchos escritorios aislados y con sesión iniciada en una sola máquina, un endpoint MCP para agentes compatibles con MCP,<br>
+y tú puedes mirar, aprobar un pedido o tomar el control. De código abierto.</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="Licencia: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
@@ -17,10 +17,13 @@ y tú entras solo cuando un sitio pide un código. De código abierto.</p>
 
 <p align="center"><sub>por <a href="https://nicocarrasco.dev">Nicolás Carrasco</a> · Santiago, Chile</sub></p>
 
+<p align="center"><em>Primeras versiones: lo uso a diario y todavía tiene bordes por pulir. Issues y aportes, muy bienvenidos.</em></p>
+
 <p align="center">
   <a href="README.md">English</a> ·
   <a href="docs/es/quickstart.md">Inicio rápido</a> ·
   <a href="docs/es/README.md">Documentación</a> ·
+  <a href="docs/es/use-cases.md">Casos de uso</a> ·
   <a href="docs/ARCHITECTURE.md">Arquitectura</a> ·
   <a href="https://nicocarrasco.dev/trumanbox/">Sitio web</a>
 </p>
@@ -39,6 +42,31 @@ una analogía, no son máquinas virtuales: cada box es un usuario Linux con su p
 dentro de un solo contenedor.
 
 TrumanBox no trae un agente propio. Se suma al que ya usas, como Claude Code o Codex.
+
+## Hecho para tus cuentas de verdad
+
+- **Las claves no pasan por el chat.** Cada box guarda las suyas, amarradas a su sitio. El agente pide una por
+  su nombre, la box la escribe y el agente nunca la ve.
+- **Tu propia conexión.** Corre en tu máquina o tu servidor, y las boxes salen por la red de esa máquina, no
+  por la de un servicio de navegadores en la nube.
+- **Escribe los códigos de verificación desde tu teléfono.** Te llega un enlace a la pantalla de la box:
+  escribes el código, tocas Listo y el agente sigue. El código nunca pasa por el chat.
+- **Tareas delicadas, con tu sí.** En modo `ask`, el agente tiene la instrucción de esperar tu sí antes de
+  pagar, enviar o borrar. Es una instrucción al agente, no un candado.
+
+## Nuevo en 0.3.0
+
+- **Claves por box:** guardadas en la box, amarradas a su sitio, el agente las usa por nombre y nunca las ve.
+- **Enlace de traspaso:** abre la pantalla de la box en tu teléfono, con el pedido arriba y un botón Listo.
+- **Tokens por box:** cada agente con un token que llega solo a sus boxes.
+- **WebGL con la GPU del equipo** (Linux; por software en lo demás): los sitios que exigen WebGL, algunos bancos entre ellos, ahora cargan.
+- **Un perfil de Chrome por box:** sus propios marcadores y una identidad por box.
+- **Cerca de 92 % menos tokens** en nuestra prueba de 27 llamadas ([cifras](docs/es/boxes.md#uso-de-tokens)), y `?tools=browser|screen` para cargar solo las herramientas que usas.
+- **Las ventanas quedan abiertas** mientras terminas un paso que el agente te pasó.
+
+Todo está en el [CHANGELOG](CHANGELOG.md) y en las [notas de la versión](https://github.com/NicolasCarrasco/trumanbox/releases/tag/v0.3.0).
+Casi todo salió de quienes lo probaron y escribieron, y de usarlo a diario. Sigan escribiendo: los issues y
+correos se leen.
 
 ## La idea
 
@@ -80,16 +108,15 @@ teléfono y lo escribes.
   sesión queda guardada en tu disco y la semana siguiente sigue ahí.
 - **Dos formas de manejarlo.** Control rápido a nivel de página con las herramientas de Playwright (`browser_*`),
   o mouse y teclado reales sobre la pantalla (`screen_*`) para lo que la estructura de la página no alcanza.
-- **Una persona a un clic.** Cuando un paso te necesita (una contraseña, un código en tu teléfono, un captcha
-  que el agente no logra pasar), te entrega la pantalla. Entras por el visor web o por RDP, y el agente sigue.
 - **Varios agentes por box, sin pisarse.** Cada sesión de agente trabaja en sus propias ventanas y no puede ver
   ni tocar las pestañas de otra. Las ventanas emergentes son de quien las abrió.
 - **Siempre encendido, liviano sin uso.** Las boxes se supervisan y se reviven solas. Una box que nadie usa
-  hace 30 minutos se duerme (de cerca de 434 MB a cerca de 15 MB) y despierta en cerca de medio segundo al
+  hace 30 minutos se duerme (de cerca de 434 MB a cerca de 20 MB) y despierta en cerca de medio segundo al
   siguiente uso.
 - **Tuyo, y privado.** Un contenedor en tu propio computador o servidor. Tus sesiones y archivos se quedan ahí:
-  TrumanBox no envía nada hacia afuera. Solo en localhost por defecto, sin cuenta en la nube, sin telemetría, y
-  cada línea se puede leer.
+  TrumanBox no envía nada hacia afuera (solo el panel le pregunta a GitHub, desde tu navegador y una vez al día,
+  si hay una versión nueva; [se puede apagar](docs/es/updating.md#hay-una-versión-nueva)). Solo en localhost por
+  defecto, sin cuenta en la nube, sin telemetría, y cada línea se puede leer.
 
 ## Una box por perfil
 
@@ -145,16 +172,22 @@ irm https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.ps1
 El instalador revisa Docker (y pregunta una vez antes de instalarlo), levanta el contenedor solo en este
 computador, crea las boxes `work` y `personal`, conecta Claude Code y Codex CLI si están instalados, y muestra
 la dirección del panel y la contraseña de administrador que generó (una sola vez: guárdala). Ejecútalo de
-nuevo para actualizar; tus datos quedan. Opciones: `--yes`, `--port N`, `--uninstall`. Léelo antes si quieres:
-[`install.sh`](install.sh), [`install.ps1`](install.ps1).
+nuevo para actualizar; tus datos quedan. Opciones: `--yes`, `--port N`, `--remote tailscale`, `--bind <dirección>`, `--uninstall`. Léelo antes si quieres:
+[`install.sh`](install.sh), [`install.ps1`](install.ps1). En un VPS: [Correrlo en un servidor](docs/es/cloud.md).
 
-**3. Docker a mano.** La referencia:
+**3. Docker a mano.** La referencia, con el sandbox de Chromium encendido donde el equipo lo permita (el archivo de perfil lo deja correr; ver
+[Seguridad](#seguridad-en-simple)):
 
 ```bash
-docker run -d --name trumanbox --restart unless-stopped --shm-size=1g -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox:latest
+curl -fsSLO https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docker/seccomp.json
+docker run -d --name trumanbox --restart unless-stopped --shm-size=1g --security-opt seccomp=seccomp.json -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox:latest
 ```
 
-Después abre <http://trumanbox.localhost:6900>: un asistente te pide una contraseña de administrador y tus
+Opcional: `-e TZ=America/Santiago` (tu zona horaria; sin ella las boxes dicen UTC) y, en Linux con GPU,
+`--device /dev/dri` (WebGL en la GPU en vez de por software). El instalador agrega los dos solo.
+
+`docker exec trumanbox trumanbox status` debería decir `sandbox on` (un equipo que bloquea los espacios de
+nombres de usuario lo deja apagado). Después abre <http://trumanbox.localhost:6900>: un asistente te pide una contraseña de administrador y tus
 primeras boxes, y el panel muestra el comando que conecta tu agente.
 
 **Con cualquiera de los tres**, quedan tres cosas:
@@ -169,7 +202,11 @@ primeras boxes, y el panel muestra el comando que conecta tu agente.
    reinicio.
 
 Qué hace cada opción, el sandbox y los comandos del día a día: [docs/es/quickstart.md](docs/es/quickstart.md).
-Actualizar es ejecutar el instalador otra vez, y tu agente puede hacerlo: [docs/es/updating.md](docs/es/updating.md).
+
+**Mantente al día.** Cuando sale una versión, el panel muestra un botón de versión nueva (tu navegador le pregunta a
+GitHub como máximo una vez al día; sin telemetría; `"update_check": false` lo apaga). En GitHub, **Watch → Custom →
+Releases** te avisa por correo de cada versión. Actualizar es ejecutar el instalador otra vez: se conservan las
+boxes, las sesiones y los ajustes, y tu agente puede hacerlo ([docs/es/updating.md](docs/es/updating.md)).
 
 ## Funciona con
 
@@ -275,14 +312,24 @@ El servidor `trumanbox` le da al agente todas las herramientas de
 [Playwright MCP](https://github.com/microsoft/playwright-mcp) en cada box, filtradas para que cada sesión vea
 solo sus pestañas, más las propias. Cada herramienta de box lleva un argumento `box`.
 
+**52 herramientas en total**: 31 `browser_*` (Playwright), 5 `screen_*` y 16 para encontrar, administrar y usar
+boxes (`boxes_list`, `box_*`). Sus definiciones ocupan unos 13.000 tokens de contexto: unos 7.800 las
+`browser_*`, 1.200 las `screen_*` y 4.000 las de box. Para cargar menos, agrega `?tools=browser` o
+`?tools=screen` a la dirección del servidor (`http://localhost:6900/mcp?tools=browser`); las de box vienen
+siempre. Para que Claude Code use solo las de página sin preguntar: `--allowedTools "mcp__trumanbox__browser_*"`.
+Más en [docs/es/connect-your-agent.md](docs/es/connect-your-agent.md#cargar-menos-herramientas).
+
 | Herramientas | Qué hacen |
 |---|---|
 | `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_fill_form`, `browser_tabs`, `browser_take_screenshot`, `browser_file_upload`, `browser_pdf_save`, … | Control a nivel de página con Playwright: leer la estructura de la página, hacer clic y escribir por referencia, manejar pestañas, diálogos, subidas de archivos, consola y red |
 | `screen_capture`, `screen_click`, `screen_type`, `screen_key`, `screen_scroll` | Mouse y teclado reales sobre la pantalla de la box. Llegan a los diálogos del navegador, selectores de archivos y canvas, y siguen funcionando cuando la conexión de DevTools se cae. Dos agentes en una misma box se turnan solos |
 | `boxes_list` | Todas las boxes: nombre, propósito, autonomía, estado (activa, dormida, detenida), memoria, quién la usa, enlace del visor y dirección RDP. Nunca despierta una box |
-| `box_create`, `box_update`, `box_sleep`, `box_wake` | Crear una box y usarla en la misma sesión, cambiar su propósito o sus ajustes, detener o iniciar su navegador. No hay herramienta para borrar una box ni para leer una contraseña: eso queda en el panel |
-| `box_info` | Nombre, propósito y ajuste de autonomía de la box, dónde quedan las descargas y los archivos generados, el enlace del visor, la dirección RDP y quién más la está usando |
-| `box_view` | Traspaso a una persona: trae la ventana del agente al frente, retiene la pantalla y devuelve el enlace del visor y la dirección RDP |
+| `box_create`, `box_update`, `box_sleep`, `box_wake` | Crear una box y usarla en la misma sesión, cambiar su propósito, sus sitios o sus ajustes, detener o iniciar su navegador. No hay herramienta para borrar una box ni para leer una contraseña: eso queda en el panel |
+| `box_info` | Nombre, propósito y ajuste de autonomía de la box, los [ajustes](docs/es/settings.md) que los agentes pueden leer, dónde quedan las descargas y los archivos generados, el enlace del visor, la dirección RDP y quién más la está usando |
+| `box_secrets`, `box_fill_secret` | [Secretos de la box](docs/es/secrets.md): los nombres de los datos que guardaste para una box, y completar uno en un campo por nombre. El agente nunca ve el valor: cada resultado de herramienta se limpia de él, y tu visor muestra cada uso como acción delicada |
+| `box_request_secret` | Pedirte un secreto que la box no tiene: devuelve un enlace al formulario del panel, ya lleno, donde escribes el valor. Las contraseñas nunca pasan por el chat |
+| `box_view` | Traspaso a una persona: trae la ventana del agente al frente, retiene la pantalla y devuelve el enlace del visor y la dirección RDP. Con `ask` (`approve`, `code`, `takeover`) devuelve además una página pensada para tu teléfono |
+| `box_handoff_status` | Leer tu respuesta a un pedido de `box_view`: pendiente, aprobado, rechazado, listo o vencido. Nunca un código |
 | `box_focus`, `box_exclusive` | Tomar o devolver la pantalla; en casos raros, reservar la box para una sola sesión |
 | `box_revive` | Revisa la pantalla y el navegador y reinicia solo lo que está caído, sin tocar el perfil |
 | `box_release` | Cierra las ventanas de la sesión cuando termina el trabajo, en una box o en todas |
@@ -329,22 +376,23 @@ El contrato completo está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) y el 
 
 Medido en el sistema del que nació TrumanBox: una box sin uso ocupa entre 110 y 360 MB de memoria; una con varias
 sesiones y pestañas pesadas, entre 1 y 2 GB. Una box dormida conserva solo su pantalla: en una medición, una box
-con tres pestañas pasó de cerca de 434 MB despierta a cerca de 15 MB dormida, y despertó en cerca de medio
+con tres pestañas pasó de cerca de 434 MB despierta a cerca de 20 MB dormida, y despertó en cerca de medio
 segundo.
 
 ### Dónde corre
 
-**Probado en Linux (amd64) y en Windows 11 con Docker Desktop.** macOS: próximamente.
+**Probado en Linux (amd64) y en Windows 11 con Docker Desktop.** macOS y arm64: publicados, todavía sin probar.
 
 | Dónde | Cómo | Estado |
 |---|---|---|
 | Linux amd64 (notebook, servidor, VPS) | Docker Engine | Probado. RDP probado con FreeRDP |
-| macOS | Docker Desktop; RDP con Windows App | Próximamente |
+| macOS | Docker Desktop; RDP con Windows App | Todavía sin probar. La imagen corre en Apple Silicon (arm64, fila de abajo) y el instalador soporta macOS: cuéntanos cómo te fue |
 | Windows 11 | Docker Desktop con WSL2 | Probado: instalación, panel, visor y agentes. RDP con `mstsc`: próximamente |
-| Linux arm64, Apple Silicon | Docker Engine o Docker Desktop | Próximamente: todas las dependencias tienen versión arm64, y la primera imagen publicada la va a incluir |
-| Desde otro dispositivo | Tailscale, un túnel SSH o un proxy inverso con TLS que tú controles | [docs/es/remote-access.md](docs/es/remote-access.md) |
+| Linux arm64, Apple Silicon | Docker Engine o Docker Desktop | Imagen arm64 publicada desde la 0.2.0; todavía sin probar en una máquina real: cuéntanos cómo te fue |
+| Desde otro dispositivo | Tailscale (`--remote tailscale`), tu LAN o WireGuard (`--bind`), un túnel SSH, o un túnel HTTPS con control de identidad, solo para el panel | [docs/es/remote-access.md](docs/es/remote-access.md) |
+| Un VPS | Docker, Tailscale y el instalador, paso a paso | [docs/es/cloud.md](docs/es/cloud.md) |
 
-Si pruebas antes una de las filas que dicen «próximamente», cuéntanos cómo te fue: ese reporte vale mucho
+Si pruebas una de las filas sin probar, cuéntanos cómo te fue: ese reporte vale mucho
 ahora.
 
 ## Seguridad, en simple
@@ -366,12 +414,13 @@ ahora.
   una razón más para no dejar el RDP en redes públicas.
 - **Las cookies no se cifran en disco.** Dentro del contenedor Chromium no tiene llavero del sistema, así que al
   perfil lo protegen solo los permisos de archivo. Usa un disco cifrado en notebooks y VPS.
-- **El sandbox de Chromium depende de cómo levantes el contenedor.** Con el `docker run` simple, el perfil
+- **El sandbox de Chromium depende de cómo levantes el contenedor.** Con un `docker run` sin `--security-opt`, el perfil
   seccomp por defecto de Docker bloquea los espacios de nombres de usuario que el sandbox necesita, así que
   Chromium corre sin él, y TrumanBox oculta la barra de advertencia que Chromium mostraría. Lo que queda entre una
   página hostil y el perfil de una box es el proceso de renderizado de Chromium, el usuario de Linux sin
   privilegios de la box y el contenedor. Con el comando recomendado, o con Compose, el
-  [`docker/seccomp.json`](docker/seccomp.json) incluido deja correr el sandbox. `trumanbox status` dice cuál es el
+  [`docker/seccomp.json`](docker/seccomp.json) incluido deja correr el sandbox: mantenlo siempre que una box tenga sesiones
+  reales. `trumanbox status` dice cuál es el
   caso: `sandbox on` o `sandbox off`.
 - **Sin camuflaje y sin solucionador de captchas.** El navegador es un Chromium sin modificar y TrumanBox no
   esconde la automatización. Cuando un captcha detiene al agente, una persona toma la pantalla.
@@ -404,7 +453,8 @@ issue.
 
 **¿Es un navegador en la nube?**
 No. Corre en tu máquina o en tu servidor, y TrumanBox no se comunica con nadie: no hay cuenta que crear ni
-telemetría. Lo que un agente lee en una box llega al modelo de ese agente, como cualquier otra cosa que lea.
+telemetría. Solo el panel, desde tu navegador, le pregunta a GitHub una vez al día si hay una versión nueva (se
+puede apagar). Lo que un agente lee en una box llega al modelo de ese agente, como cualquier otra cosa que lea.
 
 **¿Chromium o Chrome?**
 Chromium por defecto: el paquete `chromium` de Debian, una compilación común. Google Chrome es opcional
@@ -432,12 +482,13 @@ visor y espera. Haces ese paso a mano y el agente continúa desde la misma pági
 No. Es un Chromium sin modificar con tu sesión normal, y los términos de cada sitio valen para ti.
 
 **¿Puedo entrar desde mi teléfono o desde otro computador?**
-Sí, por una red privada como Tailscale, un túnel SSH o un proxy inverso con TLS. Nunca abriendo los puertos.
-Ver [docs/es/remote-access.md](docs/es/remote-access.md).
+Sí, por una red privada como Tailscale (el instalador la configura con `--remote tailscale`), un túnel SSH o un
+proxy inverso con TLS. Nunca abriendo los puertos. Ver [docs/es/remote-access.md](docs/es/remote-access.md).
 
 **Quedó detenido después de reiniciar el servidor.**
 En Linux, cuando se publica en una dirección de Tailscale o WireGuard, Docker puede partir antes de que esa
-dirección exista. Un ajuste del sistema lo resuelve para siempre: ver [las preguntas frecuentes](docs/es/faq.md#trumanbox-quedó-detenido-después-de-reiniciar-el-servidor-por-qué).
+dirección exista. Vuelve a ejecutar el instalador con `--remote tailscale` o `--bind <dirección>`, que lo
+resuelven: ver [las preguntas frecuentes](docs/es/faq.md#trumanbox-quedó-detenido-después-de-reiniciar-el-servidor-por-qué).
 
 **¿Dónde están mis datos y cómo los respaldo?**
 En el volumen de Docker `trumanbox-data`: configuración, secretos y el perfil de cada box. Respaldar ese volumen
@@ -450,8 +501,6 @@ Más en [docs/es/faq.md](docs/es/faq.md).
 - **Un escritorio completo por box.** Archivos, una terminal, cualquier aplicación, no solo el navegador.
 - **Cuentas de RDP por usuario.** Un usuario y una contraseña reales por box en vez de la de 8 caracteres.
 - **Un túnel administrado** para el acceso remoto, y con él ChatGPT y otros clientes que se conectan desde la nube.
-- **Acceso remoto que resiste reinicios.** Una opción del instalador que publica TrumanBox en tu dirección de
-  Tailscale o WireGuard y se encarga del orden de arranque.
 - **Plantillas de box.** Partir una box desde una configuración conocida.
 - **Memoria por box.** Notas que la box guarda sobre sus cuentas y costumbres, para el agente que la use después.
 
@@ -474,10 +523,22 @@ están en [NOTICE](NOTICE).
 
 ## Contribuir
 
-Un reporte de error con un caso que falla vale oro. También los reportes desde las plataformas marcadas
-«próximamente» (arm64, macOS, `mstsc`, Windows App) y las configuraciones que funcionen de clientes MCP
+Un reporte de error con un caso que falla vale oro. También los reportes desde las plataformas sin probar
+(arm64, macOS, `mstsc`, Windows App) y las configuraciones que funcionen de clientes MCP
 distintos de Claude Code y Codex CLI. Parte por
 [CONTRIBUTING.md](CONTRIBUTING.md) (en inglés); el archivo de arquitectura es el contrato entre las partes.
+
+## Comentarios
+
+La barra de arriba del panel tiene un botón **Dar estrella** y un menú **Comentarios** con estos mismos
+enlaces. Solo abren GitHub en una pestaña nueva: TrumanBox no envía nada a ninguna parte.
+
+- **Algo se rompió:** [abre un issue](https://github.com/NicolasCarrasco/trumanbox/issues/new?template=bug_report.yml).
+- **Una idea:** [Ideas](https://github.com/NicolasCarrasco/trumanbox/discussions/new?category=ideas) en Discussions.
+- **Cómo te fue:** [Show and tell](https://github.com/NicolasCarrasco/trumanbox/discussions/new?category=show-and-tell). Para qué lo usas, qué
+  funcionó y qué no. Eso decide lo que viene (se puede escribir en español).
+- **Una estrella** en [el repo](https://github.com/NicolasCarrasco/trumanbox) ayuda a que otros lo encuentren. **Watch → Custom → Releases** te avisa
+  cuando sale una versión nueva, y nada más.
 
 ## Licencia
 

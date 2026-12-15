@@ -180,6 +180,8 @@ async def test_instructions_and_box_info_follow_the_autonomy_setting(rig):
         assert "Autonomy of this box: ask." in ask and "wait for their yes" in ask
         info = (await c.tool("box_info"))["structuredContent"]
         assert info["autonomy"] == "ask" and "wait for their yes" in info["autonomy_rule"]
+        # tests/mcp_support.py turns pacing off for the whole run: the box reports what it really does
+        assert info["pace"] == "fast" and "Pace" in ask and "pace" in info["notes"]
 
         set_autonomy("full")
         info = (await c.tool("box_info"))["structuredContent"]  # the same session sees the change at once
@@ -332,3 +334,47 @@ async def test_a_client_that_comes_back_ends_the_sessions_it_left_behind(rig):
     assert status == 404, "if that client was alive after all, it initializes again"
     for c in (*runs[1:], other, again):
         assert await c.delete() == 200
+
+
+async def test_tools_query_offers_only_the_groups_asked_for(rig):
+    """``?tools=browser`` (or ``screen``) trims the list a client loads; the box tools always come."""
+    c = McpClient(rig.http, "trimmed", url=URL + "?tools=browser")
+    await c.initialize()
+    status, reply = await c.post("tools/list")
+    names = {t["name"] for t in reply["result"]["tools"]}
+    assert status == 200 and "browser_navigate" in names and "box_info" in names
+    assert not any(n.startswith("screen_") for n in names)
+    status, reply = await c.post("tools/call", {"name": "screen_capture", "arguments": {}})
+    assert reply["error"]["code"] == -32602, "a tool left out of the list cannot be called either"
+    assert await c.delete() == 200
+
+    c = McpClient(rig.http, "screen-only", url=URL + "?tools=screen")
+    await c.initialize()
+    status, reply = await c.post("tools/list")
+    names = {t["name"] for t in reply["result"]["tools"]}
+    assert "screen_click" in names and "box_view" in names and not any(n.startswith("browser_") for n in names)
+    assert await c.delete() == 200
+
+    async with rig.http.post(URL + "?tools=pages", json=INIT, headers=AUTH) as r:
+        assert r.status == 400 and "browser, screen" in (await r.json())["error"]["message"]
+
+
+async def test_tool_groups_parsing():
+    from trumanbox.mcp.http import offered, tool_groups
+    assert tool_groups(None) is None
+    assert tool_groups("Browser, screen") == {"browser", "screen"}
+    for bad in ("", ",", "box", "browser,nope"):
+        with pytest.raises(ValueError):
+            tool_groups(bad)
+    only = tool_groups("browser")
+    assert offered("browser_click", only) and offered("box_view", only) and offered("boxes_list", only)
+    assert not offered("screen_click", only)
+
+
+async def test_tools_query_is_given_once_and_noted_in_the_instructions(rig):
+    async with rig.http.post(URL + "?tools=browser&tools=oops", json=INIT, headers=AUTH) as r:
+        assert r.status == 400 and "once" in (await r.json())["error"]["message"]
+    c = McpClient(rig.http, "noted", url=URL + "?tools=browser")
+    result = await c.initialize()
+    assert "only the browser_* tools" in result["instructions"] and "screen_* are not available" in result["instructions"]
+    assert await c.delete() == 200

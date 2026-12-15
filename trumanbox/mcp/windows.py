@@ -19,6 +19,8 @@ It also carries a minimal CDP client (aiohttp websocket) used to close and raise
 from __future__ import annotations
 
 import asyncio
+import base64
+import contextlib
 import itertools
 import json
 import os
@@ -389,3 +391,246 @@ async def raise_window(port: int, target_id: str | None) -> bool:
         return True
     except BoxError:
         return False
+
+
+async def capture(port: int, target_id: str, region: tuple | None = None, edge: int | None = None,
+                  jpeg: int | None = None) -> tuple[bytes, dict]:
+    """A screenshot of a tab's viewport, or of ``region`` (x, y, width, height in viewport CSS pixels, clipped to
+    the viewport), scaled down so its long edge is at most ``edge`` pixels, as JPEG (``jpeg`` quality) or PNG.
+    The page is not resized or re-laid out: what a person watching sees does not change. Returns the image and
+    ``{"width", "height", "css_width", "css_height", "scale"}``. Raises BoxError."""
+    async with Cdp(port, timeout=15) as cdp:
+        sid = (await cdp.call("Target.attachToTarget", {"targetId": target_id, "flatten": True}))["sessionId"]
+        try:
+            m = await cdp.call("Page.getLayoutMetrics", session_id=sid)
+            vv, device = m["cssVisualViewport"], m.get("visualViewport") or m["cssVisualViewport"]
+            vw, vh = vv["clientWidth"], vv["clientHeight"]
+            dpr = (device.get("clientWidth") or vw) / vw if vw else 1.0
+            x, y, w, h = region if region else (0, 0, vw, vh)
+            x0, y0 = max(0.0, float(x)), max(0.0, float(y))
+            x1, y1 = min(float(vw), float(x) + float(w)), min(float(vh), float(y) + float(h))
+            if x1 - x0 < 1 or y1 - y0 < 1:
+                raise BoxError("invalid_arguments", "That region is outside the visible page: scroll it into view, "
+                                                    f"or pick one inside 0,0 to {vw:.0f},{vh:.0f}.")
+            w, h = x1 - x0, y1 - y0
+            scale = min(1.0, edge / max(w, h)) if edge else 1.0
+            params: dict = {"format": "jpeg" if jpeg else "png", "fromSurface": True,
+                            "clip": {"x": vv["pageX"] + x0, "y": vv["pageY"] + y0, "width": w, "height": h,
+                                     "scale": scale / (dpr or 1.0)}}
+            if jpeg:
+                params["quality"] = int(jpeg)
+            data = base64.b64decode((await cdp.call("Page.captureScreenshot", params, session_id=sid))["data"])
+        finally:
+            with contextlib.suppress(BoxError):
+                await cdp.call("Target.detachFromTarget", {"sessionId": sid})
+    return data, {"css_width": round(w), "css_height": round(h), "scale": round(scale, 3)}
+
+
+# ---------------------------------------------------------------------- box secrets: typing and password fields
+
+_PASSWORD_VALUES_JS = """(() => {
+  const out = [];
+  const walk = (root, depth) => {
+    if (depth > 4) return;
+    try {
+      for (const el of root.querySelectorAll('input[type=password]')) if (el.value) out.push(el.value);
+      for (const host of root.querySelectorAll('*')) if (host.shadowRoot) walk(host.shadowRoot, depth + 1);
+      for (const f of root.querySelectorAll('iframe, frame')) {
+        try { if (f.contentDocument) walk(f.contentDocument, depth + 1); } catch (e) {}
+      }
+    } catch (e) {}
+  };
+  walk(document, 0);
+  return out;
+})()"""
+
+
+async def password_values(port: int, target_id: str) -> list[str]:
+    """The values of the password fields of a tab (its document, open shadow roots and same-origin frames),
+    so they can be taken out of what an agent reads. They never leave TrumanBox."""
+    async with Cdp(port, timeout=3) as cdp:
+        sid = (await cdp.call("Target.attachToTarget", {"targetId": target_id, "flatten": True}))["sessionId"]
+        try:
+            r = await cdp.call("Runtime.evaluate", {"expression": _PASSWORD_VALUES_JS, "returnByValue": True},
+                               session_id=sid)
+        finally:
+            with contextlib.suppress(BoxError):
+                await cdp.call("Target.detachFromTarget", {"sessionId": sid})
+    value = (r.get("result") or {}).get("value")
+    return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+
+
+_ACTIVE_JS = """((nonce, take) => {
+  let a = document.activeElement;
+  while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+  if (a && a.__trumanboxFill === nonce) {
+    if (!take) return {state: 'ok'};
+    delete a.__trumanboxFill;
+    return {state: 'ok', value: ('value' in a) ? String(a.value) : String(a.innerText || '')};
+  }
+  if (a && (a.tagName === 'IFRAME' || a.tagName === 'FRAME')) return {state: 'frame'};
+  return {state: 'lost'};
+})(%s, %s)"""
+
+# Windows virtual key codes and DOM codes of the characters a page's key handlers most often look at.
+_KEYS = {"-": (189, "Minus"), ".": (190, "Period"), " ": (32, "Space"), "/": (191, "Slash"),
+         "_": (189, "Minus"), "@": (50, "Digit2"), ",": (188, "Comma")}
+
+
+def _key(ch: str) -> dict:
+    if ch.isascii() and ch.isdigit():
+        vk, code = ord(ch), f"Digit{ch}"
+    elif ch.isascii() and ch.isalpha():
+        vk, code = ord(ch.upper()), f"Key{ch.upper()}"
+    elif ch in _KEYS:
+        vk, code = _KEYS[ch]
+    else:
+        return {"key": ch}
+    return {"key": ch, "code": code, "windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk}
+
+
+# Which documents the keyboard focus goes through, from the tab's top document down to the focused element:
+# their origins, read in an isolated world. The page's own scripts can replace JSON, Object.assign or anything
+# else in its main world, so what a main-world script reports (the fill probe) could name any origin; here
+# they can change nothing. A cross-origin frame cannot be entered from its parent: the frame element is left
+# in this world's global for the caller, which goes on inside that frame.
+_FOCUS_WORLD = "trumanbox-focus"
+_FOCUS_CHAIN_JS = """(() => {
+  const origins = []; let doc = document;
+  for (let depth = 0; depth < 16; depth++) {
+    origins.push(doc.defaultView ? String(doc.defaultView.origin) : 'null');
+    let a = doc.activeElement;
+    while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+    if (a && (a.tagName === 'IFRAME' || a.tagName === 'FRAME')) {
+      let inner = null;
+      try { inner = a.contentDocument; } catch (e) {}
+      if (inner) { doc = inner; continue; }
+      globalThis.__trumanboxFrame = a;
+      return JSON.stringify({origins, frame: true});
+    }
+    return JSON.stringify({origins, frame: false});
+  }
+  return JSON.stringify({origins, frame: false});
+})()"""
+_FOCUS_HOPS = 8
+
+
+class _FocusChain:
+    """Reads where the keyboard focus of a tab is, frame by frame, without trusting the page (see above).
+    Worlds and the sessions of out-of-process frames are kept for the life of one fill."""
+
+    def __init__(self, cdp: "Cdp", session_id: str):
+        self.cdp, self.top = cdp, session_id
+        self.worlds: dict[tuple[str, str], int] = {}
+        self.sessions: dict[str, str] = {}  # frame id of an out-of-process frame -> its session
+
+    async def _world(self, sid: str, frame_id: str) -> int:
+        key = (sid, frame_id)
+        if key not in self.worlds:
+            r = await self.cdp.call("Page.createIsolatedWorld", {"frameId": frame_id, "worldName": _FOCUS_WORLD},
+                                    session_id=sid)
+            self.worlds[key] = r["executionContextId"]
+        return self.worlds[key]
+
+    async def _eval(self, sid: str, ctx: int, expression: str, by_value: bool = True) -> dict:
+        r = await self.cdp.call("Runtime.evaluate", {"expression": expression, "contextId": ctx,
+                                                     "returnByValue": by_value}, session_id=sid)
+        if r.get("exceptionDetails"):
+            raise BoxError("fill_failed", "Could not tell where the keyboard focus is. Nothing more was typed.")
+        return r.get("result") or {}
+
+    async def origins(self) -> list[str]:
+        """The origins from the top document to the one that holds the focus. Raises BoxError when that
+        cannot be told (fail closed)."""
+        sid = self.top
+        frame_id = (await self.cdp.call("Page.getFrameTree", session_id=sid))["frameTree"]["frame"]["id"]
+        chain: list[str] = []
+        for _ in range(_FOCUS_HOPS):
+            ctx = await self._world(sid, frame_id)
+            info = json.loads((await self._eval(sid, ctx, _FOCUS_CHAIN_JS)).get("value") or "{}")
+            chain += [str(o) for o in info.get("origins") or []]
+            if not info.get("frame"):
+                return chain
+            handle = await self._eval(sid, ctx, "globalThis.__trumanboxFrame", by_value=False)
+            if not handle.get("objectId"):
+                break
+            node = (await self.cdp.call("DOM.describeNode", {"objectId": handle["objectId"]}, session_id=sid))["node"]
+            with contextlib.suppress(BoxError):
+                await self.cdp.call("Runtime.releaseObject", {"objectId": handle["objectId"]}, session_id=sid)
+            child = node.get("frameId")
+            if not child:
+                break
+            try:  # a frame of another origin rendered by the same process
+                await self._world(sid, child)
+                frame_id = child
+                continue
+            except BoxError:
+                pass
+            if child not in self.sessions:  # rendered by its own process: its own target, same id as the frame
+                self.sessions[child] = (await self.cdp.call("Target.attachToTarget",
+                                                            {"targetId": child, "flatten": True}))["sessionId"]
+            sid, frame_id = self.sessions[child], child
+        raise BoxError("fill_failed", "Could not tell which page the keyboard focus is in. Nothing more was typed.")
+
+    async def close(self) -> None:
+        for sid in self.sessions.values():
+            with contextlib.suppress(BoxError):
+                await self.cdp.call("Target.detachFromTarget", {"sessionId": sid})
+
+
+async def type_into_focused(port: int, target_id: str, nonce: str, text: str, allow: Callable[[str], bool],
+                            delay_ms: int = 0, expected_origin: str | None = None) -> dict:
+    """Type ``text`` key by key into the element of tab ``target_id`` that was focused and marked with
+    ``nonce``. Returns ``{"state": "ok" | "frame", "value": what the field holds afterwards (None when the
+    field is inside a frame), "origin": the origin of the document that holds the focus}``.
+
+    ``allow(origin)`` decides where the text may go. Before the first key and again before every key, the
+    origins of every document between the tab and the focused element are read in an isolated world (the
+    page cannot fake them) and each must be allowed: a page of another site can neither pass itself off as an
+    allowed one nor frame an allowed page and move the focus to a field of its own. Raises BoxError
+    ``site_not_allowed`` (nothing typed), ``fill_lost_focus`` when the focus is gone or moved (typing stops
+    there). ``expected_origin`` is the origin of the field that was focused: when the focus is now in a document
+    of another origin, nothing is typed. The text and the value are for the caller only: never log or return
+    them."""
+    async with Cdp(port, timeout=10) as cdp:
+        sid = (await cdp.call("Target.attachToTarget", {"targetId": target_id, "flatten": True}))["sessionId"]
+        focus = _FocusChain(cdp, sid)
+        try:
+            with contextlib.suppress(BoxError):  # the page believes it has focus even if its window is behind
+                await cdp.call("Emulation.setFocusEmulationEnabled", {"enabled": True}, session_id=sid)
+            probe = _ACTIVE_JS % (json.dumps(nonce), "false")
+            state = ((await cdp.call("Runtime.evaluate", {"expression": probe, "returnByValue": True},
+                                     session_id=sid)).get("result") or {}).get("value") or {}
+            if state.get("state") not in ("ok", "frame"):
+                raise BoxError("fill_lost_focus", "The field lost the keyboard focus before typing began (the "
+                                                  "page moved it). Nothing was typed. Look with browser_snapshot "
+                                                  "and try again.")
+            chain = await focus.origins()
+            refused = next((o for o in chain if not allow(o)), None)
+            if refused is not None:
+                raise BoxError("site_not_allowed", "", origin=refused, chain=chain)
+            if expected_origin is not None and chain[-1] != expected_origin:
+                raise BoxError("fill_lost_focus", "The keyboard focus moved out of the field, to a page of another "
+                                                  "origin, before typing began. Nothing was typed. Look with "
+                                                  "browser_snapshot and try again.")
+            for i, ch in enumerate(text):
+                if i and await focus.origins() != chain:
+                    raise BoxError("fill_lost_focus", "The keyboard focus moved to another page or frame while "
+                                                      "typing, so typing stopped part way. Look with "
+                                                      "browser_snapshot before trying again.")
+                key = _key(ch)
+                await cdp.call("Input.dispatchKeyEvent", {"type": "keyDown", "text": ch, "unmodifiedText": ch, **key},
+                               session_id=sid)
+                await cdp.call("Input.dispatchKeyEvent", {"type": "keyUp", **key}, session_id=sid)
+                if delay_ms:
+                    await asyncio.sleep(delay_ms / 1000)
+            if state.get("state") == "frame":
+                return {"state": "frame", "value": None, "origin": chain[-1]}
+            done = ((await cdp.call("Runtime.evaluate", {"expression": _ACTIVE_JS % (json.dumps(nonce), "true"),
+                                                         "returnByValue": True}, session_id=sid))
+                    .get("result") or {}).get("value") or {}
+            return {"state": done.get("state", "lost"), "value": done.get("value"), "origin": chain[-1]}
+        finally:
+            await focus.close()
+            with contextlib.suppress(BoxError):
+                await cdp.call("Target.detachFromTarget", {"sessionId": sid})

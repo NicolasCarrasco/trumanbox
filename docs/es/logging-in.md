@@ -66,7 +66,8 @@ dispositivos"). En ese caso inicias sesión de nuevo, una vez.
   navegador.
 - **No guardes contraseñas en el navegador de la box.** Dentro del contenedor Chromium no tiene llavero del
   sistema, así que a su almacén de contraseñas lo protegen solo los permisos de archivo. Las cookies te
-  mantienen con la sesión iniciada sin él.
+  mantienen con la sesión iniciada sin él. Para un dato que un agente debe escribir por ti, usa un
+  [secreto de la box](secrets.md): lo completa por nombre sin verlo.
 - **Todas las sesiones de una box son la misma persona.** Los agentes conectados a una box comparten sus cuentas.
   Usa una box por identidad o por rol.
 - **Trata el perfil como un conjunto de contraseñas.** Quien puede leer `/data/boxes/<box>/profile` tiene la

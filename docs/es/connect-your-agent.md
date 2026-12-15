@@ -111,13 +111,40 @@ un issue o un pull request con la configuración exacta le sirve al siguiente.
 ChatGPT y otros clientes que se conectan desde la nube de su proveedor necesitan una dirección pública con
 HTTPS, y TrumanBox escucha en localhost por diseño. Un túnel administrado está en la hoja de ruta.
 
+## Cargar menos herramientas
+
+El servidor ofrece 52 herramientas: 31 `browser_*` (Playwright), 5 `screen_*` y 16 de box (`boxes_list`,
+`box_*`). Sus definiciones ocupan unos 13.000 tokens del contexto del agente (unos 7.800 las `browser_*`,
+1.200 las `screen_*`, 4.000 las de box); sin ninguna box todavía, solo se listan las cinco de administración.
+
+Un agente que necesita solo una parte puede pedir menos con `?tools=` en la dirección. Las de box vienen
+siempre, para que pueda listar, elegir y traspasar boxes:
+
+| Dirección | Ofrece |
+|---|---|
+| `http://localhost:6900/mcp` | Todo |
+| `http://localhost:6900/mcp?tools=browser` | Herramientas de página y de box, sin `screen_*` |
+| `http://localhost:6900/mcp?tools=screen` | Mouse y teclado reales y herramientas de box, sin `browser_*` |
+
+```bash
+claude mcp remove trumanbox -s user     # el instalador registró la completa
+claude mcp add --transport http -s user trumanbox "http://localhost:6900/mcp?tools=browser" --header "Authorization: Bearer tb_..."
+```
+
+En Codex, agrega `?tools=browser` al `url` de `~/.codex/config.toml`. Volver a correr el instalador registra de
+nuevo la dirección completa.
+
+Una herramienta que queda fuera tampoco se puede llamar. Para cargarlas todas pero dejar que Claude Code use
+solo algunas sin preguntar, usa un permiso más acotado: `--allowedTools "mcp__trumanbox__browser_*"` (el mismo
+patrón sirve en `permissions.allow` de `settings.json`).
+
 ## Qué recibe el agente
 
 | Herramienta | Qué hace |
 |---|---|
 | `boxes_list` | Todas las boxes: nombre, propósito, autonomía y su regla, estado (`running`, `asleep`, `stopped`, `down`), memoria, quién la usa, quién tiene la pantalla, dirección del visor y de RDP. Nunca despierta una box |
 | `box_create {name, purpose?, autonomy?}` | Una box nueva, dormida hasta su primer uso y utilizable en la misma sesión. Nombres: minúsculas, dígitos y guiones, empezando con una letra, hasta 24 caracteres (se aceptan mayúsculas y espacios, que se guardan como minúsculas y guiones, con una `note` en el resultado); máximo 10 boxes. Errores: `invalid_name`, `box_exists`, `too_many_boxes`, `invalid_arguments` |
-| `box_update {box, purpose?, autonomy?, idle_sleep_minutes?}` | Cambia los ajustes de una box |
+| `box_update {box, purpose?, sites?, autonomy?, pace?, idle_sleep_minutes?}` | Cambia los ajustes de una box; `sites` reemplaza su lista de sitios |
 | `box_sleep {box}`, `box_wake {box}` | Detiene el navegador de una box para liberar memoria (`box_in_use` mientras alguien la usa), o lo inicia |
 | `browser_*`, `screen_*`, `box_info`, `box_view`, `box_focus`, `box_exclusive`, `box_revive` | Las herramientas de cada box, todas con el argumento obligatorio `box`. Un nombre que no existe da el error `unknown_box`, con los nombres que sí existen |
 | `box_release {box?}` | Termina el trabajo de esta sesión en esa box y cierra sus ventanas; sin `box`, en todas las boxes que la sesión tocó |
@@ -172,11 +199,15 @@ pantalla.
 - **Una box dormida despierta con la primera llamada que necesita su navegador.** Esa llamada tarda un momento
   más. Listar las herramientas, `boxes_list` y `box_info` nunca despiertan una box.
 - **Las sesiones terminan solas** después de 20 minutos sin uso (15 si no tienen ventanas abiertas), y sus
-  ventanas se cierran.
+  ventanas se cierran. No mientras un pedido suyo ([desde el teléfono](handoff.md)) te espera o tú estás en la pantalla de la box.
 - **Los clientes que usan la revisión más nueva de MCP, sin estado,** tienen que ponerle nombre a su sesión con
   un encabezado `Trumanbox-Session: <nombre>` (dos agentes, dos nombres). Los que todavía usan `initialize`, que
   hoy son casi todos, no necesitan nada. Detalle en [MCP.md](../MCP.md) (en inglés).
 - **Cambiar el token:** `docker exec trumanbox trumanbox token --rotate` imprime uno nuevo y el anterior deja de
   funcionar. Actualiza todos los clientes.
+- **Un token solo para algunas boxes:** `docker exec trumanbox trumanbox token add shop` imprime un token que
+  llega solo a `shop`, con la línea para conectarlo. Úsalo en lugar del token principal, con el mismo servidor y
+  la misma dirección. El agente ve solo esas boxes y no puede crear boxes. Ver
+  [Boxes](boxes.md#un-token-solo-para-algunas-boxes).
 - **TrumanBox en otra máquina:** usa el nombre de ese equipo en la dirección y lee antes
   [Acceso remoto](remote-access.md).

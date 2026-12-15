@@ -4,9 +4,9 @@
 
 <h1 align="center">TrumanBox</h1>
 
-<p align="center"><strong>A self-hosted browser hypervisor for AI agents.</strong><br>
-Many isolated, signed-in desktops on one server, one MCP endpoint for any agent,<br>
-and you step in only when a site asks for a code. Open source.</p>
+<p align="center"><strong>Your AI agent, with its own computer.</strong><br>
+Many isolated, signed-in desktops on one server, one MCP endpoint for MCP-compatible agents,<br>
+and you can watch, approve a request, or take over. Open source.</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
@@ -17,10 +17,13 @@ and you step in only when a site asks for a code. Open source.</p>
 
 <p align="center"><sub>by <a href="https://nicocarrasco.dev">Nicolás Carrasco</a> · Santiago, Chile</sub></p>
 
+<p align="center"><em>Early versions: used daily, still rough in places. Issues and contributions are very welcome.</em></p>
+
 <p align="center">
   <a href="README.es.md">Español</a> ·
   <a href="docs/quickstart.md">Quick start</a> ·
   <a href="docs/README.md">Docs</a> ·
+  <a href="docs/use-cases.md">Use cases</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="https://nicocarrasco.dev/en/trumanbox/">Website</a>
 </p>
@@ -37,6 +40,31 @@ one's logins apart, puts idle ones to sleep and wakes them on demand. It is an a
 each box is a Linux user with its own display and Chromium, inside a single container.
 
 TrumanBox brings no agent of its own. It plugs into the one you already use, such as Claude Code or Codex.
+
+## Built for your real accounts
+
+- **Passwords stay out of the chat.** Each box keeps its own, tied to its site. The agent asks for one by name,
+  the box types it, and the agent never sees it.
+- **Your own connection.** It runs on your machine or server, and the boxes go out through that machine's
+  network, not a cloud browser service's.
+- **Enter verification codes from your phone.** You get a link to the box's screen: you type the code, tap
+  Done, and the agent carries on. The code never goes through the chat.
+- **Delicate tasks, with your yes.** In `ask` mode the agent is told to wait for your yes before paying, sending
+  or deleting. It is an instruction to the agent, not a lock.
+
+## New in 0.3.0
+
+- **Passwords per box:** stored in the box, tied to their site, filled by name, never shown to the agent.
+- **Handoff link:** opens the box's screen on your phone, with the request on top and a Done button.
+- **Per-box tokens:** give each agent a token that reaches only its boxes.
+- **WebGL on the host GPU** (Linux; software elsewhere): sites that require WebGL, some banks among them, now load.
+- **One Chrome profile per box:** its own bookmarks and one identity per box.
+- **About 92 % fewer tokens** in our test of 27 calls ([numbers](docs/boxes.md#token-use)), and `?tools=browser|screen` to load only the tools you use.
+- **Windows stay open** while you finish a step the agent handed you.
+
+Everything is in the [CHANGELOG](CHANGELOG.md) and the [release notes](https://github.com/NicolasCarrasco/trumanbox/releases/tag/v0.3.0).
+Most of this came from people who tried it and wrote in, and from using it every day. Keep it coming: issues and
+emails are read.
 
 ## The idea
 
@@ -77,15 +105,14 @@ supplier portal asks for a code, you open the link on your phone and type it.
   saved on your disk and is still there next week.
 - **Two ways to drive.** Fast page-level control with the Playwright tools (`browser_*`), or a real mouse and
   keyboard on the screen (`screen_*`) for everything the page structure cannot reach.
-- **A person one click away.** When a step needs you (a password, a code on your phone, a captcha the agent
-  cannot pass), it hands you the screen. You step in through the web viewer or RDP, and it carries on.
 - **Many agents per box, without collisions.** Each agent session works in its own windows and cannot see or
   touch another session's tabs. Popups belong to whoever opened them.
 - **Always on, light when idle.** Boxes are supervised and revive themselves. A box nobody has used for
-  30 minutes goes to sleep (about 434 MB down to about 15 MB) and wakes in about half a second on the next use.
+  30 minutes goes to sleep (about 434 MB down to about 20 MB) and wakes in about half a second on the next use.
 - **Yours, and private.** One container on your own computer or server. Your logins and files stay there:
-  TrumanBox itself sends nothing out. Localhost only by default, no cloud account, no telemetry, and every line
-  is open to read.
+  TrumanBox itself sends nothing out (the panel only asks GitHub, from your browser and once a day, whether
+  there is a new version; [it can be turned off](docs/updating.md#is-there-a-new-version)). Localhost only by
+  default, no cloud account, no telemetry, and every line is open to read.
 
 ## One box per profile
 
@@ -136,16 +163,22 @@ irm https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.ps1
 The installer checks Docker (and asks once before installing it), starts the container on this machine only,
 creates the boxes `work` and `personal`, connects Claude Code and Codex CLI if they are installed, and prints
 the panel address and the admin password it generated (once: save it). Run it again to update; your data
-stays. Options: `--yes`, `--port N`, `--uninstall`. Read it first if you like: [`install.sh`](install.sh),
-[`install.ps1`](install.ps1).
+stays. Options: `--yes`, `--port N`, `--remote tailscale`, `--bind <address>`, `--uninstall`. Read it first if you like: [`install.sh`](install.sh),
+[`install.ps1`](install.ps1). On a VPS: [Run it on a server](docs/cloud.md).
 
-**3. Docker by hand.** The reference:
+**3. Docker by hand.** The reference, with Chromium's sandbox on where the host allows it (the profile file lets it run; see
+[Security](#security-in-plain-words)):
 
 ```bash
-docker run -d --name trumanbox --restart unless-stopped --shm-size=1g -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox:latest
+curl -fsSLO https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/docker/seccomp.json
+docker run -d --name trumanbox --restart unless-stopped --shm-size=1g --security-opt seccomp=seccomp.json -p 127.0.0.1:6900:6900 -p 127.0.0.1:3390-3399:3390-3399 -v trumanbox-data:/data ghcr.io/nicolascarrasco/trumanbox:latest
 ```
 
-Then open <http://trumanbox.localhost:6900>: a wizard asks for an admin password and your first boxes, and the
+Optional: `-e TZ=America/New_York` (your time zone; the boxes say UTC without it) and, on Linux with a GPU,
+`--device /dev/dri` (WebGL on the GPU instead of in software). The installer adds both by itself.
+
+`docker exec trumanbox trumanbox status` should say `sandbox on` (a host that blocks user namespaces leaves it
+off). Then open <http://trumanbox.localhost:6900>: a wizard asks for an admin password and your first boxes, and the
 panel shows the command that connects your agent.
 
 **Whichever way you chose**, three things are left:
@@ -159,7 +192,11 @@ panel shows the command that connects your agent.
    shopping for my store accounts"*. No new MCP server, no restart.
 
 What each flag does, the sandbox option and day-to-day commands: [docs/quickstart.md](docs/quickstart.md).
-Updating is running the installer again, and your agent can do it: [docs/updating.md](docs/updating.md).
+
+**Stay up to date.** When a release is out, the panel shows a new-version button (your browser asks GitHub at most
+once a day; no telemetry; `"update_check": false` turns it off). On GitHub, **Watch → Custom → Releases** emails
+you each release. Updating is running the installer again: boxes, logins and settings are kept, and your agent can
+do it ([docs/updating.md](docs/updating.md)).
 
 ## Works with
 
@@ -262,14 +299,24 @@ The `trumanbox` server gives an agent the full [Playwright MCP](https://github.c
 set in every box, filtered so a session only sees its own tabs, plus tools of its own. Each per-box tool takes a
 `box` argument.
 
+**52 tools in all**: 31 `browser_*` (Playwright), 5 `screen_*` and 16 to find, manage and use boxes (`boxes_list`,
+`box_*`). Their definitions cost about 13,000 tokens of context: about 7,800 for `browser_*`, 1,200 for
+`screen_*` and 4,000 for the box tools. To load fewer, add `?tools=browser` or `?tools=screen` to the server's
+address (`http://localhost:6900/mcp?tools=browser`); the box tools always come. To let Claude Code run only the
+page tools without asking: `--allowedTools "mcp__trumanbox__browser_*"`. More in
+[docs/connect-your-agent.md](docs/connect-your-agent.md#load-fewer-tools).
+
 | Tools | What they do |
 |---|---|
 | `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_fill_form`, `browser_tabs`, `browser_take_screenshot`, `browser_file_upload`, `browser_pdf_save`, … | Page-level control through Playwright: read the page's structure, click and type by reference, handle tabs, dialogs, uploads, console and network |
 | `screen_capture`, `screen_click`, `screen_type`, `screen_key`, `screen_scroll` | A real mouse and keyboard on the box's screen. Reaches browser dialogs, file pickers, canvases, and keeps working when the DevTools connection does not. Two agents on one box take turns automatically |
 | `boxes_list` | Every box: name, purpose, autonomy, state (running, asleep, stopped), memory, who is using it, viewer link, RDP address. Never wakes a box |
-| `box_create`, `box_update`, `box_sleep`, `box_wake` | Create a box and use it in the same session, change its purpose or settings, stop or start its browser. There is no tool to delete a box or read a password: that stays in the panel |
-| `box_info` | The box's name, purpose and autonomy setting, where downloads and output go, the viewer link, the RDP address, who else is using it |
-| `box_view` | Hand over to a person: brings the agent's window to the front, holds the screen and returns the viewer link and RDP address |
+| `box_create`, `box_update`, `box_sleep`, `box_wake` | Create a box and use it in the same session, change its purpose, sites or settings, stop or start its browser. There is no tool to delete a box or read a password: that stays in the panel |
+| `box_info` | The box's name, purpose and autonomy setting, the [settings](docs/settings.md) agents may read, where downloads and output go, the viewer link, the RDP address, who else is using it |
+| `box_secrets`, `box_fill_secret` | [Box secrets](docs/secrets.md): the names of the values you stored for a box, and filling one into a field by name. The agent never sees the value: every tool result is scrubbed of it, and your viewer shows each fill as a sensitive action |
+| `box_request_secret` | Ask you for a secret the box does not have: returns a link to the panel's form, filled in, where you type the value. Passwords never go through the chat |
+| `box_view` | Hand over to a person: brings the agent's window to the front, holds the screen and returns the viewer link and RDP address. With `ask` (`approve`, `code`, `takeover`) it also returns a page made for your phone |
+| `box_handoff_status` | Read your answer to a `box_view` request: pending, approved, denied, done or expired. Never a code |
 | `box_focus`, `box_exclusive` | Hold or give back the screen; in rare cases, lock the box for one session |
 | `box_revive` | Check the screen and the browser and restart only what is down, keeping the profile |
 | `box_release` | Close this session's windows when the work is done, in one box or in all of them |
@@ -314,21 +361,22 @@ The full contract is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the MCP de
 
 Measured on the system TrumanBox grew out of: an idle box uses 110–360 MB of memory; one with several sessions
 and heavy tabs uses 1–2 GB. A sleeping box keeps only its screen: in one measurement, a box with three tabs went
-from about 434 MB awake to about 15 MB asleep, and woke in about half a second.
+from about 434 MB awake to about 20 MB asleep, and woke in about half a second.
 
 ### Where it runs
 
-**Tested on Linux (amd64) and on Windows 11 with Docker Desktop.** macOS: coming soon.
+**Tested on Linux (amd64) and on Windows 11 with Docker Desktop.** macOS and arm64: published, not tested yet.
 
 | Where | How | Status |
 |---|---|---|
 | Linux amd64 (laptop, server, VPS) | Docker Engine | Tested. RDP tested with FreeRDP |
-| macOS | Docker Desktop; RDP with Windows App | Coming soon |
+| macOS | Docker Desktop; RDP with Windows App | Not tested yet. The image runs on Apple Silicon (arm64, row below) and the installer supports macOS: please report how it goes |
 | Windows 11 | Docker Desktop with WSL2 | Tested: install, panel, viewer and agents. RDP with `mstsc`: coming soon |
-| Linux arm64, Apple Silicon | Docker Engine or Docker Desktop | Coming soon: every dependency has an arm64 build, and the first published image will carry one |
-| From another device | Tailscale, an SSH tunnel, or a TLS reverse proxy you control | [docs/remote-access.md](docs/remote-access.md) |
+| Linux arm64, Apple Silicon | Docker Engine or Docker Desktop | arm64 image published since 0.2.0; not tested yet on a real machine: please report how it goes |
+| From another device | Tailscale (`--remote tailscale`), your LAN or WireGuard (`--bind`), an SSH tunnel, or an HTTPS tunnel with an identity check, for the panel only | [docs/remote-access.md](docs/remote-access.md) |
+| A VPS | Docker, Tailscale and the installer, step by step | [docs/cloud.md](docs/cloud.md) |
 
-If you try one of the "coming soon" rows early, tell us how it went: that report is worth a lot right now.
+If you try one of the untested rows, tell us how it went: that report is worth a lot right now.
 
 ## Security in plain words
 
@@ -349,11 +397,12 @@ If you try one of the "coming soon" rows early, tell us how it went: that report
   one more reason to keep RDP off public networks.
 - **Cookies are not encrypted at rest.** Inside the container Chromium has no system keychain, so the profile is
   protected by file permissions only. Use an encrypted disk on laptops and VPSs.
-- **Chromium's sandbox depends on how you start the container.** With the plain `docker run`, Docker's default
+- **Chromium's sandbox depends on how you start the container.** With a `docker run` that leaves out `--security-opt`, Docker's default
   seccomp profile blocks the user namespaces the sandbox needs, so Chromium runs without it, and TrumanBox hides
   the warning bar Chromium would show. What then stands between a hostile page and a box's profile is Chromium's
   renderer, the box's unprivileged Linux user and the container. With the recommended command, or Compose, the
-  shipped [`docker/seccomp.json`](docker/seccomp.json) lets the sandbox run. `trumanbox status` says which:
+  shipped [`docker/seccomp.json`](docker/seccomp.json) lets the sandbox run: keep it whenever a box holds real
+  sign-ins. `trumanbox status` says which:
   `sandbox on` or `sandbox off`.
 - **No stealth, no captcha solver.** The browser is an unmodified Chromium and TrumanBox does not hide
   automation. When a captcha stops the agent, a person takes the screen.
@@ -385,7 +434,8 @@ issue.
 
 **Is this a browser in the cloud?**
 No. It runs on your machine or your server, and TrumanBox itself contacts nobody: no account to create, no
-telemetry. What an agent reads in a box goes to that agent's model, like anything else it reads.
+telemetry. Only the panel, from your browser, asks GitHub once a day whether there is a new version (you can
+turn that off). What an agent reads in a box goes to that agent's model, like anything else it reads.
 
 **Chromium or Chrome?**
 Chromium by default: Debian's `chromium` package, an ordinary build. Google Chrome is optional (add it to the
@@ -412,12 +462,13 @@ waits. You do that step by hand and the agent continues from the same page.
 No. It is an unmodified Chromium with your normal session, and each site's terms apply to you.
 
 **Can I reach it from my phone or another computer?**
-Yes, through a private network such as Tailscale, an SSH tunnel, or a TLS reverse proxy. Never by opening the
-ports. See [docs/remote-access.md](docs/remote-access.md).
+Yes, through a private network such as Tailscale (the installer sets it up with `--remote tailscale`), an SSH
+tunnel, or a TLS reverse proxy. Never by opening the ports. See [docs/remote-access.md](docs/remote-access.md).
 
 **It was stopped after the server rebooted.**
 On Linux, when it is published on a Tailscale or WireGuard address, Docker can start before that address
-exists. One system setting fixes it for good: see [the FAQ](docs/faq.md#trumanbox-was-stopped-after-the-server-rebooted-why).
+exists. Run the installer again with `--remote tailscale` or `--bind <address>`, which handle it: see
+[the FAQ](docs/faq.md#trumanbox-was-stopped-after-the-server-rebooted-why).
 
 **Where is my data, and how do I back it up?**
 In the `trumanbox-data` Docker volume: configuration, secrets and every box's profile. Backing up that volume
@@ -430,8 +481,6 @@ More in [docs/faq.md](docs/faq.md).
 - **A full desktop per box.** Files, a terminal, any app, not only the browser.
 - **Per-user RDP accounts.** A real user and password per box instead of the 8-character one.
 - **A managed tunnel** for remote access, and with it ChatGPT and other cloud-side clients.
-- **Remote access that survives reboots.** An installer option that publishes TrumanBox on your Tailscale or
-  WireGuard address and handles the boot order for you.
 - **Box templates.** Start a box from a known setup.
 - **Memory per box.** Notes a box keeps about its own accounts and habits, for whichever agent uses it next.
 
@@ -453,9 +502,21 @@ self-healing, sleep, the panel and the Claude Code plugin. Licences are listed i
 
 ## Contributing
 
-Bug reports with a failing case are gold. So are reports from the platforms marked "coming soon" (arm64, macOS,
+Bug reports with a failing case are gold. So are reports from the untested platforms (arm64, macOS,
 `mstsc`, Windows App) and working setups for MCP clients beyond Claude Code and Codex CLI. Start with
 [CONTRIBUTING.md](CONTRIBUTING.md); the architecture file is the contract between the parts.
+
+## Feedback
+
+The panel's top bar has a **Star** button and a **Feedback** menu with the same links. They only open GitHub
+in a new tab: TrumanBox sends nothing anywhere.
+
+- **Something broke:** [open an issue](https://github.com/NicolasCarrasco/trumanbox/issues/new?template=bug_report.yml).
+- **An idea:** [Ideas](https://github.com/NicolasCarrasco/trumanbox/discussions/new?category=ideas) in Discussions.
+- **How it went:** [Show and tell](https://github.com/NicolasCarrasco/trumanbox/discussions/new?category=show-and-tell). What you set it up for,
+  what worked, what didn't. It shapes what comes next.
+- **A star** on [the repo](https://github.com/NicolasCarrasco/trumanbox) helps others find it. **Watch → Custom → Releases** tells you when a new
+  version is out, and nothing else.
 
 ## License
 

@@ -16,9 +16,9 @@ import pytest
 
 from mcp_support import (CDP_PORT, HTTP_PORT, BOX, McpClient, browser_pages, browser_rig, child_pids, page, ref,  # noqa: F401
                          rig, until)
-from trumanbox import mcp
+from trumanbox import logins, mcp, memory
 from trumanbox.mcp import session as session_mod
-from trumanbox.mcp import windows
+from trumanbox.mcp import tools, windows
 
 pytestmark = pytest.mark.asyncio(loop_scope="module")
 
@@ -526,3 +526,111 @@ async def test_two_sessions_of_the_single_endpoint_do_not_see_each_other(browser
     finally:
         assert await a.delete() == 200 and await b.delete() == 200
     assert not rig.gateway.list_sessions(BOX)
+
+
+# ---------------------------------------------------------------------- tabs and sign-ins
+
+async def test_tabs_say_whose_they_are_and_too_many_are_pointed_out(browser_rig, monkeypatch):
+    rig = browser_rig
+    monkeypatch.setattr(tools, "TAB_SOFT_CAP", 2)
+    a, b = await rig.client("agent-a"), await rig.client("agent-b")
+    await asyncio.gather(a.tool("browser_navigate", {"url": page("TA")}), b.tool("browser_navigate", {"url": page("TB")}))
+    again = await a.tool("browser_navigate", {"url": page("TA2")})
+    assert "TA2:0" in again["text"] and len(rig.owned(a)) == 1, "navigating reuses the current tab"
+    listed = await a.tool("browser_tabs", {"action": "list"})
+    assert listed["text"].startswith(f"Your tabs in box '{BOX}': 1.") and "(current)" in listed["text"]
+    assert "TB" not in listed["text"]
+
+    await a.tool("browser_tabs", {"action": "new", "url": page("TA3")})
+    third = await a.tool("browser_tabs", {"action": "new", "url": page("TA4")})
+    assert len(rig.owned(a)) == 3 and "you have 3 tabs open" in third["text"]
+    assert "tabs open" not in (await a.tool("browser_snapshot"))["text"], "said once, not on every call"
+    assert "tabs open" not in (await b.tool("browser_snapshot"))["text"], "only to the session that has them"
+    closed = await a.tool("box_release")
+    assert closed["structuredContent"]["closed_windows"] == 3 and not rig.owned(a)
+    assert len(rig.owned(b)) == 1, "box_release closes only this session's tabs"
+
+
+async def test_the_sign_in_check_reads_a_running_browser_over_cdp(browser_rig):
+    rig = browser_rig
+    now = time.time()
+    jar = [{"name": "SID", "value": "x", "domain": ".google.com", "path": "/", "expires": now + 30 * 86400},
+           {"name": "li_at", "value": "x", "domain": ".linkedin.com", "path": "/", "expires": now + 6 * 3600},
+           {"name": "logged_in", "value": "no", "domain": ".github.com", "path": "/", "expires": now + 86400}]
+    async with windows.Cdp(CDP_PORT) as cdp:
+        await cdp.call("Storage.setCookies", {"cookies": jar})
+    try:
+        memory.update(rig.box, sites=["mail.google.com", "linkedin.com", "github.com", "notion.so"])
+        data = await logins.check(rig.box, force=True)
+        assert data["logins"]["source"] == "browser"
+        assert [(x["site"], x["state"]) for x in logins.report(data)] == [
+            ("mail.google.com", "ok"), ("linkedin.com", "expiring"), ("github.com", "signed_out"), ("notion.so", "signed_out")]
+        assert "google.com" in [x["site"] for x in data["logins"]["seen"]], "a known sign-in the person made is learned"
+        client = await rig.client("agent-c")
+        info = (await client.tool("box_info"))["structuredContent"]
+        assert [x["state"] for x in info["logins"]] == ["ok", "expiring", "signed_out", "signed_out"]
+        assert [s["site"] for s in info["seen_sites"]] == ["google.com", "linkedin.com"]
+    finally:
+        async with windows.Cdp(CDP_PORT) as cdp:
+            await cdp.call("Storage.clearCookies")
+        memory.save(rig.box, {"notes": "", "sites": [], "visits": {}, "logins": None})
+
+
+async def test_the_pace_argument_never_reaches_playwright(browser_rig, monkeypatch):
+    """A natural-pace box, real Playwright: the per-call ``pace`` is taken out, and the pauses happen."""
+    import time
+    monkeypatch.delenv("TRUMANBOX_PACE", raising=False)
+    a = await browser_rig.client("agent-a")
+    listed = {t["name"]: t for t in (await a.post("tools/list"))[1]["result"]["tools"]}
+    for name in ("browser_navigate", "browser_click", "browser_type"):
+        assert "pace" in listed[name]["inputSchema"]["properties"], name
+    first = await a.tool("browser_navigate", {"url": page("P"), "pace": "natural"})
+    assert not first["isError"], first["text"]
+    started = time.monotonic()  # the gap counts from the first one's start, so this measures at least gap - load
+    first = await a.tool("browser_navigate", {"url": page("P2")})
+    assert not first["isError"], first["text"]
+    again = await a.tool("browser_navigate", {"url": page("Q")})  # right after: the box's natural gap
+    assert not again["isError"], again["text"]
+    assert time.monotonic() - started >= 1.4  # P2 to Q: at least one whole gap
+    snap = (await a.tool("browser_snapshot"))["text"]
+    found = __import__("re").search(r'"add Q"[^\n]*\[ref=(\w+)\]', snap)  # after a navigation refs read f1e2
+    assert found, snap
+    button = found.group(1)
+    clicked = await a.tool("browser_click", {"target": button, "element": "add Q", "pace": "fast"})
+    assert not clicked["isError"], clicked["text"]
+    assert (await a.tool("browser_click", {"target": button, "pace": "slow"}))["code"] == "invalid_arguments"
+    assert (await a.tool("screen_type", {"text": "x", "pace": "natural"}))["code"] in (None, "focus_held")
+    assert browser_rig.runtime.type_delays[-1] is not None and browser_rig.runtime.type_delays[-1] >= 30
+
+
+# ---------------------------------------------------------------------- tokens (lean.py)
+
+async def test_snapshots_are_compact_and_screenshots_small_by_default(browser_rig):
+    rig = browser_rig
+    a = await rig.client("lean")
+    rows = "".join(f"<li><a href='%23{i}'>Row {i}</a></li>" for i in range(200))
+    long = ("data:text/html,<meta charset=utf-8><title>long</title><h1>Top</h1>"
+            "<button onclick=\"this.textContent='Clicked'\">Press</button><ul style='font-size:30px'>" + rows
+            + "</ul><h2>Bottom</h2>")
+    assert not (await a.tool("browser_navigate", {"url": long}))["isError"]
+    snap = await a.tool("browser_snapshot")
+    assert "Compact snapshot:" in snap["text"] and '"Row 0"' in snap["text"] and '"Row 150"' not in snap["text"]
+    assert 'heading "Bottom"' in snap["text"], "headings outside the view stay, as an outline"
+    full = await a.tool("browser_snapshot", {"full": True})
+    assert '"Row 150"' in full["text"] and len(full["text"]) > 3 * len(snap["text"])
+
+    clicked = await a.tool("browser_click", {"target": ref(snap["text"], "Press"), "element": "Press"})
+    assert "What changed on the page" in clicked["text"] and 'button "Clicked"' in clicked["text"], clicked["text"]
+    same = await a.tool("browser_snapshot", {"changes": True})
+    assert "No changes since your last snapshot" in same["text"]
+
+    shot = await a.tool("browser_take_screenshot")
+    image = next(c for c in shot["content"] if c["type"] == "image")
+    assert image["mimeType"] == "image/jpeg" and "JPEG" in shot["text"]
+    part = await a.tool("browser_take_screenshot", {"region": {"x": 0, "y": 0, "width": 200, "height": 100}})
+    data = base64.b64decode(next(c for c in part["content"] if c["type"] == "image")["data"])
+    from trumanbox.mcp import lean
+    assert lean.image_size(data) == (200, 100)
+    high = await a.tool("browser_take_screenshot", {"quality": "high"})
+    assert next(c for c in high["content"] if c["type"] == "image")["mimeType"] == "image/png"
+    await a.tool("box_release")

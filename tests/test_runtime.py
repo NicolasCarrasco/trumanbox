@@ -115,6 +115,34 @@ def test_browser_args():
     assert not any(a.startswith("--remote-debugging-address=0.0.0.0") for a in args)
 
 
+def test_browser_always_has_webgl_and_uses_the_gpu_when_it_is_there(monkeypatch, tmp_path):
+    monkeypatch.setattr(runtime, "gpu_render_node", lambda: None)
+    args = runtime.browser_args(BOX, 800, 600, sandbox=True)
+    assert "--use-gl=angle" in args and "--use-angle=gl-egl" in args  # software WebGL (Mesa), never none
+    assert "--enable-gpu-rasterization" not in args and "--disable-gpu-compositing" in args
+    monkeypatch.setattr(runtime, "gpu_render_node", lambda: tmp_path)
+    args = runtime.browser_args(BOX, 800, 600, sandbox=True)
+    assert "--use-gl=angle" in args and "--enable-gpu-rasterization" in args
+    assert "--disable-gpu-compositing" not in args
+    assert not any("swiftshader" in a for a in args)
+
+
+def test_the_gpu_group_is_never_root(monkeypatch, tmp_path):
+    node = tmp_path / "renderD128"
+    node.touch()
+    monkeypatch.setattr(runtime, "gpu_render_node", lambda: node)
+    monkeypatch.setattr(runtime, "_as_user", lambda box: {"user": 20001, "group": 20001, "extra_groups": []})
+    monkeypatch.setattr(runtime.Path, "stat", lambda self, **kw: type("S", (), {"st_gid": 0})())
+    assert runtime._gpu_user(BOX)["extra_groups"] == []
+    monkeypatch.setattr(runtime.Path, "stat", lambda self, **kw: type("S", (), {"st_gid": 991})())
+    assert runtime._gpu_user(BOX)["extra_groups"] == [991]
+
+
+def test_gpu_can_be_turned_off(monkeypatch):
+    monkeypatch.setenv("TRUMANBOX_GPU", "off")
+    assert runtime.gpu_render_node() is None
+
+
 def test_browser_extra_args_from_env(monkeypatch):
     monkeypatch.setenv("TRUMANBOX_CHROMIUM_ARGS", "--lang=es --proxy-server='http://127.0.0.1:3128'")
     args = runtime.browser_args(BOX, 800, 600, sandbox=True)
@@ -152,6 +180,19 @@ def test_prefs_point_downloads_at_the_box(data):
     (BOX.profile_dir / "Default" / "Preferences").write_text(json.dumps(prefs))
     runtime._write_prefs(BOX)
     assert json.loads((BOX.profile_dir / "Default" / "Preferences").read_text())["something_else"] == {"kept": True}
+
+
+def test_prefs_keep_session_cookies_even_if_a_person_changed_the_startup_setting(data):
+    import json
+    path = BOX.profile_dir / "Default" / "Preferences"
+    path.parent.mkdir(parents=True)
+    runtime._write_prefs(BOX)
+    prefs = json.loads(path.read_text())
+    assert prefs["session"]["restore_on_startup"] == 1, "continue where you left off: session cookies survive"
+    prefs["session"]["restore_on_startup"] = 5  # "open the New Tab page", chosen in the box's settings
+    path.write_text(json.dumps(prefs))
+    runtime._write_prefs(BOX)
+    assert json.loads(path.read_text())["session"]["restore_on_startup"] == 1
 
 
 # ---------------------------------------------------------------- screen input
@@ -376,9 +417,13 @@ async def test_a_browser_that_dies_restoring_is_started_blank(data, monkeypatch)
         monkeypatch.setattr(runtime, name, fn)
     monkeypatch.setattr(runtime, "browser_path", lambda: "/bin/true")
     monkeypatch.setattr(runtime, "_write_prefs", lambda box: None)
-    BOX.profile_dir.mkdir(parents=True)
+    sessions = BOX.profile_dir / "Default" / "Sessions"
+    sessions.mkdir(parents=True)
+    (sessions / "Session_1").write_text("the windows that crashed it")
     await runtime._start_browser(BOX)
     assert spawned == ["--restore-last-session", "about:blank"]
+    assert not sessions.exists(), "the startup setting would reopen them: set aside before the blank start"
+    assert (sessions.with_name("Sessions.failed") / "Session_1").exists()
 
 
 @pytest.mark.asyncio
@@ -422,6 +467,7 @@ async def test_memory_is_the_pss_of_the_box_processes(monkeypatch):
 
 def test_idle_clock(monkeypatch):
     runtime._activity.clear()
+    runtime._person_activity.clear()
     assert runtime.idle_seconds(BOX) < 1, "a box seen for the first time counts from now"
     runtime._activity[BOX.name] -= 120
     assert 119 < runtime.idle_seconds(BOX) < 122
@@ -451,15 +497,44 @@ def test_box_settings_round_trip(data):
 
 def test_policy_hides_the_no_sandbox_bar_and_nothing_else(monkeypatch, tmp_path):
     managed = tmp_path / "etc" / "chromium" / "policies" / "managed"
-    (tmp_path / "etc" / "chromium").mkdir(parents=True)
-    monkeypatch.setattr(runtime, "_POLICY_DIRS", (str(managed), str(tmp_path / "etc/opt/chrome/policies/managed")))
+    (tmp_path / "usr/lib/chromium").mkdir(parents=True)
+    monkeypatch.setattr(runtime, "_POLICY_DIRS", ((str(managed), str(tmp_path / "usr/lib/chromium")),
+                                                  (str(tmp_path / "etc/opt/chrome/policies/managed"),
+                                                   str(tmp_path / "opt/google/chrome"))))
     monkeypatch.setattr(runtime, "_is_root", lambda: True)
     runtime._write_policy(True)
     import json
     assert json.loads((managed / runtime._POLICY_FILE).read_text()) == {"CommandLineFlagSecurityWarningsEnabled": False}
     assert not (tmp_path / "etc/opt").exists(), "nothing is written for a browser that is not installed"
     runtime._write_policy(False)
-    assert not (managed / runtime._POLICY_FILE).exists(), "with the sandbox on the browser carries no policy"
+    assert not (managed / runtime._POLICY_FILE).exists(), "with the sandbox on the bar policy is gone"
+    assert (managed / runtime._GUARD_POLICY_FILE).exists(), "the guard policy is written either way"
+
+
+def test_policy_is_written_for_google_chrome_without_etc_opt_chrome(monkeypatch, tmp_path):
+    chrome = tmp_path / "etc/opt/chrome/policies/managed"
+    (tmp_path / "opt/google/chrome").mkdir(parents=True)  # the package installs here and creates no /etc/opt/chrome
+    monkeypatch.setattr(runtime, "_POLICY_DIRS", ((str(tmp_path / "etc/chromium/policies/managed"),
+                                                   str(tmp_path / "usr/lib/chromium")),
+                                                  (str(chrome), str(tmp_path / "opt/google/chrome"))))
+    monkeypatch.setattr(runtime, "_is_root", lambda: True)
+    runtime._write_policy(False)
+    assert (chrome / runtime._GUARD_POLICY_FILE).exists()
+    assert not (tmp_path / "etc/chromium").exists()
+
+
+def test_guard_policy_blocks_raw_cdp_and_profile_files(monkeypatch, tmp_path):
+    monkeypatch.setenv("TRUMANBOX_DATA", str(tmp_path))
+    cfg = config.Config()
+    cfg.boxes["work"] = Box(name="work", index=1)
+    cfg.boxes["late"] = Box(name="late", index=12)
+    policy = runtime.guard_policy(cfg)
+    blocked, allowed = policy["URLBlocklist"], policy["URLAllowlist"]
+    assert "file://*" in blocked
+    for host in ("127.0.0.1", "localhost", "0.0.0.0", "[::1]"):
+        assert f"{host}:9201" in blocked and f"{host}:9210" in blocked and f"{host}:9212" in blocked
+    assert f"file://{tmp_path}/boxes/work/downloads" in allowed and f"file://{tmp_path}/boxes/late/output" in allowed
+    assert not any("profile" in a or "state" in a for a in allowed), "the profile's own files stay blocked"
 
 
 def test_numbering_matches_the_contract():
@@ -640,3 +715,51 @@ def test_old_data_is_migrated_once_with_a_backup_and_newer_data_is_left_alone(da
     with pytest.raises(config.NewerData, match="newer TrumanBox"):
         config.migrate()
     assert config.path().read_text() == newer, "data from a newer version is never touched"
+
+
+def test_box_tokens_are_kept_hashed_and_reach_only_their_boxes(data):
+    secrets.ensure()
+    assert secrets.grant(secrets.agent_token()) == secrets.GLOBAL, "the installation's token: every box"
+    made = secrets.new_box_token(["work", " personal ", "work"], label="shop agent")
+    token = made["token"]
+    assert token.startswith("tb_") and made["boxes"] == ["personal", "work"] and made["label"] == "shop agent"
+    stored = (data / "data" / "secrets.json").read_text()
+    assert token not in stored, "only a hash of a box token is kept"
+    grant = secrets.grant(token)
+    assert grant.id == made["id"] and grant.boxes == {"work", "personal"}
+    assert grant.allows("work") and not grant.allows("qa") and secrets.check_agent_token(token)
+    assert secrets.grant(token + "x") is None and secrets.grant("") is None and secrets.grant("tb_nope") is None
+    assert secrets.box_tokens() == [{"id": made["id"], "label": "shop agent", "boxes": ["personal", "work"],
+                                     "created": made["created"]}]
+    for bad in ([], ["Bad Name"], [""]):
+        with pytest.raises(ValueError):
+            secrets.new_box_token(bad)
+
+    secrets.forget_box("personal")  # the box was deleted
+    assert secrets.grant(token).boxes == {"work"}, "a box made later with that name is not handed to it"
+    secrets.rotate_agent_token()
+    assert secrets.grant(token).boxes == {"work"}, "rotating the installation's token leaves box tokens alone"
+    assert secrets.revoke_box_token(made["id"]) and not secrets.revoke_box_token(made["id"])
+    assert secrets.grant(token) is None and secrets.box_tokens() == []
+
+
+@pytest.mark.asyncio
+async def test_reset_wipes_the_box_data_and_keeps_its_password(data, monkeypatch):
+    halted = []
+
+    async def halt(box):
+        halted.append(box.name)
+
+    monkeypatch.setattr(runtime, "_halt", halt)
+    password = secrets.box_password("work")
+    for d in (BOX.profile_dir / "Default", BOX.downloads_dir, BOX.output_dir, BOX.state_dir / "home" / ".cache"):
+        d.mkdir(parents=True)
+        (d / "file").write_text("x")
+    (BOX.state_dir / "stopped").touch()
+    other = Box(name="qa", index=2)
+    other.profile_dir.mkdir(parents=True)
+    await runtime.reset(BOX)
+    assert halted == ["work"] and BOX.dir.is_dir() and list(BOX.dir.iterdir()) == []
+    assert runtime.wanted(BOX), "a reset box is wanted again"
+    assert other.profile_dir.is_dir(), "only that box"
+    assert secrets.box_password("work") == password, "same password, so RDP clients keep working"

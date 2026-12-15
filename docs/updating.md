@@ -41,9 +41,25 @@ Start a new session of your agent afterwards if the tools changed.
 
 ## Is there a new version?
 
-TrumanBox never calls out, so it does not check by itself. `trumanbox status`, `/api/health` and the agent's
-`boxes_list` say which version is running. In the panel, **Check for updates** (at the bottom) asks GitHub for
-the latest release from your browser, only when you click it.
+The panel tells you. At most once a day, when you open it, your browser asks GitHub for the latest release;
+if it is newer than yours, a small **v0.X.Y available** button appears in the top bar, with what's new and the
+command to update. **Remind me later** hides that version for 7 days. GitHub sees your IP address and nothing
+else (no cookies, no referrer, nothing about your boxes), and the TrumanBox server itself makes no request.
+
+To turn it off, set `"update_check": false` in [settings](settings.md) (or `TRUMANBOX_UPDATE_CHECK=0` on the
+container). **Check for updates** at the bottom of the panel still asks GitHub, only when you click it.
+`trumanbox status`, `/api/health` and the agent's `boxes_list` say which version is running.
+
+### How you hear about new versions
+
+- **The panel**: the **v0.X.Y available** button above, or **Check for updates** at the bottom.
+- **Your agent**: when the panel has seen a newer release, it tells the TrumanBox server, and each agent
+  session mentions it once (in its first `boxes_list` or `box_info`, which also carries an `update` field). The
+  agent tells you and leaves the update to you: it never runs the installer on its own, because boxes restart.
+  With `update_check` off, the panel reports nothing and agents say nothing.
+- **Email from GitHub**: on the [repository](https://github.com/NicolasCarrasco/trumanbox), **Watch** →
+  **Custom** → **Releases**.
+- **A feed reader**: <https://github.com/NicolasCarrasco/trumanbox/releases.atom>.
 
 ## Pin a version
 

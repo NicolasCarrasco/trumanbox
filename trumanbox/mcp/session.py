@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import importlib
+import inspect
 import json
 import logging
 import os
@@ -27,8 +28,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .. import config
-from . import windows
+from .. import config, handoff, vault
+from . import pace as _pace, windows
 from .cdp_filter import CdpFilter, FilterHub
 from .windows import BoxError, BoxState
 
@@ -53,6 +54,16 @@ _POINTER_BOX = re.compile(r"\[box=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+)\]")
 QUIET_SESSION_S = float(os.environ.get("TRUMANBOX_QUIET_SESSION_S", "120"))
 KEEP_QUIET_SESSIONS = int(os.environ.get("TRUMANBOX_KEEP_QUIET_SESSIONS", "2"))
 PLAYWRIGHT_CAPS = os.environ.get("TRUMANBOX_PLAYWRIGHT_CAPS", "vision,pdf")
+# Playwright tools agents do not get. browser_run_code_unsafe runs its code in the Playwright MCP process, not in
+# the page: a few lines reach Node's own modules from there, and with them every file the TrumanBox service can
+# read (other boxes' profiles, the vault's key). TRUMANBOX_ALLOW_RUN_CODE=1 lists it again, for trusted agents.
+HIDDEN_TOOLS = frozenset({"browser_run_code_unsafe"})  # offered only with the setting allow_run_code
+
+
+def hidden_tools() -> frozenset:
+    """Playwright tools agents are not offered now (settings.json ``allow_run_code``, TRUMANBOX_ALLOW_RUN_CODE)."""
+    from .. import settings
+    return frozenset() if settings.get("allow_run_code") else HIDDEN_TOOLS
 CHILD_INIT = {"protocolVersion": "2025-06-18", "capabilities": {},
               "clientInfo": {"name": "trumanbox", "version": "1"}}
 
@@ -220,33 +231,36 @@ class Catalog:
     async def get(self) -> dict:
         """``{"version", "tools"}``. Starts a throwaway child (no browser) only on a cache miss."""
         argv, version = playwright_command()
+        if not (self._data and self._data.get("version") == version):
+            async with self._lock:
+                await self._load(argv, version)
+        hidden = hidden_tools()
+        return {**self._data, "tools": [t for t in self._data["tools"] if t.get("name") not in hidden]}
+
+    async def _load(self, argv: list, version: str) -> None:
         if self._data and self._data.get("version") == version:
-            return self._data
-        async with self._lock:
-            if self._data and self._data.get("version") == version:
-                return self._data
-            path = self._path(version)
+            return
+        path = self._path(version)
+        try:
+            data = json.loads(path.read_text())
+            if data.get("version") != version or not data.get("tools"):
+                raise ValueError
+        except (OSError, ValueError):
+            log.info("listing the tools of @playwright/mcp %s (first use)", version)
+            child = await Child.start([*argv, "--caps", PLAYWRIGHT_CAPS])
             try:
-                data = json.loads(path.read_text())
-                if data.get("version") != version or not data.get("tools"):
-                    raise ValueError
-            except (OSError, ValueError):
-                log.info("listing the tools of @playwright/mcp %s (first use)", version)
-                child = await Child.start([*argv, "--caps", PLAYWRIGHT_CAPS])
-                try:
-                    reply = await child.request("tools/list", {}, timeout=60)
-                finally:
-                    await child.kill()
-                data = {"version": version, "tools": reply["result"]["tools"]}
-                try:
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    tmp = path.with_suffix(".tmp")
-                    tmp.write_text(json.dumps(data))
-                    tmp.replace(path)
-                except OSError:
-                    pass
-            self._data = data
-            return data
+                reply = await child.request("tools/list", {}, timeout=60)
+            finally:
+                await child.kill()
+            data = {"version": version, "tools": reply["result"]["tools"]}
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(data))
+                tmp.replace(path)
+            except OSError:
+                pass
+        self._data = data
 
     async def tool(self, name: str) -> dict | None:
         for t in (await self.get())["tools"]:
@@ -298,7 +312,14 @@ class Session:
                  identity: tuple[str, str] | None = None):
         self.gateway = gateway
         self.box = box
-        self.identity = identity  # (clientInfo name, remote address): who opened it, when it is known
+        # (clientInfo name, remote address[, box token id]): who opened it, when it is known
+        self.identity = identity
+        self.grant_id = "global"  # the agent token that opened it: only that token is served this session
+        self.scope: frozenset | None = None  # the boxes that token reaches (None: every box)
+        self.tabs_warned = 0  # tab count of the last "too many tabs" note (tools._after_browser)
+        self.last_snap: dict | None = None  # {"url", "plain"}: the last whole snapshot, for diffs (tools._lean)
+        self.site_notes_shown: set = set()  # (site, note) already shown to this session (tools._site_notes)
+        self.screen_scale: float | None = None  # screen pixels per pixel of the last screen_capture image
         self.secret = _secrets.token_urlsafe(32)  # the Mcp-Session-Id; never shown to anybody else
         self.id = hashlib.sha256(self.secret.encode()).hexdigest()[:8]  # public id: panel, logs, state
         self.client = client
@@ -309,6 +330,8 @@ class Session:
         self.closed = False
         self.state: BoxState = gateway.state(box)
         self.filter = CdpFilter(self.state, self.id, box.cdp_port)
+        self.filter.on_blocked = self._clear_clipboard
+        self.filter.before_create = self._keep_profile
         self._endpoint: str | None = None
         self._withdraw = lambda: None
         self._child: Child | None = None
@@ -317,11 +340,33 @@ class Session:
         self.calls: dict[Any, asyncio.Task] = {}  # client request id -> running tools/call
 
     @property
+    def spool(self) -> Path:
+        """Where this session's Playwright writes its files: private to the daemon (inside the vault directory,
+        out of the box user's reach). After each call TrumanBox publishes them to the box's output folder,
+        scrubbed of secrets (tools._publish_outputs); console logs never leave it. Deleted when the session ends."""
+        return vault.vault_dir() / "spool" / f"{self.box.name}-{self.id}"
+
+    @property
     def who(self) -> str:
         return f"{self.client} (session {self.id})"
 
     def touch(self) -> None:
         self.last_used = time.time()
+
+    async def _clear_clipboard(self) -> None:
+        """One of this session's tabs reached a credential page: "Copy password" may have been pressed."""
+        clear = getattr(self.gateway.runtime, "clear_clipboard", None)
+        if clear is not None:
+            try:
+                await clear(self.box)
+            except Exception as e:  # noqa: BLE001 - closing the tab is what matters
+                log.warning("%s: could not clear the clipboard: %s", self.box.name, e)
+
+    async def _keep_profile(self) -> None:
+        """Before a new tab: the box's pinned Chrome profile in front (runtime.keep_profile)."""
+        keep = getattr(self.gateway.runtime, "keep_profile", None)
+        if keep is not None and inspect.iscoroutinefunction(keep):
+            await keep(self.box)
 
     def windows(self) -> set[str]:
         return self.state.owned_by(self.id)
@@ -337,8 +382,15 @@ class Session:
         argv, _ = playwright_command()
         if self._endpoint is None:
             self._endpoint, self._withdraw = await self.gateway.hub.register(self.filter)
+        spool = self.spool
+        spool.mkdir(parents=True, exist_ok=True)
+        os.chmod(vault.vault_dir(), 0o700)
+        # --snapshot-mode none: no page snapshot is written to disk after every action (they held whatever the
+        # page showed, typed secrets included); browser_snapshot still returns one inline when asked.
         args = [*argv, "--cdp-endpoint", self._endpoint, "--caps", PLAYWRIGHT_CAPS,
-                "--output-dir", str(self.box.output_dir), "--file-paths", "absolute",
+                "--output-dir", str(spool), "--file-paths", "absolute", "--snapshot-mode", "none",
+                # --codegen none: no "Ran Playwright code" section in every answer (tokens the agent never needs)
+                "--codegen", "none",
                 "--timeout-navigation", "60000",
                 *os.environ.get("TRUMANBOX_PLAYWRIGHT_ARGS", "").split()]
         child = await Child.start(args, cwd=self.box.dir,
@@ -552,6 +604,7 @@ class Session:
         self._withdraw()
         closed = await self.close_windows()
         self.state.drop_session(self.id)
+        shutil.rmtree(self.spool, ignore_errors=True)
         log.info("%s: session %s closed (%d window(s))", self.box.name, self.id, closed)
         return closed
 
@@ -573,6 +626,8 @@ class HubSession:
         self.client = client
         self.handle = handle
         self.identity = identity
+        self.grant_id = "global"  # the agent token that opened it (secrets.Grant.id)
+        self.scope: frozenset | None = None  # the boxes that token reaches; None: every box
         self.secret = _secrets.token_urlsafe(32)  # the Mcp-Session-Id
         self.id = hashlib.sha256(self.secret.encode()).hexdigest()[:8]
         self.protocol = ""
@@ -603,6 +658,7 @@ class HubSession:
         s = self.existing(box)
         if s is None:
             s = self.inner[box.name] = self.gateway.open(box, self.client, identity=self.identity)
+            s.scope = self.scope
         return s
 
     def live(self) -> dict[str, Session]:
@@ -643,6 +699,7 @@ class Gateway:
         self.by_id: dict[str, Session] = {}     # public id -> session
         self.by_handle: dict[tuple[str, str], Session] = {}
         self.states: dict[str, BoxState] = {}
+        self.pacers: dict[str, "_pace.Pacer"] = {}  # box name -> its natural pace (pace.py)
         self.hub = FilterHub()
         self.catalog = Catalog()
         self.idle_seconds: float | None = None  # None: cfg.session_idle_minutes
@@ -685,6 +742,12 @@ class Gateway:
             st = self.states[box.name] = BoxState(box.name, box.state_dir, lambda sid: sid in self.by_id)
         return st
 
+    def pacer(self, box: config.Box) -> "_pace.Pacer":
+        p = self.pacers.get(box.name)
+        if p is None:
+            p = self.pacers[box.name] = _pace.Pacer()
+        return p
+
     async def close_orphans(self, box: config.Box) -> None:
         """Close windows whose session no longer exists (at most once a minute per box)."""
         if time.time() - self._orphans_checked.get(box.name, 0) < 60:
@@ -706,7 +769,7 @@ class Gateway:
         holds quiet sessions on this box, the ones it left behind are ended (see ``left_behind``)."""
         mine = [s for s in self.sessions.values() if s.box.name == box.name]
         if len(mine) >= MAX_SESSIONS_PER_BOX:
-            idle = sorted((s for s in mine if not s.busy), key=lambda s: s.last_used)
+            idle = sorted((s for s in mine if not s.busy), key=lambda s: (bool(self.keep_open(s)), s.last_used))
             if not idle:
                 raise BoxError("too_many_sessions", f"Box '{box.name}' has too many open sessions.")
             self.spawn(self.close(idle[0]))
@@ -730,14 +793,16 @@ class Gateway:
         ``clientInfo`` name from the same address) comes back, its sessions that have been quiet for
         ``QUIET_SESSION_S`` are candidates: the ``KEEP_QUIET_SESSIONS`` most recent stay (a person may
         have two conversations open and be reading), the older ones go. A session with a call running
-        or used in the last two minutes is never touched, nor one a stateless client named itself.
+        or used in the last two minutes is never touched, nor one a stateless client named itself, nor one
+        that is waiting for the person (``keep_open``).
         """
         if identity is None or not identity[0]:
             return []
         now = now or time.time()
         quiet = sorted((s for s in self.sessions.values()
                         if s.box.name == box.name and s.identity == identity and not s.handle
-                        and not s.busy and not s.closed and now - s.last_used >= QUIET_SESSION_S),
+                        and not s.busy and not s.closed and now - s.last_used >= QUIET_SESSION_S
+                        and not self.keep_open(s)),
                        key=lambda s: s.last_used, reverse=True)
         return quiet[KEEP_QUIET_SESSIONS:] if len(quiet) > KEEP_QUIET_SESSIONS else []
 
@@ -752,6 +817,11 @@ class Gateway:
         return s
 
     async def close(self, session: Session) -> int:
+        pending = self._handoff(session)
+        if pending is not None and pending.get("status") == "pending" and not session.closed:
+            log.warning("%s: session %s is closing while its handoff %s (%s) still waits for the person; the "
+                        "windows the person may be working in close with it", session.box.name, session.id,
+                        pending.get("id"), pending.get("kind"))
         self.sessions.pop(session.secret, None)
         if session.handle and self.by_handle.get((session.box.name, session.handle)) is session:
             self.by_handle.pop((session.box.name, session.handle))
@@ -759,6 +829,9 @@ class Gateway:
             return await session.close()
         finally:
             self.by_id.pop(session.id, None)
+            p = self.pacers.get(session.box.name)
+            if p is not None:
+                p.forget(session.id)
 
     # ------------------------------------------------------------------ hub sessions (/mcp)
 
@@ -768,14 +841,15 @@ class Gateway:
         behind are ended, beyond the ``KEEP_QUIET_SESSIONS`` most recent."""
         now = time.time()
         if len(self.hubs) >= MAX_HUB_SESSIONS:
-            idle = sorted((h for h in self.hubs.values() if not h.busy), key=lambda h: h.last_used)
+            idle = sorted((h for h in self.hubs.values() if not h.busy),
+                          key=lambda h: (bool(self.hub_keep_open(h)), h.last_used))
             if not idle:
                 raise BoxError("too_many_sessions", "TrumanBox has too many open MCP sessions.")
             self.spawn(self.close_hub(idle[0]))
         if identity and identity[0]:
             quiet = sorted((h for h in self.hubs.values()
                             if h.identity == identity and not h.handle and not h.busy and not h.closed
-                            and now - h.last_used >= QUIET_SESSION_S),
+                            and now - h.last_used >= QUIET_SESSION_S and not self.hub_keep_open(h)),
                            key=lambda h: h.last_used, reverse=True)
             for old in quiet[KEEP_QUIET_SESSIONS:]:
                 log.info("session %s was left behind by %s (quiet for %d s), closing", old.id, old.client,
@@ -809,24 +883,84 @@ class Gateway:
         Many clients never send DELETE when they exit, so this is how most sessions end. Well before
         that, a quiet session loses its Playwright child (not its windows); the next call restarts it.
         A session left with no child and no windows ends after ``EMPTY_SESSION_IDLE_S`` (15 min): its
-        client, if it is still there, gets ``404`` and initializes again, losing nothing.
+        client, if it is still there, gets ``404`` and initializes again, losing nothing. A session waiting
+        for the person is never ended here (``keep_open``), and its clock counts from ``idle_since``.
         """
         now = now or time.time()
         limit = self.idle_seconds if self.idle_seconds is not None else config.load().session_idle_minutes * 60
-        expired = [s for s in self.sessions.values() if not s.busy
-                   and now - s.last_used > (min(limit, EMPTY_SESSION_IDLE_S) if s.empty() else limit)]
+        expired = [s for s in self.sessions.values() if not s.busy and not self.keep_open(s)
+                   and now - self.idle_since(s) > (min(limit, EMPTY_SESSION_IDLE_S) if s.empty() else limit)]
         for s in list(self.sessions.values()):
             if s not in expired and now - s.last_used > CHILD_IDLE_S and await s.stop_idle_child():
                 log.info("%s: session %s is quiet, Playwright stopped until its next call", s.box.name, s.id)
         for s in expired:
-            log.info("%s: session %s idle for %d min, closing", s.box.name, s.id, (now - s.last_used) // 60)
+            log.info("%s: session %s idle for %d min, closing%s", s.box.name, s.id,
+                     (now - self.idle_since(s)) // 60, self._handoff_note(s))
             await self.close(s)
         # A session of the single endpoint outlives the sessions it opened in the boxes (those end by
         # the rules above); once it holds none it ends like any session with nothing open.
-        for h in [h for h in self.hubs.values()
-                  if now - h.last_used > (min(limit, EMPTY_SESSION_IDLE_S) if h.empty() else limit) and not h.busy]:
+        for h in [h for h in self.hubs.values() if not h.busy and not self.hub_keep_open(h)
+                  and now - self.hub_idle_since(h) > (min(limit, EMPTY_SESSION_IDLE_S) if h.empty() else limit)]:
             await self.close_hub(h)
         return len(expired)
+
+    # What keeps a session open past its idle limit. The person may be working in the session's windows
+    # long after the agent's last call: signing in from a phone through a handoff, a 2FA step. Closing
+    # them then throws away the page under their fingers.
+
+    @staticmethod
+    def _handoff(s: Session) -> dict | None:
+        try:
+            return handoff.of_session(s.box.name, s.id)
+        except Exception:  # noqa: BLE001 - bookkeeping must never stop the reaper
+            log.exception("%s: could not read the handoffs of session %s", s.box.name, s.id)
+            return None
+
+    def keep_open(self, s: Session) -> str | None:
+        """Why this session must not be ended for being idle right now, or None: a handoff of it still
+        waits for the person, or a person holds the box's screen (viewer or RDP, renewed by their input)."""
+        h = self._handoff(s)
+        if h is not None and h.get("status") == "pending":
+            return f"its handoff {h.get('id')} waits for the person"
+        focus = s.state.focus()
+        if focus and not focus.get("session"):
+            return f"a person is on the screen ({focus.get('who') or 'viewer'})"
+        return None
+
+    def idle_since(self, s: Session) -> float:
+        """Since when the session counts as idle: its last call, the end of its last handoff (answered or
+        expired) or the last input of a person on the box's screen, whichever came last."""
+        seen = s.last_used
+        h = self._handoff(s)
+        if h is not None and h.get("status") != "pending":
+            seen = max(seen, handoff.ended_at(h))
+        person_seen = getattr(self.runtime, "person_seen", None)
+        if person_seen is not None:
+            try:
+                seen = max(seen, person_seen(s.box) or 0)
+            except Exception:  # noqa: BLE001
+                pass
+        return seen
+
+    def _handoff_note(self, s: Session) -> str:
+        h = self._handoff(s)
+        if h is None:
+            return ""
+        status = h.get("status")
+        when = time.strftime("%H:%M", time.localtime(handoff.ended_at(h)))
+        return (f" (its handoff {h.get('id')} ({h.get('kind')}) "
+                + ("expired unanswered" if status == "expired" else f"was answered: {status}") + f" at {when})")
+
+    def hub_keep_open(self, h: HubSession) -> str | None:
+        """A session of the single endpoint stays while one of its sessions in the boxes must."""
+        for s in h.live().values():
+            why = self.keep_open(s)
+            if why:
+                return why
+        return None
+
+    def hub_idle_since(self, h: HubSession) -> float:
+        return max([h.last_used, *(self.idle_since(s) for s in h.live().values())])
 
     async def _reap_forever(self) -> None:
         while True:
@@ -837,6 +971,8 @@ class Gateway:
                 log.exception("session reaper failed")
 
     async def start(self) -> None:
+        # Playwright output left by sessions of an earlier run (tools._publish_outputs): nobody will publish it.
+        shutil.rmtree(vault.vault_dir() / "spool", ignore_errors=True)
         if self._reaper is None:
             self._reaper = asyncio.create_task(self._reap_forever())
 
@@ -866,6 +1002,20 @@ class Gateway:
             out.append({"id": s.id, "client": s.client, "windows": len(s.windows()), "busy": bool(s.busy),
                         "last_used": s.last_used, "has_focus": bool(focus and focus.get("session") == s.id)})
         return sorted(out, key=lambda d: d["last_used"], reverse=True)
+
+    async def box_reset(self, box_name: str) -> int:
+        """The box is about to be wiped: end every session in it (their windows close) and forget its
+        focus and lock. Hub sessions stay; their next call there opens a fresh session. Returns how many."""
+        ended = 0
+        for s in list(self.sessions.values()):
+            if s.box.name == box_name:
+                await self.close(s)
+                ended += 1
+        for hub in self.hubs.values():
+            hub.inner.pop(box_name, None)
+        self.states.pop(box_name, None)
+        self._orphans_checked.pop(box_name, None)
+        return ended
 
     async def box_slept(self, box_name: str) -> int:
         """The box's browser was stopped to save memory: stop the Playwright processes that pointed at

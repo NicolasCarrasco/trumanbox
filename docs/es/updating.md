@@ -42,9 +42,26 @@ Después abre una sesión nueva de tu agente si las herramientas cambiaron.
 
 ## ¿Hay una versión nueva?
 
-TrumanBox nunca se conecta hacia afuera, así que no lo revisa por su cuenta. `trumanbox status`, `/api/health`
-y el `boxes_list` del agente dicen qué versión está corriendo. En el panel, **Buscar actualizaciones** (abajo)
-le pregunta a GitHub por la última versión desde tu navegador, solo cuando haces clic.
+El panel te avisa. Como mucho una vez al día, cuando lo abres, tu navegador le pregunta a GitHub por la última
+versión; si es más nueva que la tuya, aparece un botón discreto **v0.X.Y disponible** en la barra de arriba, con
+las novedades y el comando para actualizar. **Recordármelo después** esconde esa versión por 7 días. GitHub ve
+tu dirección IP y nada más (sin cookies, sin referrer, nada de tus boxes), y el servidor de TrumanBox no hace
+ninguna petición.
+
+Para apagarlo, pon `"update_check": false` en los [ajustes](settings.md) (o `TRUMANBOX_UPDATE_CHECK=0` en el
+contenedor). **Buscar actualizaciones**, abajo en el panel, sigue preguntándole a GitHub, solo cuando haces clic.
+`trumanbox status`, `/api/health` y el `boxes_list` del agente dicen qué versión está corriendo.
+
+### Cómo te enteras de una versión nueva
+
+- **El panel**: el botón **v0.X.Y disponible** de arriba, o **Buscar actualizaciones** abajo.
+- **Tu agente**: cuando el panel ve una versión más nueva, se lo cuenta al servidor de TrumanBox, y cada sesión
+  de agente lo menciona una vez (en su primer `boxes_list` o `box_info`, que además trae un campo `update`). El
+  agente te avisa y te deja a ti la actualización: nunca corre el instalador por su cuenta, porque las boxes se
+  reinician. Con `update_check` apagado, el panel no informa nada y los agentes no dicen nada.
+- **Correo de GitHub**: en el [repositorio](https://github.com/NicolasCarrasco/trumanbox), **Watch** →
+  **Custom** → **Releases**.
+- **Un lector de feeds**: <https://github.com/NicolasCarrasco/trumanbox/releases.atom>.
 
 ## Fijar una versión
 
