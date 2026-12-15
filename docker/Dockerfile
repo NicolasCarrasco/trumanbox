@@ -75,6 +75,8 @@ RUN chmod 755 /usr/local/bin/trumanbox-entrypoint \
 ENV TRUMANBOX_BIND=0.0.0.0
 VOLUME /data
 EXPOSE 6900 3390-3399
+# The official MCP registry checks this label to know the image belongs to the server named in server.json.
+LABEL io.modelcontextprotocol.server.name="io.github.NicolasCarrasco/trumanbox"
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
     CMD curl -fsS http://127.0.0.1:6900/api/health || exit 1
 ENTRYPOINT ["tini", "--", "trumanbox-entrypoint"]

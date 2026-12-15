@@ -1,0 +1,98 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.NicolasCarrasco/trumanbox",
+  "title": "TrumanBox",
+  "description": "Self-hosted Chromium desktops for AI agents: persistent logins, one MCP endpoint, human takeover.",
+  "version": "0.3.1",
+  "repository": {
+    "url": "https://github.com/NicolasCarrasco/trumanbox",
+    "source": "github"
+  },
+  "websiteUrl": "https://nicocarrasco.dev/en/trumanbox/",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/nicolascarrasco/trumanbox:0.3.1",
+      "runtimeHint": "docker",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--name",
+          "value": "trumanbox",
+          "description": "Container name. The CLI inside it is reached with `docker exec trumanbox trumanbox ...`."
+        },
+        {
+          "type": "named",
+          "name": "--restart",
+          "value": "unless-stopped"
+        },
+        {
+          "type": "named",
+          "name": "--shm-size",
+          "value": "1g",
+          "description": "Shared memory for Chromium: Docker's default is too small for it."
+        },
+        {
+          "type": "named",
+          "name": "--security-opt",
+          "value": "seccomp={seccomp_profile}",
+          "description": "Seccomp profile that lets Chromium's sandbox run (docker/seccomp.json in the repository). Without it Chromium runs without its sandbox.",
+          "isRequired": true,
+          "variables": {
+            "seccomp_profile": {
+              "description": "Path to a copy of docker/seccomp.json from https://github.com/NicolasCarrasco/trumanbox.",
+              "format": "filepath",
+              "default": "seccomp.json",
+              "isRequired": true
+            }
+          }
+        },
+        {
+          "type": "named",
+          "name": "-p",
+          "value": "127.0.0.1:6900:6900",
+          "description": "Panel, viewer and the MCP endpoint (/mcp), on this machine only."
+        },
+        {
+          "type": "named",
+          "name": "-p",
+          "value": "127.0.0.1:3390-3399:3390-3399",
+          "description": "Remote desktop (RDP) into each box, on this machine only."
+        },
+        {
+          "type": "named",
+          "name": "-v",
+          "value": "trumanbox-data:/data",
+          "description": "Boxes, browser profiles (logins), settings and the agent token. Keep it to keep the logins."
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "TZ",
+          "description": "Time zone the boxes use (for example America/New_York). Without it they say UTC.",
+          "isRequired": false
+        }
+      ],
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://localhost:6900/mcp",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {agent_token}",
+            "description": "The agent token: `docker exec trumanbox trumanbox token` prints it (tb_...). The panel, at http://localhost:6900, shows it too.",
+            "isRequired": true,
+            "isSecret": true,
+            "variables": {
+              "agent_token": {
+                "description": "Agent token printed by `docker exec trumanbox trumanbox token` (starts with tb_).",
+                "isRequired": true,
+                "isSecret": true
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
