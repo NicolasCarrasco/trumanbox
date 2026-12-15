@@ -282,7 +282,7 @@ controles táctiles. Con Tailscale, instala su app en el teléfono y abre la dir
 | Tocar | Clic izquierdo donde tocaste |
 | Mantener un dedo (medio segundo) | Doble clic; un anillo se llena bajo el dedo y el teléfono vibra cuando sale |
 | Arrastrar un dedo | Desplaza la página en la box. Cambia **Desplazar** a **Seleccionar** en la barra para arrastrar (seleccionar texto, mover cosas) |
-| Pellizcar | Acerca o aleja la vista alrededor de tus dedos. Solo tu vista: la pantalla de la box no cambia |
+| Pellizcar | Acerca o aleja la vista alrededor de tus dedos, hasta ver la pantalla entera. Solo tu vista: la pantalla de la box y la página que muestra no cambian |
 | Arrastrar dos dedos | Mueve la vista acercada |
 | Tocar dos veces con dos dedos | Vuelve a ajustar a la ventana (el botón de ajustar de la barra de arriba hace lo mismo) |
 | **Clic derecho** en la barra | El próximo toque es un clic derecho |
@@ -290,7 +290,7 @@ controles táctiles. Con Tailscale, instala su app en el teléfono y abre la dir
 | **Fijar** en la barra | Dos dedos dejan de hacer zoom, para que un arrastre no se tome como pellizco |
 | **2×** en la barra | El doble del tamaño ajustado alrededor de tu último toque; otra vez para ajustar |
 
-El botón del teclado abre el teclado del teléfono; lo que escribes va a la box, con tildes y `ñ` (las letras fuera del ASCII simple pasan por el portapapeles de la box, así que reemplazan lo que tenía). La barra
+**Teclado** en la barra abre el teclado del teléfono (después de tocar un campo de texto en la box, un botón **Escribir aquí** también lo ofrece); lo que escribes va a la box, con sugerencias y autocorrector incluidos, con tildes y `ñ` (las letras fuera del ASCII simple pasan por el portapapeles de la box, así que reemplazan lo que tenía). La barra
 también tiene Enter, Borrar, Tab y Esc, que a algunos teclados de teléfono les faltan. Para pegar un texto largo,
 usa **Pegar** en la barra de arriba.
 

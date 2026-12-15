@@ -6,6 +6,18 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Fixed
+
+- **The viewer on a phone, from a tester's report (Android, Chrome, Samsung S24 Ultra).** The **−** button stopped
+  at 75 %; it now steps down through 67, 50, 33 and 25 %, with fitting the window as one of the stops (a desktop
+  screen fits a phone at about 30 %), and pinching out reaches the same floor (25 %, or less if fitting needs it).
+  The Enter of Android keyboards with suggestions (Gboard, Samsung) was lost while a word was still being
+  composed (typing "ok" and pressing Enter sent "ok" only); it now reaches the box. The keyboard button says
+  **Keyboard**, and right after a tap on a text field in the box (its pointer turns into an I-beam) a **Type here**
+  button offers the phone's keyboard. A quick tap that wanders up to 24 px as the thumb lifts is still a click
+  where it went down (before, past 10 px it was a small scroll and the click was lost). A pinch that starts on the
+  top or bottom bar no longer zooms the page itself, Safari included.
+
 ## [0.3.0] - 2026-12-14
 
 ### Added
