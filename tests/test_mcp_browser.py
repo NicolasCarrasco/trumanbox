@@ -152,6 +152,60 @@ async def test_a_person_in_the_viewer_takes_the_screen(browser_rig):
     assert not (await a.tool("box_focus", {"action": "acquire"}))["isError"]
 
 
+async def test_box_view_while_a_person_holds_the_screen(browser_rig):
+    """The person is in the viewer (it holds the screen) and an agent asks for them: the agent's window comes
+    up for the person, the handoff is made, and the screen stays the person's."""
+    rig = browser_rig
+    a, c = await rig.client("agent-a"), await rig.client("agent-c")
+    await a.tool("browser_navigate", {"url": page("A")})
+    await c.tool("browser_navigate", {"url": page("C")})
+    assert await until(lambda: (rig.runtime.top_window() or "").startswith("C:")), "C opened last"
+    await mcp.take_focus(BOX, "viewer", 5)
+
+    view = await a.tool("box_view", {"ask": "takeover", "question": "Sign in, please"})
+    assert not view["isError"], view["text"]
+    data = view["structuredContent"]
+    assert data["viewer_url"].endswith(f"/viewer/{BOX}") and data["handoff_url"]
+    assert data["focus"] == "person"
+    assert await until(lambda: (rig.runtime.top_window() or "").startswith("A:")), "A's window is put on top"
+    held = mcp.focus(BOX)
+    assert held["kind"] == "person" and held["session"] is None, "the person keeps the screen"
+    assert (await a.tool("screen_type", {"text": "x"}))["code"] == "focus_held", "the agent gets no screen tools"
+
+    # Another session working through CDP does not bury A's window while the person looks at it.
+    assert not (await c.tool("browser_tabs", {"action": "new", "url": page("C2")}))["isError"]
+    await asyncio.sleep(0.8)
+    assert (rig.runtime.top_window() or "").startswith("A:"), "A's window stays on top for the person"
+    # The viewer renews its hold while the person uses it: A's window is still the one it keeps up.
+    await mcp.take_focus(BOX, "viewer", 5)
+    assert rig.state.focus().get("target"), "a renewal keeps the window shown to the person"
+
+    # The same handoff, reopened for its next part, works the same way.
+    again = await a.tool("box_view", {"handoff_id": data["handoff_id"], "question": "Now the code"})
+    assert not again["isError"] and again["structuredContent"]["handoff_id"] == data["handoff_id"], again["text"]
+
+    # box_focus still cannot take the screen from the person, and says why.
+    got = await a.tool("box_focus", {"action": "acquire"})
+    assert got["code"] == "focus_held" and "box_view" in got["text"]
+
+    # Released by A: the person's hold no longer keeps A's window up.
+    assert not (await a.tool("box_release"))["isError"]
+    assert not rig.state.focus().get("target") and mcp.focus(BOX)["kind"] == "person"
+    assert await mcp.take_focus(BOX, "viewer", 0) is None
+
+
+async def test_focus_held_by_an_agent_says_who_and_for_how_long(browser_rig):
+    rig = browser_rig
+    a, c = await rig.client("agent-a"), await rig.client("agent-c")
+    await a.tool("browser_navigate", {"url": page("A")})
+    await c.tool("browser_navigate", {"url": page("C")})
+    assert not (await c.tool("box_focus", {"action": "acquire"}))["isError"]
+    got = await a.tool("box_view")
+    assert got["code"] == "focus_held"
+    assert "agent-c" in got["text"] and re.search(r"\d+ min", got["text"]), got["text"]
+    assert not (await c.tool("box_focus", {"action": "release"}))["isError"]
+
+
 async def test_exclusive_lock(browser_rig):
     rig = browser_rig
     a, b = await rig.client("agent-a"), await rig.client("agent-b")

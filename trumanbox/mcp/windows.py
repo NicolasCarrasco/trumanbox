@@ -23,6 +23,7 @@ import base64
 import contextlib
 import itertools
 import json
+import math
 import os
 import time
 from pathlib import Path
@@ -178,14 +179,25 @@ class BoxState:
         """
         other = self.focus_of_other(session_id)
         if other and not force:
+            left = max(0.0, other["until"] - time.time())
+            person = not other.get("session")
             raise BoxError(
                 "focus_held",
-                f"The screen of box '{self.name}' is held by {other.get('who', 'another session')} "
-                f"({other.get('reason', '')}) until {_clock(other['until'])}. Your windows keep working "
-                f"through the browser_* tools; wait for the screen only if you really need it.",
-                holder=other.get("who"), until=other["until"])
+                f"The screen of box '{self.name}' is held by "
+                + (f"a person ({other.get('who') or 'viewer'})" if person else other.get("who", "another session"))
+                + f" ({other.get('reason', '')}) until {_clock(other['until'])}, {math.ceil(left / 60)} min from "
+                f"now. Your windows keep working through the browser_* tools; wait for the screen only if you "
+                f"really need it."
+                + (" To show the person your window, call box_view: it puts your window on top for them and "
+                   "leaves them the screen." if person else ""),
+                holder=other.get("who"), holder_kind="person" if person else "agent", until=other["until"],
+                remaining_s=round(left))
         now = time.time()
         mine = self.focus() if not other else None
+        kept = {}
+        if force and session_id is None and other and not other.get("session"):
+            # A person's hold renewed (the viewer does it while it is used): the window an agent showed them stays.
+            kept = {k: other[k] for k in ("target", "shown_for") if other.get(k)}
         if implicit and mine and not mine.get("implicit"):
             if target:
                 mine["target"] = target
@@ -193,12 +205,26 @@ class BoxState:
         until = max(now + seconds, mine["until"] if mine and not force and not mine.get("implicit") else 0)
         self._focus = {"session": session_id, "who": who, "target": target, "reason": reason,
                        "since": mine["since"] if mine else now, "until": until}
+        if kept and not target:
+            self._focus.update(kept)
         if implicit:
             self._focus["implicit"] = True
         if needs_person or (mine and mine.get("needs_person") and not force):
             self._focus["needs_person"] = True  # the session called box_view and waits for somebody
         self._save("focus.json", self._focus)
         return self._focus
+
+    def show_to_person(self, session_id: str, target: str | None) -> dict | None:
+        """A session asks for the person (``box_view``) while the person holds the screen: their hold stays, and
+        the session's window becomes the one kept on top for them. None when the screen is not a person's."""
+        f = self.focus()
+        if not f or f.get("session"):
+            return None
+        if target:
+            f["target"] = target
+        f["shown_for"] = session_id
+        self._save("focus.json", f)
+        return f
 
     def end_implicit(self, session_id: str, grace: float) -> None:
         """A ``screen_*`` call ended: its hold lasts ``grace`` more seconds, for a follow-up call."""
@@ -214,6 +240,11 @@ class BoxState:
         if force or f.get("session") == session_id or not self.focus():
             self._focus = None
             self._save("focus.json", None)
+            return True
+        if session_id and f.get("shown_for") == session_id:  # the person keeps the screen, not that window
+            f.pop("target", None)
+            f.pop("shown_for", None)
+            self._save("focus.json", f)
             return True
         return False
 

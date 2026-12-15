@@ -342,7 +342,7 @@ stable `code`:
 
 | Code | Meaning |
 |---|---|
-| `focus_held` | A person, or another session's `box_focus`/`box_view`, holds the screen (the short hold of another session's `screen_*` call is waited for, up to 20 s). `browser_*` tools still work |
+| `focus_held` | A person, or another session's `box_focus`/`box_view`, holds the screen (the short hold of another session's `screen_*` call is waited for, up to 20 s). The error has `holder`, `holder_kind` (`person` or `agent`), `until` and `remaining_s`. `browser_*` tools still work. `box_view` does not fail against a person: their hold stays and your window comes up for them |
 | `exclusive_held` | Another session locked the box |
 | `not_retried` | The connection broke during an action. The box was revived; the action was not repeated |
 | `still_failing` | The browser was lost again right after a revive |

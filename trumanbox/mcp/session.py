@@ -598,6 +598,15 @@ class Session:
             await windows.raise_window(self.box.cdp_port, target)
         return focus
 
+    async def show_to_person(self) -> dict | None:
+        """``box_view`` while a person holds the screen (viewer, RDP): the screen stays theirs, and this session's
+        window is put and kept on top for them. None when the screen is not a person's (take_focus decides)."""
+        target = self.filter.front_target()
+        focus = self.state.show_to_person(self.id, target)
+        if focus is not None and target:
+            await windows.raise_window(self.box.cdp_port, target)
+        return focus
+
     async def close_windows(self) -> int:
         mine = self.windows()
         closed = 0

@@ -34,6 +34,13 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   button offers the phone's keyboard. A quick tap that wanders up to 24 px as the thumb lifts is still a click
   where it went down (before, past 10 px it was a small scroll and the click was lost). A pinch that starts on the
   top or bottom bar no longer zooms the page itself, Safari included.
+- **`box_view` works while a person is on the screen.** With the viewer open (it holds the screen), an agent's
+  `box_view` failed with `focus_held` and its window stayed behind another session's, exactly when the person was
+  there to look. Now the person keeps the screen, the agent's window comes up for them and stays on top while
+  other sessions work, the handoff is made and the link returned (`focus: "person"`); reopening a handoff with
+  `handoff_id` works the same way. `box_focus` and the `screen_*` tools still give way to the person, and
+  `focus_held` now says whether a person or an agent holds the screen and for how many more minutes
+  (`holder_kind`, `remaining_s`).
 - **Uninstalling no longer removes another install's Tailscale forwards.** `--uninstall` (and `--local`) took
   away every `tailscale serve` forward on the panel port and 3390-3399, so uninstalling a second install (another
   `--name` and `--port`) cut remote access to the first. The installer now records the ports it forwards and

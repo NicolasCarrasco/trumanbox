@@ -270,7 +270,8 @@ OWN_TOOLS = [
     _tool("box_view",
           "Bring a person in. Puts your window on top of the box's screen, holds the screen for a few "
           "minutes and returns a viewer link to give to the person, who then sees and controls the same "
-          "browser. Use it when you are stuck, when you need something only the person can do (a code "
+          "browser. If the person is already on the screen, it stays theirs and your window comes up for them. "
+          "Use it when you are stuck, when you need something only the person can do (a code "
           "sent to their phone, a sign-in, a decision), or when they want to watch. Say what you need, wait "
           "for them, and call box_focus {action: \"release\"} when they are done. For a password or ID "
           "number use box_request_secret instead: never ask for one in the chat. With ask, the answer also has "
@@ -303,7 +304,8 @@ OWN_TOOLS = [
           "Hold or give back the box's single screen. \"acquire\" puts your window on top and keeps it "
           "there for a few minutes, so a run of screen_* calls is not interleaved with other sessions'; "
           "\"release\" frees it. A single screen_* call does not need it, and browser_* tools never do. "
-          "Fails with code focus_held while somebody else holds the screen.", _ACTION),
+          "Fails with code focus_held while somebody else holds the screen; to show a person on it your window, "
+          "use box_view.", _ACTION),
     _tool("box_exclusive",
           "Rarely needed. \"acquire\" locks the whole box so other sessions' browser_* and screen_* calls "
           "fail (code exclusive_held) until you \"release\" it or stay idle for a while. For a site that "
@@ -815,11 +817,19 @@ async def _box_release(s: "Session", args: dict) -> dict:
 
 async def _box_view(s: "Session", args: dict) -> dict:
     cfg = config.load()
-    focus = await s.take_focus(cfg.focus_minutes * 60, "the session asked for a person", needs_person=True)
-    data = {"viewer_url": viewer_url(cfg, s.box), "focus_until": focus["until"],
-            "message": f"Your window is on top for {cfg.focus_minutes} min. Give the person viewer_url, "
-                       f"say exactly what you need from them, and wait. When they are done, call "
-                       f"box_focus with action \"release\"."}
+    # A person already on the screen is who this call is for: they keep it, and our window comes up for them.
+    focus = await s.show_to_person()
+    if focus is not None:
+        data = {"viewer_url": viewer_url(cfg, s.box), "focus": "person", "focus_until": focus["until"],
+                "message": "The person is on this box's screen right now and keeps it: your window was put on top "
+                           "for them. Tell them exactly what you need (viewer_url if they are not looking), and "
+                           "wait. The screen_* tools stay theirs until they leave; browser_* tools keep working."}
+    else:
+        focus = await s.take_focus(cfg.focus_minutes * 60, "the session asked for a person", needs_person=True)
+        data = {"viewer_url": viewer_url(cfg, s.box), "focus": "this session", "focus_until": focus["until"],
+                "message": f"Your window is on top for {cfg.focus_minutes} min. Give the person viewer_url, "
+                           f"say exactly what you need from them, and wait. When they are done, call "
+                           f"box_focus with action \"release\"."}
     ask = args.get("ask")
     if ask is not None or args.get("handoff_id"):
         if ask is not None and ask not in handoff.KINDS:
