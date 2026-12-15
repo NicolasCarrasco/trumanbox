@@ -52,6 +52,17 @@ Para apagarlo, pon `"update_check": false` en los [ajustes](settings.md) (o `TRU
 contenedor). **Buscar actualizaciones**, abajo en el panel, sigue preguntándole a GitHub, solo cuando haces clic.
 `trumanbox status`, `/api/health` y el `boxes_list` del agente dicen qué versión está corriendo.
 
+### Cómo te enteras de una versión nueva
+
+- **El panel**: el botón **v0.X.Y disponible** de arriba, o **Buscar actualizaciones** abajo.
+- **Tu agente**: cuando el panel ve una versión más nueva, se lo cuenta al servidor de TrumanBox, y cada sesión
+  de agente lo menciona una vez (en su primer `boxes_list` o `box_info`, que además trae un campo `update`). El
+  agente te avisa y te deja a ti la actualización: nunca corre el instalador por su cuenta, porque las boxes se
+  reinician. Con `update_check` apagado, el panel no informa nada y los agentes no dicen nada.
+- **Correo de GitHub**: en el [repositorio](https://github.com/NicolasCarrasco/trumanbox), **Watch** →
+  **Custom** → **Releases**.
+- **Un lector de feeds**: <https://github.com/NicolasCarrasco/trumanbox/releases.atom>.
+
 ## Fijar una versión
 
 El instalador usa `:latest`. Para quedarte en una versión, nómbrala:

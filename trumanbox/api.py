@@ -27,7 +27,7 @@ from urllib.parse import urlsplit
 from aiohttp import WSMsgType, web
 
 from . import (__version__, activity, alerts, config, handoff, logins, memory, onboarding, profiles, runtime, secrets,
-               settings, vault)
+               settings, updates, vault)
 from .config import Config, Box
 
 log = logging.getLogger("trumanbox.api")
@@ -1071,6 +1071,21 @@ async def put_settings(request: web.Request) -> web.Response:
     return _json({"ok": True, **_settings_doc()})
 
 
+async def update_seen(request: web.Request) -> web.Response:
+    """``PUT /api/update-seen`` ``{"version": "0.3.1", "url": "https://github.com/..."}``: the latest release the
+    panel's browser learned from GitHub, kept so agents hear about it too (``updates``). The panel's only: an
+    agent token must not be able to make agents announce a version."""
+    _need(request, mutate=True)
+    body = await _body(request)
+    version, url = body.get("version"), body.get("url")
+    if not updates.valid(version, url):
+        return _error(400, f"version is like 0.3.1 and url starts with {updates.URL_PREFIX}")
+    if not settings.get("update_check"):
+        return _json({"ok": True, "stored": False})  # update_check is off: nothing is kept or told
+    updates.save(version, url)
+    return _json({"ok": True, "stored": True})
+
+
 async def validate_settings(request: web.Request) -> web.Response:
     """``POST /api/settings/validate`` ``{"text"}``: the problems of a file, without writing it."""
     _need(request, mutate=True)
@@ -1436,6 +1451,7 @@ def setup(app: web.Application) -> None:
         web.get("/api/settings", get_settings),
         web.put("/api/settings", put_settings),
         web.post("/api/settings/validate", validate_settings),
+        web.put("/api/update-seen", update_seen),
         web.get("/api/activity", get_activity),
         web.get("/api/activity.jsonl", download_activity),
         web.delete("/api/activity", clear_activity),

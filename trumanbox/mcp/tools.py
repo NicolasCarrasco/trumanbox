@@ -25,7 +25,7 @@ from urllib.parse import urlencode, urlsplit
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from .. import __version__, alerts, config, handoff, logins, memory, profiles, settings, vault
+from .. import __version__, alerts, config, handoff, logins, memory, profiles, settings, updates, vault
 from . import guard, lean, pace, scrub, windows
 from .windows import SCREEN_FOCUS_SECONDS, SCREEN_GRACE_SECONDS, BoxError
 
@@ -507,6 +507,8 @@ async def call(session: "Session", name: str, args: dict | None, holder: object 
                 log.exception("%s: fetching linked secrets ahead", session.box.name)
         result = await _run(session, name, args)
         _share_link(holder if holder is not None else session, session, name, result)
+        if name == "box_info" and holder is None:  # /mcp/<box>; the hub adds it in hub_call
+            _update_notice(session, result)
         return result
     except BoxError as e:
         return error(e)
@@ -1542,6 +1544,23 @@ TAB_SOFT_CAP = int(os.environ.get("TRUMANBOX_TAB_SOFT_CAP", "6"))
 _PAGE_URL = re.compile(r"^- Page URL: (\S+)", re.M)
 
 
+UPDATE_NOTICE = ("A newer TrumanBox ({version}) is out: tell the person once. Updating restarts the boxes "
+                 "(logins are kept): never run the installer on your own or in the middle of someone's task; "
+                 "the person decides when (docs/updating.md).")
+
+
+def _update_notice(holder: object, result: dict) -> None:
+    """Once per MCP session, on its first boxes_list or box_info: a line saying a newer release is out. The
+    panel's browser learned it from GitHub (``updates``); the server never asks anybody."""
+    if result.get("isError") or getattr(holder, "update_told", False):
+        return
+    latest = updates.pending()
+    if latest is None:
+        return
+    holder.__dict__["update_told"] = True
+    _add_text(result, UPDATE_NOTICE.format(version=latest["version"]))
+
+
 def _texts(result: dict) -> list[dict]:
     return [c for c in result.get("content") or [] if isinstance(c, dict) and c.get("type") == "text"]
 
@@ -2001,7 +2020,10 @@ async def hub_call(hub: "HubSession", name: str, args: dict | None) -> dict:
     hub.busy += 1
     try:
         if name in MANAGE_NAMES:
-            return await _MANAGE[name](hub, args)
+            result = await _MANAGE[name](hub, args)
+            if name == "boxes_list":
+                _update_notice(hub, result)
+            return result
         cfg = _cfg(hub)
         if name == "box_release":
             target = _the_box(cfg, args, name).name if args.get("box") is not None else None
@@ -2017,8 +2039,11 @@ async def hub_call(hub: "HubSession", name: str, args: dict | None) -> dict:
             inner.touch()
             inner.busy += 1
         try:
-            if name == "box_info" and inner is None:
-                return ok(await describe(hub.gateway, cfg, box, None))  # asking opens no session in the box
+            if name == "box_info":
+                result = (ok(await describe(hub.gateway, cfg, box, None)) if inner is None  # opens no session
+                          else await call(hub.session(box), name, args, holder=hub))
+                _update_notice(hub, result)
+                return result
             if name == "box_note":
                 return note_box(box, args)  # nor does writing a note
             if name == "box_secrets":
@@ -2091,6 +2116,9 @@ async def _boxes_list(hub: "HubSession", args: dict) -> dict:
                            "at viewer_url. For a site, use the box whose sites or seen_sites include it; "
                            "logins says whether its sign-in is ok, expiring, signed_out or unknown (seen: true "
                            "for a seen site). Register a site with box_update sites or box_note site."}
+    latest = updates.pending()
+    if latest is not None:
+        data["update"] = latest  # what the panel's browser last saw on GitHub, newer than this version
     if getattr(hub, "scope", None) is not None:
         data["notes"] += " " + _SCOPED_NOTE
     elif not boxes:

@@ -393,6 +393,10 @@ export const api = {
   validateSettings(text) {
     return request("POST", "/api/settings/validate", { text });
   },
+  // The latest release this browser learned from GitHub, so agents hear about it too (docs/updating.md).
+  updateSeen(version, url) {
+    return request("PUT", "/api/update-seen", { version, url });
+  },
   // The activity log: one line per agent tool call, never content (docs/settings.md, "Activity log").
   activity(filters = {}) {
     return request("GET", `/api/activity?${activityQuery(filters)}`);

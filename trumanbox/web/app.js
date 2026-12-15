@@ -82,7 +82,8 @@ function paintChrome() {
 }
 
 // The server never calls out. The person's browser asks GitHub: on the "Check for updates" click, and (unless
-// settings.json "update_check" is false) by itself at most once a day, without cookies or referrer.
+// settings.json "update_check" is false) by itself at most once a day, without cookies or referrer. What it
+// learns is handed to the server (PUT /api/update-seen), which tells agents once per session.
 const RELEASES = "https://api.github.com/repos/NicolasCarrasco/trumanbox/releases/latest";
 const INSTALL_UNIX = "curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.sh | sh";
 const INSTALL_WINDOWS = "irm https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/install.ps1 | iex";
@@ -131,6 +132,8 @@ async function fetchLatest() {
     /* offline, or GitHub did not answer */
   }
   writeJson(UPDATE_KEY, { at: Date.now(), ...(latest || {}) }); // a failure also waits a day
+  // Tell the server what was seen, so agents mention it too; it keeps nothing when "update_check" is false.
+  if (latest && latest.url.startsWith("https://github.com/NicolasCarrasco/trumanbox/")) api.updateSeen(latest.version, latest.url).catch(() => {});
   return latest;
 }
 

@@ -8,6 +8,12 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Added
 
+- **Agents hear about a new version too.** When the panel's daily look at GitHub finds a newer release, the
+  panel hands it to the server (`PUT /api/update-seen`, the panel's only: agent and box tokens get `401`), which
+  keeps it in `<data>/update.json`. Each MCP session is told once, on its first `boxes_list` or `box_info`, to
+  mention it to the person and leave the update to them; `boxes_list` also carries `update: {version, url}`.
+  The server still never calls out, and `update_check: false` silences both. See
+  [docs/updating.md](docs/updating.md#how-you-hear-about-new-versions).
 - **`box_update` takes `sites`**: the whole list of a box's sites (it replaces the list; `[]` empties it), the
   same as the panel and `PATCH /api/boxes/<box>`. Before, an agent could only add one with `box_note`, as a side
   effect. The tool descriptions and the server instructions now say how to register a site.

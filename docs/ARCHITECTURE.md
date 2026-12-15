@@ -125,7 +125,10 @@ image and makes the container again on the same volume. The server never calls o
 panel asks GitHub's releases API from the person's browser (`credentials: "omit"`, no referrer): when the page
 loads, at most once per 24 hours (answer cached in `localStorage`), unless the setting `update_check` is false,
 and on every click of "Check for updates". A newer release shows a pill in the top bar; "Remind me later"
-hides that version for 7 days in that browser.
+hides that version for 7 days in that browser. What the panel learns it hands to the server
+(`PUT /api/update-seen`, kept in `<data>/update.json`, module `updates`); when that version is newer than the
+running one, each MCP session gets one line about it on its first `boxes_list` or `box_info`, and `boxes_list`
+carries `update: {version, url}`. With `update_check` false nothing is kept or told.
 
 ## The agent's pointer
 
@@ -580,6 +583,7 @@ mcp.BoxError                       # tool failure with a stable .code (docs/MCP.
 | `GET /api/settings` | cookie | `{path, exists, text, problems: [{level, key, message}], spec: [...], schema_url, effective: {key: {value, source}}, boxes: {box: {key: {value, source}}}}`. `source` is `env`, `box`, `file`, `config` or `default` |
 | `PUT /api/settings` | cookie | `{text}` replaces the file, or `{set: {key: value}, unset: [key], box?}` changes keys. `400 {error, problems}` and nothing written when a value is wrong; unknown keys are kept (warnings). The answer is the document of `GET` |
 | `POST /api/settings/validate` | cookie | `{text}` → `{ok, problems}`, nothing written |
+| `PUT /api/update-seen` | cookie | `{version, url}`: the latest release the panel saw on GitHub (`version` like `0.3.1`, `url` under `https://github.com/NicolasCarrasco/trumanbox/`; else `400`). `{ok, stored}`; `stored` is false when `update_check` is off. Never an agent or box token |
 | `GET /api/activity?box=&agent=&tool=&errors=1&since=2h&limit=200` | cookie | `{entries: [line, newest first], agents, tools, enabled, max_mb, max_days, size_bytes, files}` |
 | `GET /api/activity.jsonl` (same filters) | cookie | The matching lines, oldest first, as a download |
 | `DELETE /api/activity?box=` | cookie | Delete every line, or one box's → `{ok, removed}` |
@@ -821,7 +825,7 @@ required `box` argument:
 
 | Tool | What |
 |---|---|
-| `boxes_list` | The running `version`, and every box: name, purpose, `sites`, `seen_sites` (5), `note` (first line of the notes), `logins`, `secrets` (names), autonomy, pace, state (`running`, `asleep`, `stopped`, `down`), memory, who is using it, viewer URL, RDP address. Wakes nothing |
+| `boxes_list` | The running `version`, and every box: name, purpose, `sites`, `seen_sites` (5), `note` (first line of the notes), `logins`, `secrets` (names), autonomy, pace, state (`running`, `asleep`, `stopped`, `down`), memory, who is using it, viewer URL, RDP address; `update: {version, url}` when the panel saw a newer release. Wakes nothing |
 | `box_create` | `{name, purpose?, autonomy?, pace?}` a new box, asleep until its first use, usable in the same session |
 | `box_update` | `{box, purpose?, sites?, autonomy?, pace?, idle_sleep_minutes?}`; `sites` replaces the box's whole list of sites |
 | `box_sleep`, `box_wake` | `{box}` stop or start the box's browser; logins and open pages are kept |
