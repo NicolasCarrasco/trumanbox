@@ -13,6 +13,7 @@ y tú puedes mirar, aprobar un pedido o tomar el control. De código abierto.</p
   <a href="#inicio-rápido"><img alt="Corre con Docker" src="https://img.shields.io/badge/runs%20with-Docker-2496ED?logo=docker&logoColor=white"></a>
   <a href="docs/es/connect-your-agent.md"><img alt="Habla MCP por HTTP" src="https://img.shields.io/badge/speaks-MCP%20over%20HTTP-6f42c1"></a>
   <img alt="Funciona con Chromium" src="https://img.shields.io/badge/runs%20on-Chromium-4285F4">
+  <a href="https://glama.ai/mcp/servers/NicolasCarrasco/trumanbox"><img alt="TrumanBox MCP server on Glama" src="https://glama.ai/mcp/servers/NicolasCarrasco/trumanbox/badges/score.svg"></a>
 </p>
 
 <p align="center"><sub>por <a href="https://nicocarrasco.dev">Nicolás Carrasco</a> · Santiago, Chile</sub></p>

@@ -13,6 +13,7 @@ and you can watch, approve a request, or take over. Open source.</p>
   <a href="#quick-start"><img alt="Runs with Docker" src="https://img.shields.io/badge/runs%20with-Docker-2496ED?logo=docker&logoColor=white"></a>
   <a href="docs/connect-your-agent.md"><img alt="Speaks MCP over HTTP" src="https://img.shields.io/badge/speaks-MCP%20over%20HTTP-6f42c1"></a>
   <img alt="Runs on Chromium" src="https://img.shields.io/badge/runs%20on-Chromium-4285F4">
+  <a href="https://glama.ai/mcp/servers/NicolasCarrasco/trumanbox"><img alt="TrumanBox MCP server on Glama" src="https://glama.ai/mcp/servers/NicolasCarrasco/trumanbox/badges/score.svg"></a>
 </p>
 
 <p align="center"><sub>by <a href="https://nicocarrasco.dev">Nicolás Carrasco</a> · Santiago, Chile</sub></p>
