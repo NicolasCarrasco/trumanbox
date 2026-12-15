@@ -73,7 +73,7 @@ function num(value) {
 function normSession(s) {
   return {
     id: String(s.id),
-    client: String(s.client || "agent"),
+    client: String(s.client || "agent") + (s.lane ? ` · ${s.lane}` : ""),
     windows: Number(s.windows) || 0,
     lastUsed: toMillis(s.last_used),
     busy: s.busy === true,
