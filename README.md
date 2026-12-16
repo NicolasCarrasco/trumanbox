@@ -4,6 +4,8 @@
 
 <h1 align="center">TrumanBox</h1>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-nicolascarrasco-trumanbox-ae7be923/badge.svg)](https://www.tensorblock.co/mcp/servers/github-nicolascarrasco-trumanbox-ae7be923)
+
 <p align="center"><strong>Your AI agent, with its own computer.</strong><br>
 Many isolated, signed-in desktops on one server, one MCP endpoint for MCP-compatible agents,<br>
 and you can watch, approve a request, or take over. Open source.</p>
