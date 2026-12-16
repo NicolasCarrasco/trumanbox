@@ -13,7 +13,8 @@
 # Options:
 #   --yes               answer yes to the questions (installing Docker, the reboot setting); also TRUMANBOX_YES=1
 #   --port N            port of the panel and MCP on this machine (default 6900); also TRUMANBOX_PORT
-#   --remote tailscale  reach TrumanBox from the devices on your tailnet, through `tailscale serve`
+#   --remote tailscale  reach TrumanBox from the devices on your tailnet, through `tailscale serve` (the panel
+#                       over HTTPS with the tailnet's certificate when HTTPS is on in the tailnet)
 #   --bind ADDRESS      also publish on this private address (WireGuard, a LAN); on Linux it offers the
 #                       setting that keeps TrumanBox up after a reboot
 #   --public-host NAME  the name other devices use (default: the MagicDNS name, or the --bind address)
@@ -58,6 +59,7 @@ REMOTE=""       # tailscale, local, or empty: keep what the container has
 BIND=""         # private address published next to 127.0.0.1
 BIND_SET=0
 PUBLIC_HOST=""  # TRUMANBOX_PUBLIC_HOST
+PUBLIC_SCHEME=http # TRUMANBOX_PUBLIC_SCHEME: https when tailscale serve puts its certificate in front of the panel
 HOST_SET=0
 TS_SUDO=0
 [ "${TRUMANBOX_YES:-}" = 1 ] && YES=1
@@ -308,11 +310,36 @@ ts_record() {
   printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/trumanbox/tailscale-serve.$NAME"
 }
 
-# ts_forwards_to_self STATUS PORT: true when, in STATUS (`tailscale serve status --json`), tailscaled forwards
-# PORT to 127.0.0.1:PORT, the target this installer sets. A forward that now points elsewhere is somebody
-# else's. Whitespace goes first, so the pretty-printed and the compact JSON read the same.
-ts_forwards_to_self() {
+# ts_tcp_to_self STATUS PORT: true when, in STATUS (`tailscale serve status --json`), tailscaled forwards the
+# raw TCP of PORT to 127.0.0.1:PORT, the target this installer sets. A forward that now points elsewhere is
+# somebody else's. Whitespace goes first, so the pretty-printed and the compact JSON read the same.
+ts_tcp_to_self() {
   printf '%s\n' "$1" | tr -d ' \t\r\n' | grep -q "\"$2\":{[^}]*\"TCPForward\":\"127\.0\.0\.1:$2\""
+}
+
+# ts_https_to_self STATUS PORT: true when tailscaled serves PORT over HTTPS (the tailnet's certificate) and
+# hands every request to http://127.0.0.1:PORT, the way this installer sets up the panel.
+ts_https_to_self() {
+  printf '%s\n' "$1" | tr -d ' \t\r\n' |
+    grep -q "\"[^\"]*:$2\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127\.0\.0\.1:$2\"}}"
+}
+
+# ts_forwards_to_self STATUS PORT: either of the two.
+ts_forwards_to_self() {
+  ts_tcp_to_self "$1" "$2" || ts_https_to_self "$1" "$2"
+}
+
+# ts_off STATUS PORT: take away this installer's forward on PORT, whichever kind it is.
+ts_off() {
+  if ts_tcp_to_self "$1" "$2"; then ts_try serve --tcp="$2" off; else ts_try serve --https="$2" off; fi
+}
+
+# ts_https_ok NAME: true when the tailnet gives this machine a certificate for NAME (HTTPS is on in the
+# tailnet's DNS settings, and NAME is its MagicDNS name). Without one, `tailscale serve --https` would fail.
+ts_https_ok() {
+  case "$1" in '' | *[!A-Za-z0-9.-]*) return 1 ;; esac
+  tailscale status --json 2>/dev/null | tr -d ' \t\r\n' | grep -o '"CertDomains":\[[^]]*\]' |
+    grep -Fqi "\"$1\""
 }
 
 # tailscale_serve: tailscaled listens on PORT and 3390-3399 of the tailnet address and forwards each one to
@@ -325,21 +352,31 @@ tailscale_serve() {
   want=" $PORT $(rdp_ports | tr '\n' ' ')"
   # A forward an earlier run set and this one does not (another --port, or --no-rdp now) goes first, if it
   # still points where that run left it.
+  status="$(tailscale serve status --json 2>/dev/null || true)"
   if [ -f "$rec" ]; then
-    status="$(tailscale serve status --json 2>/dev/null || true)"
     recorded="$(cat "$rec" 2>/dev/null || true)"
     for p in $recorded; do
       case "$p" in '' | *[!0-9]*) continue ;; esac
       case "$want " in *" $p "*) continue ;; esac
-      if ts_forwards_to_self "$status" "$p"; then ts_try serve --tcp="$p" off || true; fi
+      if ts_forwards_to_self "$status" "$p"; then ts_off "$status" "$p" || true; fi
     done
   fi
   mkdir -p "$(dirname "$rec")" 2>/dev/null && : >"$rec" 2>/dev/null || true
   for p in $want; do
-    if ts_try serve --bg --yes --tcp "$p" "tcp://127.0.0.1:$p"; then
+    # The panel goes over HTTPS when the tailnet has a certificate for this machine; RDP stays raw TCP (it
+    # has its own encryption). A forward of the other kind this installer left on the port goes first:
+    # tailscaled keeps one per port.
+    if [ "$p" = "$PORT" ] && [ "$PUBLIC_SCHEME" = https ]; then
+      if ts_tcp_to_self "$status" "$p"; then ts_try serve --tcp="$p" off || true; fi
+      set -- --https="$p" "http://127.0.0.1:$p"
+    else
+      if ts_https_to_self "$status" "$p"; then ts_try serve --https="$p" off || true; fi
+      set -- --tcp "$p" "tcp://127.0.0.1:$p"
+    fi
+    if ts_try serve --bg --yes "$@"; then
       :
     elif case "$ts_out" in *"flag provided but not defined: -yes"*) true ;; *) false ;; esac &&
-      ts_try serve --bg --tcp "$p" "tcp://127.0.0.1:$p"; then
+      ts_try serve --bg "$@"; then
       :
     else
       TS_OK=0
@@ -372,7 +409,7 @@ tailscale_unserve() {
     for p in $recorded; do
       case "$p" in '' | *[!0-9]*) continue ;; esac
       if ts_forwards_to_self "$status" "$p"; then
-        if ts_try serve --tcp="$p" off; then removed="$removed $p"; else kept="$kept $p"; fi
+        if ts_off "$status" "$p"; then removed="$removed $p"; else kept="$kept $p"; fi
       fi
     done
     if [ -n "$kept" ]; then
@@ -398,7 +435,7 @@ tailscale_unserve() {
   say "Tailscale still forwards$left to 127.0.0.1. This installer has no record of setting them up (an install before 0.3.1, or made by hand), so they stay: another install may use them. If they were this one's, remove them with:" \
     "Tailscale todavía reenvía$left a 127.0.0.1. Este instalador no tiene registro de haberlos puesto (una instalación anterior a 0.3.1, o hechos a mano), así que se quedan: otra instalación puede usarlos. Si eran de esta, quítalos con:"
   for p in $left; do
-    echo "  tailscale serve --tcp=$p off"
+    if ts_https_to_self "$status" "$p"; then echo "  tailscale serve --https=$p off"; else echo "  tailscale serve --tcp=$p off"; fi
   done
 }
 
@@ -618,6 +655,8 @@ if dk inspect "$NAME" >/dev/null 2>&1; then
     sed 's/^\[//; s/\]$//' | grep -v -x -e '' -e 127.0.0.1 -e ::1 -e 0.0.0.0 -e :: | sed -n 1p || true)"
   CUR_HOST="$(dk inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$NAME" 2>/dev/null |
     sed -n 's/^TRUMANBOX_PUBLIC_HOST=//p' | sed -n 1p || true)"
+  CUR_SCHEME="$(dk inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$NAME" 2>/dev/null |
+    sed -n 's/^TRUMANBOX_PUBLIC_SCHEME=//p' | sed -n 1p || true)"
   if [ "$RDP_SET" = 0 ] && [ -z "$(dk port "$NAME" 3390/tcp 2>/dev/null || true)" ] &&
     [ "$(dk inspect --format '{{.State.Running}}' "$NAME" 2>/dev/null || true)" = true ]; then
     NO_RDP=1
@@ -633,6 +672,7 @@ fi
 # What the container should look like: where it is published and the name it shows.
 CUR_BIND="${CUR_BIND:-}"
 CUR_HOST="${CUR_HOST:-}"
+CUR_SCHEME="${CUR_SCHEME:-http}"
 case "$REMOTE" in
   local)
     BIND=""
@@ -647,6 +687,7 @@ case "$REMOTE" in
     fi
     BIND=""
     [ "$HOST_SET" = 1 ] || PUBLIC_HOST="$(tailscale_name)"
+    if ts_https_ok "$PUBLIC_HOST"; then PUBLIC_SCHEME=https; fi
     ;;
   *)
     if [ "$BIND_SET" = 1 ]; then
@@ -658,7 +699,11 @@ case "$REMOTE" in
     ;;
 esac
 RECREATE=0
-if [ "$EXISTS" = 1 ] && { [ "$BIND" != "$CUR_BIND" ] || [ "$PUBLIC_HOST" != "$CUR_HOST" ]; }; then
+# --remote tailscale picks the scheme and --local or --bind go back to http; a plain re-run keeps the one the
+# container has.
+if [ -z "$REMOTE" ] && [ "$BIND_SET" = 0 ]; then PUBLIC_SCHEME="$CUR_SCHEME"; fi
+if [ "$EXISTS" = 1 ] && { [ "$BIND" != "$CUR_BIND" ] || [ "$PUBLIC_HOST" != "$CUR_HOST" ] ||
+  [ "$PUBLIC_SCHEME" != "$CUR_SCHEME" ]; }; then
   RECREATE=1
 fi
 
@@ -739,6 +784,7 @@ start_container() {
   fi
   if [ "$PORT" != 6900 ]; then set -- "$@" -e "TRUMANBOX_PUBLIC_PORT=$PORT"; fi
   if [ -n "$PUBLIC_HOST" ]; then set -- "$@" -e "TRUMANBOX_PUBLIC_HOST=$PUBLIC_HOST"; fi
+  if [ "$PUBLIC_SCHEME" = https ]; then set -- "$@" -e "TRUMANBOX_PUBLIC_SCHEME=https"; fi
   if [ -n "$HOST_TZ" ]; then set -- "$@" -e "TZ=$HOST_TZ"; fi
   set -- "$@" -v "$VOLUME:/data" "$IMAGE"
   dk "$@"
@@ -912,14 +958,18 @@ else
     "  Contraseña:  la que se eligió cuando TrumanBox se configuró por primera vez."
 fi
 if [ -n "$PUBLIC_HOST" ]; then
-  REMOTE_URL="http://$PUBLIC_HOST:$PORT"
-  case "$PUBLIC_HOST" in *:*) REMOTE_URL="http://[$PUBLIC_HOST]:$PORT" ;; esac
+  REMOTE_URL="$PUBLIC_SCHEME://$PUBLIC_HOST:$PORT"
+  case "$PUBLIC_HOST" in *:*) REMOTE_URL="$PUBLIC_SCHEME://[$PUBLIC_HOST]:$PORT" ;; esac
   say "  From your other devices: $REMOTE_URL (agents: $REMOTE_URL/mcp)" \
     "  Desde tus otros dispositivos: $REMOTE_URL (agentes: $REMOTE_URL/mcp)"
   if [ "$TS_OK" = 0 ]; then
     say "             Tailscale did not accept the forwards (see its message above). Run, for each port:" \
       "               Tailscale no aceptó los reenvíos (mira su mensaje arriba). Ejecuta, por cada puerto:"
-    echo "               tailscale serve --bg --tcp $PORT tcp://127.0.0.1:$PORT"
+    if [ "$PUBLIC_SCHEME" = https ]; then
+      echo "               tailscale serve --bg --https=$PORT http://127.0.0.1:$PORT"
+    else
+      echo "               tailscale serve --bg --tcp $PORT tcp://127.0.0.1:$PORT"
+    fi
   fi
   if [ "$REBOOT_OK" = 0 ]; then
     say "             After a reboot Docker may start before $BIND exists and leave TrumanBox stopped. To prevent it:" \

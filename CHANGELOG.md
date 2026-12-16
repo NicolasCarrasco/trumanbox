@@ -6,6 +6,18 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Changed
+
+- **`--remote tailscale` serves the panel over HTTPS.** The panel, the viewer and MCP were forwarded as raw TCP,
+  so their address started with `http://`. Tailscale encrypts that traffic between devices, but some browsers
+  refuse a plain `http` address on a private name (the one inside the Claude desktop app answered
+  `ERR_BLOCKED_BY_CLIENT`) and others warn. When the tailnet issues a certificate for the machine's MagicDNS
+  name (HTTPS Certificates on in its DNS settings), the installer now runs `tailscale serve --https` for the
+  panel port and sets `TRUMANBOX_PUBLIC_SCHEME=https`, so every link and command reads
+  `https://<machine>.<tailnet>.ts.net:6900`. Without a certificate it keeps the TCP forward. RDP stays raw TCP.
+  Running the installer again with `--remote tailscale` switches an existing install, replacing its own TCP
+  forward (and back, if HTTPS is turned off); `--uninstall` removes either kind, and only its own.
+
 ### Added
 
 - **Every agent of a box, not only the one on top.** A box has one screen, so its picture in the panel and on the

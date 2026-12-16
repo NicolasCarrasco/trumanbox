@@ -61,7 +61,8 @@ curl -fsSL https://raw.githubusercontent.com/NicolasCarrasco/trumanbox/main/inst
 
 El contenedor se queda en `127.0.0.1`, como en una instalación normal. El instalador le pide a Tailscale que
 reenvíe hacia él los puertos 6900 y 3390-3399 de la dirección del servidor en la tailnet
-(`tailscale serve --bg --tcp 6900 tcp://127.0.0.1:6900`, y uno por cada puerto de RDP) y le dice a TrumanBox el
+(`tailscale serve --bg --https=6900 http://127.0.0.1:6900` para el panel,
+`tailscale serve --bg --tcp 3390 tcp://127.0.0.1:3390` y uno más por cada puerto de RDP) y le dice a TrumanBox el
 nombre MagicDNS del servidor (por ejemplo `box-server.tailnet-name.ts.net`), para que los enlaces y comandos del
 panel lo usen. Tailscale guarda los reenvíos en sus propios ajustes y los recupera después de un reinicio, y
 Docker solo publica en `127.0.0.1`, que existe desde el primer instante: no hay nada que deba partir en orden.
@@ -71,13 +72,18 @@ Funnel, nada sale a internet. `tailscale serve status` los muestra.
 
 Después, desde tu notebook o tu teléfono con Tailscale encendido:
 
-- el panel en `http://box-server.tailnet-name.ts.net:6900`;
+- el panel en `https://box-server.tailnet-name.ts.net:6900`;
 - el RDP en `box-server.tailnet-name.ts.net:3390` (3391 para la segunda box, y así);
-- los agentes en `http://box-server.tailnet-name.ts.net:6900/mcp` (ver
+- los agentes en `https://box-server.tailnet-name.ts.net:6900/mcp` (ver
   [Conectar agentes desde otra máquina](#conectar-agentes-desde-otra-máquina)).
 
-El instalador muestra estas direcciones. `http` a secas está bien aquí: Tailscale cifra el tráfico entre los
-dispositivos.
+El instalador muestra estas direcciones. El panel, el visor y MCP van por HTTPS con un certificado real para el
+nombre `ts.net` del servidor, que entrega Tailscale, así que los navegadores (también el de la app de Claude) y
+los teléfonos los abren sin aviso. Para eso la tailnet necesita **HTTPS Certificates** activado (consola de
+administración, página DNS; con MagicDNS). Sin eso el instalador reenvía el panel como TCP a secas y las
+direcciones empiezan con `http://`: el tráfico igual va cifrado por Tailscale entre los dispositivos, pero
+algunos navegadores rechazan o advierten una dirección `http`. Actívalo y vuelve a ejecutar el instalador con
+`--remote tailscale` para cambiarlo. El RDP sigue en TCP: trae su propio cifrado.
 
 Dos detalles:
 
@@ -302,7 +308,7 @@ página más corta hecha para eso: ver [Responderle a un agente desde el teléfo
 Usa el nombre remoto en la dirección y conserva el encabezado:
 
 ```
-http://box-server.tailnet-name.ts.net:6900/mcp
+https://box-server.tailnet-name.ts.net:6900/mcp
 Authorization: Bearer tb_...
 ```
 
