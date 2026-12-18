@@ -8,6 +8,7 @@ import { Gestures, pinchView, transformPoint, scrollFor, fitZoom, wheelDelta, ch
 
 const NOVNC_RFB = "/novnc/core/rfb.js";
 const MAX_RETRY_S = 10;
+const CONNECT_LIMIT_MS = 12000; // "connecting" for longer than this is stuck: try again, then say so
 const AGENTS_EVERY_MS = 3000;
 const ALERT_SHOW_MS = 12000;
 const KEY_CONTROL_L = 0xffe3;
@@ -51,6 +52,9 @@ const v = {
   countdown: 0,
   timer: 0,
   sentPassword: false,
+  watchdog: 0, // timer that ends a "connecting" that never ends
+  stage: "", // what connect() was waiting for: state | novnc | screen
+  stalls: 0, // connections in a row that never came up
   remoteClipboard: "",
   starting: false,
 };
@@ -139,6 +143,13 @@ function paintOverlay() {
     if (v.problem !== "viewer.overlay.nobox") {
       card.append(h("button", { class: "btn primary", type: "button", onclick: () => connect() }, t("viewer.overlay.retry")));
     }
+    if (v.problem === "viewer.overlay.stuck") {
+      const link = browserLink();
+      if (link) card.append(h("a", { class: "btn", href: link }, t("viewer.overlay.browser")));
+      card.append(
+        h("button", { class: "btn ghost", type: "button", onclick: () => navigator.clipboard?.writeText(window.location.href).then(() => toast(t("viewer.overlay.copied")), () => {}) }, t("viewer.overlay.copy")),
+      );
+    }
   }
   card.append(h("a", { class: "btn ghost", href: "/" }, icon("arrow-left", 16), t("viewer.back")));
   clear(overlay).append(card);
@@ -148,7 +159,29 @@ function paintOverlay() {
 function setPhase(phase, problem = "") {
   v.phase = phase;
   v.problem = problem;
+  if (phase !== "connecting") window.clearTimeout(v.watchdog);
   paintState();
+}
+
+/**
+ * A connection can hang without failing (a request or the websocket that never answers): nothing would
+ * ever change on the page. Try once more on its own; the second time say so and tell the server where
+ * it stopped, since the browser cannot be asked later.
+ */
+function stalled() {
+  const stage = v.stage;
+  v.stalls += 1;
+  dropRfb();
+  api.viewerStuck(box, { stage, attempt: v.stalls }).catch(() => {});
+  if (v.stalls < 2) return connect();
+  setPhase("failed", "viewer.overlay.stuck");
+}
+
+/** The address of this page as a link Android hands to the default browser (out of an app's built-in one). */
+function browserLink() {
+  if (!/Android/i.test(navigator.userAgent)) return "";
+  const scheme = window.location.protocol.replace(":", "");
+  return `intent://${window.location.host}${window.location.pathname}${window.location.search}#Intent;scheme=${scheme};action=android.intent.action.VIEW;end`;
 }
 
 // ----- connection -----
@@ -233,6 +266,9 @@ async function connect() {
   dropRfb();
   if (!box) return setPhase("failed", "viewer.overlay.nobox");
   setPhase("connecting");
+  v.stage = "state";
+  window.clearTimeout(v.watchdog);
+  v.watchdog = window.setTimeout(stalled, CONNECT_LIMIT_MS);
 
   // The websocket cannot tell us why it failed, so ask the API first.
   let state;
@@ -249,6 +285,8 @@ async function connect() {
   if (!info) return setPhase("failed", "viewer.overlay.nobox");
   if (info.health === "stopped") return setPhase("stopped");
 
+  if (v.phase !== "connecting") return; // the watchdog gave up on this attempt meanwhile
+  v.stage = "novnc";
   if (!v.RFB) {
     try {
       v.RFB = (await import(NOVNC_RFB)).default;
@@ -257,6 +295,8 @@ async function connect() {
     }
   }
 
+  if (v.phase !== "connecting") return;
+  v.stage = "screen";
   v.sentPassword = false;
   let rfb;
   try {
@@ -274,6 +314,7 @@ async function connect() {
   rfb.addEventListener("connect", () => {
     if (v.rfb !== rfb) return;
     v.attempts = 0;
+    v.stalls = 0;
     setPhase("connected");
     applyZoom(); // the size of the box's screen is known now
     if (!kbdOpen()) rfb.focus();

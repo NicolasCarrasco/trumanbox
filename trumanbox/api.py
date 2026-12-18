@@ -34,6 +34,7 @@ log = logging.getLogger("trumanbox.api")
 
 VERSION = __version__
 COOKIE = "trumanbox_session"
+VIEWER_UP_TIMEOUT_S = 60  # the longest a viewer waits for its box to wake before it is told it failed
 WEB_DIR = Path(__file__).parent / "web"
 MAX_BOXES = int(os.environ.get("TRUMANBOX_MAX_BOXES", "10"))  # the image publishes RDP ports 3390-3399
 # Where the project is published: github.com/<REPO>, and the image at ghcr.io/<lowercase REPO>.
@@ -1221,15 +1222,43 @@ class _WsReader:
         return data
 
 
-async def vnc_websocket(request: web.Request) -> web.StreamResponse:
+def _browser(request: web.Request) -> str:
+    """The client's browser in a few words, for the log (never trusted for anything)."""
+    return " ".join(request.headers.get("User-Agent", "?").split())[:160]
+
+
+async def viewer_stuck(request: web.Request) -> web.Response:
+    """``POST /api/boxes/<box>/viewer/stuck`` ``{stage, attempt}``: a viewer page says it could not connect and
+    where it stopped (``state``, ``novnc`` or ``screen``). Only logged: it is how a hang that happened in
+    somebody's phone can be read afterwards."""
     _need(request, mutate=True)
+    box = _box(request, config.load())
+    body = await _body(request)
+    stage = body.get("stage") if body.get("stage") in ("state", "novnc", "screen") else "?"
+    attempt = body.get("attempt") if isinstance(body.get("attempt"), int) else 0
+    log.warning("%s: a viewer could not connect (stopped at: %s, attempt %s) [%s]", box.name, stage, attempt,
+                _browser(request))
+    return _json({"ok": True})
+
+
+async def vnc_websocket(request: web.Request) -> web.StreamResponse:
+    try:
+        _need(request, mutate=True)
+    except web.HTTPException as exc:
+        log.warning("viewer of %s refused (%s; origin %s, host %s) [%s]", request.match_info.get("box"),
+                    exc.status, request.headers.get("Origin"), request.headers.get("Host"), _browser(request))
+        raise
     cfg = config.load()
     box = _box(request, cfg)
-    await runtime.ensure_up(box)  # a person opening the viewer counts as using the box: it wakes it
-    runtime.touch(box, person=True)
+    opened = time.monotonic()
     try:
+        # a person opening the viewer counts as using the box: it wakes it
+        await asyncio.wait_for(runtime.ensure_up(box), VIEWER_UP_TIMEOUT_S)
+        runtime.touch(box, person=True)
         reader, writer = await runtime.vnc_connect(box)
     except (OSError, ConnectionError, asyncio.TimeoutError) as exc:
+        log.warning("%s: a viewer could not reach the screen: %s [%s]", box.name, exc or type(exc).__name__,
+                    _browser(request))
         return _error(502, f"could not reach the screen of box {box.name}: {exc}")
 
     protocols = ("binary",) if "binary" in request.headers.get("Sec-WebSocket-Protocol", "") else ()
@@ -1245,6 +1274,7 @@ async def vnc_websocket(request: web.Request) -> web.StreamResponse:
 
     await viewer_focus(cfg.focus_minutes)
     renewed = time.monotonic()
+    log.info("%s: a person opened the viewer [%s]", box.name, _browser(request))
 
     async def screen_to_viewer():
         while True:
@@ -1285,6 +1315,7 @@ async def vnc_websocket(request: web.Request) -> web.StreamResponse:
         if box.name not in ws_box.values():
             await viewer_focus(0)  # if somebody is still there over RDP, the idle loop takes it again
         await ws.close()
+        log.info("%s: a viewer closed after %d s", box.name, time.monotonic() - opened)
     return ws
 
 
@@ -1494,6 +1525,7 @@ def setup(app: web.Application) -> None:
         web.get("/api/activity.jsonl", download_activity),
         web.delete("/api/activity", clear_activity),
         web.get(f"/api/boxes/{box}/vnc", vnc_websocket),
+        web.post(f"/api/boxes/{box}/viewer/stuck", viewer_stuck),
         web.get(f"/viewer/{box}", viewer_page),
         web.get("/api/handoff", list_handoffs),
         web.get("/api/handoff/{id:[a-z2-9]{10}}", get_handoff),

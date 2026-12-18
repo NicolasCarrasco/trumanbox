@@ -132,7 +132,8 @@ The person stores values per box ([secrets.md](secrets.md), `trumanbox/vault.py`
   sites (or `any_site`). When a box the client
   reaches has secrets, the `instructions` carry one more line naming them and telling the agent to fill them
   with `box_fill_secret`. Always, secrets or not, they carry the rule never to ask the person to paste a
-  password or ID number into the chat, and to use `box_request_secret` for one that is not stored. With a vault
+  password or ID number into the chat, and to hand them the screen (`box_view {ask: "takeover"}`) for one that
+  is not stored; `box_request_secret` is for a secret the person wants kept. With a vault
   passphrase and the vault locked, `box_secrets` adds `vault_locked: true` and `unlock_url`.
 - `box_request_secret {name, site, note?}`: records a request (`vault.request_secret`, in
   `/data/vault/_requests.json`: box, name, origin, note, time; never a value) and answers `{box, name, site, url,
@@ -140,7 +141,11 @@ The person stores values per box ([secrets.md](secrets.md), `trumanbox/vault.py`
   the form, filled in, behind the panel's login. The message tells the agent to give the person the link and
   never to ask for the value in the chat. Wakes nothing, opens no session; a box token reaches only its boxes.
   A note that holds a stored value is refused.
-- `box_view {ask?, question?, handoff_id?}`: with `ask` (`approve`, `code` or `takeover`) it also records a handoff request
+- `box_view {ask?, question?, handoff_id?, lane?}`: the window put on the screen is the session's, or with
+  `lane` that lane's (without one, when the session has no window of its own, the lane it used last);
+  `box_focus` and the `screen_*` tools take `lane` the same way. While a handoff of the session is pending its
+  hold of the screen does not run out, so the person finds that window on top whenever they open the link.
+  With `ask` (`approve`, `code` or `takeover`) it also records a handoff request
   (`trumanbox/handoff.py`, in `/data/handoff/requests.json`: box, kind, the agent's one line, the page's origin,
   session, time, status) and answers `handoff_id` and `handoff_url`, the page `/h/<id>` behind the panel's login,
   made for a phone. The agent puts that link in its reply to the person. With `handoff_id` it reopens that

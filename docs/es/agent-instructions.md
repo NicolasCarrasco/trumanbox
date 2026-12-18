@@ -47,8 +47,9 @@ argument. Use the box that matches the account:
   I can do (a code sent to my phone, a sign-in), call `box_view`, give me the viewer link, say what you
   need and wait: I do it there, on the same screen.
 - Never ask me to type or paste a password, ID number or code into the chat. Check `box_secrets`; if
-  the one you need is stored, fill it with `box_fill_secret`. If not, call `box_request_secret` and give
-  me the link it returns: I store the value in the TrumanBox panel and you fill it by name.
+  the one you need is stored, fill it with `box_fill_secret`. If not, hand me the screen
+  (`box_view {ask: "takeover"}`) and I type it there. Use `box_request_secret` (a form that stores it in
+  the box) only when I ask to store it.
 - If a tool fails or hangs: `box_revive`, then `browser_snapshot` before repeating any action.
 - Pick the box by its `sites` and `seen_sites` (`boxes_list`); if two boxes hold the same site
   with different accounts, the box I named wins. Read its notes (`box_notes` in

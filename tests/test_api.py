@@ -572,6 +572,24 @@ async def test_vnc_websocket_authenticates_for_the_browser(client, fake, monkeyp
 
 
 @pytest.mark.asyncio
+async def test_a_viewer_that_cannot_connect_leaves_a_trace(client, fake, caplog):
+    """A viewer stuck "connecting" in somebody's phone says so to the server: it is the only record of it."""
+    await do_setup(client)
+    async with await anonymous(client) as anon:
+        assert (await anon.post("/api/boxes/work/viewer/stuck", json={"stage": "screen"})).status == 401
+    r = await client.post("/api/boxes/work/viewer/stuck", json={"stage": "x"}, headers={"Origin": "http://evil.example"})
+    assert r.status == 403
+    assert (await client.post("/api/boxes/nope/viewer/stuck", json={"stage": "screen"})).status == 404
+    with caplog.at_level("WARNING", logger="trumanbox.api"):
+        r = await client.post("/api/boxes/work/viewer/stuck", json={"stage": "screen", "attempt": 2},
+                              headers={"User-Agent": "Phone/1"})
+        assert r.status == 200
+        await client.post("/api/boxes/work/viewer/stuck", json={"stage": "<script>", "attempt": "x"})
+    assert "work: a viewer could not connect (stopped at: screen, attempt 2) [Phone/1]" in caplog.text
+    assert "stopped at: ?, attempt 0" in caplog.text and "<script>" not in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_vnc_websocket_reports_a_screen_that_rejects_us(client, fake, monkeypatch):
     await do_setup(client)
     server, port = await fake_vnc_server("otherpw1")

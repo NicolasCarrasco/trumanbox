@@ -6,6 +6,38 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+### Fixed
+
+- **A viewer that never connects says so.** A connection that hung without failing left the viewer on its
+  spinner over a black screen, for good and with no trace anywhere. The viewer now gives a connection 12 s,
+  tries once more on its own, and then shows what happened with **Reconnect now**, **Open in the browser**
+  (Android) and **Copy the link**. It also tells the server where it stopped (`state`, `novnc` or `screen`),
+  which is logged with the browser's name; the log has a line too when a person opens the viewer, when they
+  leave, and when a viewer is refused or cannot reach the screen.
+- **`box_view` from an agent that works in lanes.** It answered "this session has no window yet" when the page
+  was in a lane, so the agent opened a second window to show. `box_view`, `box_focus` and the `screen_*` tools
+  now take `lane`: the screen stays the session's and the window put on top is that lane's. Without `lane`, a
+  session with no window of its own shows the lane it used last. A lane is no longer ended for being idle
+  while its session waits for the person.
+- **The window the person was asked into stays on top until they answer.** A session that called
+  `box_view {ask}` held the screen for the box's `focus_minutes`; after that, any other session's new window
+  covered the page the person was about to open. The hold now lasts while the request is unanswered, and when
+  the person arrives the screen becomes theirs with that same window kept on top. If they leave before
+  answering (a closed tab, a phone that slept), the screen goes back to the session that waits.
+- **Who has the screen is in the log.** One line each time a box's screen changes hands (which session or
+  person, why, and why it ended), so "the windows stepped on each other" can be read afterwards. The hold of a
+  single `screen_*` call is not logged.
+
+### Changed
+
+- **A password goes on the screen, not through a form.** The instructions sent an agent that needed a password
+  to `box_request_secret`, a panel form that stores it in the box: more steps than typing it once. They now
+  say: hand the person the screen (`box_view` with ask `takeover`) and they type it there; `box_request_secret`
+  only when the person asks to store it or the agent will need it again without them; and `code` is for short
+  one-time codes, never a password.
+- `box_handoff_status` suggests `wait: 90` (it was 120): several clients cut a tool call at exactly 120 s and
+  moved it to the background.
+
 ### Changed
 
 - **`--remote tailscale` serves the panel over HTTPS.** The panel, the viewer and MCP were forwarded as raw TCP,

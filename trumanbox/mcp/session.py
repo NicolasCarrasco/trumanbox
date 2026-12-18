@@ -575,6 +575,22 @@ class Session:
 
     # ------------------------------------------------------------------ windows, focus
 
+    def front(self) -> str | None:
+        """The window to put on the screen for this session: the one of the lane the call names
+        (``windows.VIEW_LANE``); without a lane its own, or, when it has none, the one of the lane used last
+        (a client that works only in lanes still has something to show)."""
+        lane = windows.VIEW_LANE.get()
+        if lane is not None and lane is not self and lane.parent is self and not lane.closed:
+            return lane.filter.front_target()
+        own = self.filter.front_target()
+        if own or self.parent is not None:
+            return own
+        for s in sorted(self.live_lanes().values(), key=lambda x: x.last_used, reverse=True):
+            target = s.filter.front_target()
+            if target:
+                return target
+        return None
+
     async def take_focus(self, seconds: float, reason: str, implicit: bool = False,
                          needs_person: bool = False) -> dict:
         """Take the screen and put this session's window on top.
@@ -582,7 +598,7 @@ class Session:
         The hold of another session's screen_* call lasts seconds, so it is waited for; a person in the
         viewer or an explicit box_focus is not (``focus_held`` at once).
         """
-        target = self.filter.front_target()
+        target = self.front()
         deadline = time.monotonic() + windows.SCREEN_WAIT_SECONDS
         while True:
             try:
@@ -601,7 +617,7 @@ class Session:
     async def show_to_person(self) -> dict | None:
         """``box_view`` while a person holds the screen (viewer, RDP): the screen stays theirs, and this session's
         window is put and kept on top for them. None when the screen is not a person's (take_focus decides)."""
-        target = self.filter.front_target()
+        target = self.front()
         focus = self.state.show_to_person(self.id, target)
         if focus is not None and target:
             await windows.raise_window(self.box.cdp_port, target)
@@ -796,7 +812,8 @@ class Gateway:
     def state(self, box: config.Box) -> BoxState:
         st = self.states.get(box.name)
         if st is None or st.dir != box.state_dir:
-            st = self.states[box.name] = BoxState(box.name, box.state_dir, lambda sid: sid in self.by_id)
+            st = self.states[box.name] = BoxState(box.name, box.state_dir, lambda sid: sid in self.by_id,
+                                                  lambda sid: self._waits(box.name, sid))
         return st
 
     def pacer(self, box: config.Box) -> "_pace.Pacer":
@@ -983,6 +1000,12 @@ class Gateway:
     # them then throws away the page under their fingers.
 
     @staticmethod
+    def _waits(box_name: str, session_id: str) -> bool:
+        """Does this session have a request to the person still unanswered? (``BoxState.waits``)"""
+        h = handoff.of_session(box_name, session_id)
+        return h is not None and h.get("status") == "pending"
+
+    @staticmethod
     def _handoff(s: Session) -> dict | None:
         try:
             return handoff.of_session(s.box.name, s.id)
@@ -993,7 +1016,8 @@ class Gateway:
     def keep_open(self, s: Session) -> str | None:
         """Why this session must not be ended for being idle right now, or None: a handoff of it still
         waits for the person, or a person holds the box's screen (viewer or RDP, renewed by their input)."""
-        h = self._handoff(s)
+        # A lane's windows are its client's: the request the client made may be about a page of the lane.
+        h = self._handoff(s.parent if s.parent is not None else s)
         if h is not None and h.get("status") == "pending":
             return f"its handoff {h.get('id')} waits for the person"
         focus = s.state.focus()

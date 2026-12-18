@@ -384,6 +384,10 @@ export const api = {
     const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
     return `${scheme}//${window.location.host}/api/boxes/${enc(name)}/vnc`;
   },
+  /** Tell the server this viewer could not connect and where it stopped (it is only logged there). */
+  viewerStuck(name, detail) {
+    return request("POST", `/api/boxes/${enc(name)}/viewer/stuck`, detail);
+  },
   viewerPath(name) {
     return `/viewer/${enc(name)}`;
   },
