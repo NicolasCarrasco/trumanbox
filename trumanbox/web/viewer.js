@@ -262,6 +262,26 @@ function scheduleReconnect() {
   }, 1000);
 }
 
+/**
+ * noVNC tests the device's H.264 decoder while it loads (a top-level await in its core/util/browser.js),
+ * and on some phones that test never answers: the import never ends and the screen stays black. A box's
+ * screen never sends H.264, so the decoder is hidden while noVNC loads and the test is skipped.
+ */
+async function loadNovnc() {
+  const decoder = Object.getOwnPropertyDescriptor(window, "VideoDecoder");
+  let hidden = false;
+  try {
+    hidden = Boolean(decoder) && delete window.VideoDecoder;
+  } catch {
+    /* it stays: noVNC runs its test as before */
+  }
+  try {
+    return (await import(NOVNC_RFB)).default;
+  } finally {
+    if (hidden) Object.defineProperty(window, "VideoDecoder", decoder);
+  }
+}
+
 async function connect() {
   dropRfb();
   if (!box) return setPhase("failed", "viewer.overlay.nobox");
@@ -289,7 +309,7 @@ async function connect() {
   v.stage = "novnc";
   if (!v.RFB) {
     try {
-      v.RFB = (await import(NOVNC_RFB)).default;
+      v.RFB = await loadNovnc();
     } catch {
       return setPhase("failed", "viewer.overlay.novnc");
     }

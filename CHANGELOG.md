@@ -8,6 +8,9 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ### Fixed
 
+- **The viewer no longer hangs on phones whose video decoder does not answer.** noVNC tests the device's
+  H.264 decoder while it loads, and where that test never finishes the viewer stayed on a black screen. A
+  box's screen does not use H.264, so the viewer now skips the test.
 - **A viewer that never connects says so.** A connection that hung without failing left the viewer on its
   spinner over a black screen, for good and with no trace anywhere. The viewer now gives a connection 12 s,
   tries once more on its own, and then shows what happened with **Reconnect now**, **Open in the browser**
