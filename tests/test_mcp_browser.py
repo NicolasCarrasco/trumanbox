@@ -828,3 +828,36 @@ async def test_box_view_shows_the_window_of_a_lane_and_keeps_it_on_top_while_it_
     await c.tool("box_focus", {"action": "release"})
     assert not (await a.tool("screen_capture", {"lane": "other"}))["isError"]
     assert (rig.runtime.top_window() or "").startswith("OTHER:")
+
+
+async def test_a_handoff_wait_ends_when_the_persons_page_moves_on(browser_rig, monkeypatch):
+    """The person signs in on the page the agent left and says so in the chat, or just leaves, without tapping
+    Done (seen live: an agent held for minutes on a sign-in that was over). A wait that sees that page settle
+    somewhere else comes back, still pending, and says where, without the query string."""
+    from trumanbox.mcp import tools
+    rig = browser_rig
+    a = await rig.client("agent-a")
+    base = f"http://127.0.0.1:{HTTP_PORT}"
+    await a.tool("browser_navigate", {"url": base + "/login?step=1"})
+    view = await a.tool("box_view", {"ask": "takeover", "question": "Sign in"})
+    assert not view["isError"], view["text"]
+    hid = view["structuredContent"]["handoff_id"]
+    monkeypatch.setattr(tools, "HANDOFF_PAGE_STEP_S", 0.2)
+    monkeypatch.setattr(tools, "HANDOFF_WAIT_STEP_S", 0.2)
+
+    still = (await a.tool("box_handoff_status", {"id": hid, "wait": 1}))["structuredContent"]
+    assert still["status"] == "pending" and "page_moved_to" not in still, "the page is where the agent left it"
+
+    await a.tool("browser_navigate", {"url": base + "/home?session=secret"})  # what the person's sign-in does
+    began = time.monotonic()
+    moved = await a.tool("box_handoff_status", {"id": hid, "wait": 30})
+    data = moved["structuredContent"]
+    assert data["status"] == "pending" and data["page_moved_to"] == base + "/home", moved["text"]
+    assert "secret" not in moved["text"] and time.monotonic() - began < 10
+
+    again = (await a.tool("box_handoff_status", {"id": hid, "wait": 1}))["structuredContent"]
+    assert again["status"] == "pending" and "page_moved_to" not in again, "said once per place"
+
+    handoff.answer(hid, "done")
+    done = (await a.tool("box_handoff_status", {"id": hid, "wait": 1}))["structuredContent"]
+    assert done["status"] == "done" and hid not in tools._handoff_pages

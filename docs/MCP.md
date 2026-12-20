@@ -154,6 +154,8 @@ The person stores values per box ([secrets.md](secrets.md), `trumanbox/vault.py`
   part. See [handoff.md](handoff.md).
 - `box_handoff_status {id, wait?}`: with `wait` (seconds, at most 120) the call holds while the request is
   pending, looking once a second, and answers as soon as it changes; the SSE keep-alive covers the wait.
+  For a `takeover` or a `code` the wait also ends, still `pending`, with `page_moved_to` (origin and path) when
+  the page the person was asked to work in has settled somewhere else: they did the step and did not tap Done.
   `{id, box, kind, text, site, status, note, at, answered_at, message}`, status
   `pending`, `approved`, `denied`, `done` or `expired` (after 30 min). Never a code's value: a code typed on the
   page goes into the box's focused field and is scrubbed from results as `[code]` for 10 minutes. Only the

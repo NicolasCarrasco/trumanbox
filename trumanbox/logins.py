@@ -179,6 +179,45 @@ def read_profile(db: Path) -> list[dict]:
     return out
 
 
+# ---------------------------------------------------------------------- passwords saved in the browser
+
+_password_hosts: dict[str, tuple[tuple, frozenset[str]]] = {}  # box -> (the files as they were, the hosts)
+
+
+def password_hosts(box: Box) -> frozenset[str]:
+    """The hosts the box's browser has a saved password for (``memory.host_of`` form). Only which sites:
+    user names and passwords are never read. From the pinned profile's ``Login Data`` files (the device's and
+    the signed-in account's), read-only; sites the person told the browser never to save for are left out.
+    Empty when it cannot be read."""
+    folder = profiles.folder(box)
+    files = [f for f in (folder / "Login Data", folder / "Login Data For Account") if f.is_file()]
+    try:
+        stamp = tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size) for f in files)
+    except OSError:
+        return frozenset()
+    cached = _password_hosts.get(box.name)
+    if cached is not None and cached[0] == stamp:
+        return cached[1]
+    hosts: set[str] = set()
+    for f in files:
+        try:
+            con = sqlite3.connect(f"file:{f}?mode=ro&immutable=1", uri=True, timeout=2)
+            try:
+                rows = con.execute("SELECT DISTINCT signon_realm FROM logins WHERE blacklisted_by_user = 0").fetchall()
+            finally:
+                con.close()
+        except sqlite3.Error as exc:
+            log.info("%s: could not read which sites have a saved password (%s): %s", box.name, f.name, exc)
+            continue
+        for (realm,) in rows:
+            host = memory.host_of(realm) if isinstance(realm, str) and realm.startswith("http") else None
+            if host:
+                hosts.add(host)
+    found = frozenset(hosts)
+    _password_hosts[box.name] = (stamp, found)
+    return found
+
+
 async def read_browser(port: int) -> list[dict]:
     """Every cookie of a running browser, over CDP. Raises BoxError when it does not answer."""
     from .mcp.windows import Cdp  # here: the gateway is optional for the rest of the daemon

@@ -40,6 +40,19 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   one-time codes, never a password.
 - `box_handoff_status` suggests `wait: 90` (it was 120): several clients cut a tool call at exactly 120 s and
   moved it to the background.
+- **A wait for the person ends when their page moves on.** People sign in and tell the agent in the chat, or
+  just leave, without tapping **Done**: the agent stayed in `box_handoff_status {wait}` until its seconds ran
+  out, again and again. For a `takeover` or a `code`, the wait now watches the page the person was asked to
+  work in and comes back, still `pending`, with `page_moved_to` (origin and path, no query string) once that
+  page has settled somewhere else; the agent looks and goes on, or waits again.
+- **An agent is told when the browser has a saved password for a site.** An empty sign-in form reads the same
+  whether or not the box's browser has a password for it, so agents probed the form or sent for the person.
+  The first time a session opens such a site, the result says so. Only which sites: user names and passwords
+  are never read.
+- **Less waiting for nothing.** The instructions and `browser_wait_for` now say that `browser_navigate` and
+  `browser_click` already wait for the page, so a pause of a fixed number of seconds after them is wasted
+  (measured in a real session: 18 such pauses, two and a half minutes), and that a task with several sign-ins
+  should ask the person for all of theirs in one message.
 
 ### Changed
 

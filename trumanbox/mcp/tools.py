@@ -53,7 +53,9 @@ tools you have (browser_*, and screen_* for a real mouse and keyboard). If you a
 something only the person can do (a code sent to their phone, a decision), call box_view, give them the \
 link, say what you need and wait. A password the person has to type is that case too: box_view with ask \
 "takeover" and they type it on the box's screen; never the chat.
-- Passwords saved in the browser fill in on their login page: just sign in. Its password manager is closed to you.
+- Passwords saved in the browser fill in on their login page: just sign in (a result tells you when the \
+site you opened has one). Its password manager is closed to you.
+{work_rules}
 - If a browser_* tool fails or hangs: box_revive, then look with browser_snapshot before repeating an \
 action. If the page cannot be driven through the DOM (native dialog, canvas, browser UI), use \
 screen_capture and screen_click / screen_type / screen_key / screen_scroll.
@@ -64,6 +66,13 @@ wakes it (that call takes a few seconds longer).
 - When you finish, call box_release: it closes your windows and keeps the logins.
 - Errors are JSON with a stable "code".
 - Autonomy of this box: {autonomy}. {rule}"""
+
+# The two habits that cost agents most time in a box, seen in real sessions: pausing a fixed number of
+# seconds after every action, and finding out one at a time which sign-ins need the person.
+_WORK_RULES = ("- No fixed pauses after browser_navigate or browser_click: they wait for the page; else "
+               "browser_wait_for a text.\n"
+               "- Several sign-ins in a task: check them all first and ask the person for all of theirs in one "
+               "message.")
 
 AUTONOMY_RULES = {
     "ask": "Before you send, pay, publish or delete anything on the person's accounts, say exactly what "
@@ -81,7 +90,7 @@ def autonomy_rule(box: config.Box) -> str:
 def instructions(box: config.Box) -> str:
     """The server instructions a client reads on connecting, for this box's autonomy setting."""
     autonomy = box.autonomy if box.autonomy in AUTONOMY_RULES else "ask"
-    return (_INSTRUCTIONS.format(autonomy=autonomy, rule=AUTONOMY_RULES[autonomy])
+    return (_INSTRUCTIONS.format(autonomy=autonomy, rule=AUTONOMY_RULES[autonomy], work_rules=_WORK_RULES)
             + "\n" + link_rule() + "\n" + _box_memory_rules(box) + _secrets_rule([box]) + "\n\n"
             + pace.section([box], single=True))
 
@@ -260,6 +269,7 @@ def _tool(name: str, description: str, schema: dict, read_only: bool = False) ->
 
 HANDOFF_WAIT_MAX = 120     # seconds box_handoff_status may hold a call waiting for the person
 HANDOFF_WAIT_STEP_S = 1.0  # how often it looks while it waits
+HANDOFF_PAGE_STEP_S = 2.0  # how often a wait looks at the page the person was asked to work in
 
 OWN_TOOLS = [
     _tool("box_info",
@@ -305,7 +315,9 @@ OWN_TOOLS = [
           "The person's answer to a box_view handoff: status pending, approved, denied, done or expired, "
           "and their note if they wrote one. Never a code's value. With wait, the call itself waits up to "
           "that many seconds for the answer, so you do not have to ask again and again; a request expires "
-          "after 30 min.",
+          "after 30 min. A wait also ends early, still pending, with page_moved_to when the page the person "
+          "works in has moved on (they signed in and did not tap Done): look, and go on if what you asked "
+          "for is there.",
           {"type": "object", "additionalProperties": False, "required": ["id"], "properties": {
               "id": {"type": "string", "description": "handoff_id from box_view."},
               "wait": {"type": "integer", "minimum": 0, "maximum": HANDOFF_WAIT_MAX,
@@ -459,6 +471,8 @@ _LEAN_NOTES = {
                         "the whole page; changes: true for a diff against your last snapshot.",
     "browser_take_screenshot": " TrumanBox: a 1280 px JPEG by default (quality: low, normal, high). To see one "
                                "part, pass target (an element ref) or region: cheaper and sharper.",
+    "browser_wait_for": " TrumanBox: browser_navigate and browser_click already wait for the page to load. Wait "
+                        "for a text (text, textGone) rather than for a number of seconds.",
 }
 _annotated: tuple[int, list[dict]] | None = None
 
@@ -475,8 +489,9 @@ def annotate(playwright_tools: list[dict]) -> list[dict]:
         schema = tool.get("inputSchema")
         if not isinstance(schema, dict):
             schema = tool["inputSchema"] = {"type": "object"}
-        if tool.get("name") in _LEAN_ARGS:
+        if tool.get("name") in _LEAN_NOTES:
             tool["description"] = (tool.get("description") or "").rstrip() + _LEAN_NOTES[tool["name"]]
+        if tool.get("name") in _LEAN_ARGS:
             schema.setdefault("properties", {}).update(copy.deepcopy(_LEAN_ARGS[tool["name"]]))
         if str(tool.get("name", "")).startswith("browser_"):
             schema.setdefault("properties", {})["lane"] = LANE_ARG
@@ -872,6 +887,8 @@ async def _box_view(s: "Session", args: dict) -> dict:
         else:
             item = handoff.create(s.box.name, ask, args.get("question") or "", site=_page_origin(s),
                                   who=s.who, session=s.id)
+        if item["kind"] != "approve":
+            await _watch_handoff_page(s.box, item["id"], focus.get("target"))
         link = handoff_url(cfg, item["id"])
         data.update(handoff_id=item["id"], handoff_url=link, message=(
             (f"Same link as before: the page the person has open now shows this part. Tell them in one line. "
@@ -896,6 +913,43 @@ def _page_origin(s: "Session") -> str:
     return f"{parts.scheme}://{parts.netloc}" if parts and parts.scheme in ("http", "https") and parts.netloc else ""
 
 
+# The page a person was asked to work in, per pending handoff: {"target", "place"}, in memory only. People
+# sign in and tell the agent in the chat, or just leave, without tapping Done: a wait that sees the page move
+# on comes back and says so instead of holding the agent until its seconds run out.
+_handoff_pages: dict[str, dict] = {}
+
+
+def _place(url: object) -> str:
+    """Where a page is, without what may be secret: origin and path, plus a fragment that is a route (#/home).
+    "" for anything that is not a web page."""
+    parts = urlsplit(url) if isinstance(url, str) else None
+    if not parts or parts.scheme not in ("http", "https") or not parts.netloc:
+        return ""
+    route = parts.fragment.split("?", 1)[0]
+    return (f"{parts.scheme}://{parts.netloc}{parts.path}" + (f"#{route}" if route.startswith(("/", "!/")) else ""))[:200]
+
+
+async def _tab_place(box: config.Box, target: str) -> str | None:
+    """``_place`` of a tab of the box's browser; None when the browser or the tab is not there."""
+    try:
+        async with windows.Cdp(box.cdp_port, timeout=3) as cdp:
+            for t in await cdp.pages():
+                if t.get("targetId") == target:
+                    return _place(t.get("url"))
+    except Exception:  # noqa: BLE001 - only a help for the wait
+        return None
+    return None
+
+
+async def _watch_handoff_page(box: config.Box, handoff_id: str, target: str | None) -> None:
+    for hid in [h for h in _handoff_pages if (handoff.get(h) or {}).get("status") != "pending"]:
+        del _handoff_pages[hid]
+    if not target:
+        _handoff_pages.pop(handoff_id, None)
+        return
+    _handoff_pages[handoff_id] = {"target": target, "place": await _tab_place(box, target) or ""}
+
+
 def handoff_url(cfg: config.Config, handoff_id: str) -> str:
     return f"{cfg.public_url.rstrip('/')}/h/{handoff_id}"
 
@@ -913,11 +967,32 @@ async def handoff_status(box: config.Box, args: dict) -> dict:
         raise BoxError("invalid_arguments", f"wait is a number of seconds, 0 to {HANDOFF_WAIT_MAX}.",
                        tool="box_handoff_status")
     deadline = time.monotonic() + min(float(wait), HANDOFF_WAIT_MAX)
+    watch, moved, look_at = _handoff_pages.get(hid), None, 0.0
     while item.get("status") == "pending" and time.monotonic() < deadline:
+        if watch is not None and time.monotonic() >= look_at:
+            look_at = time.monotonic() + HANDOFF_PAGE_STEP_S
+            place = await _tab_place(box, watch["target"])
+            if place and place != watch["place"]:
+                if place == watch.get("seen"):  # the same on two looks: not a redirect on its way somewhere
+                    watch["place"], moved = place, place
+                    watch.pop("seen", None)
+                    break
+                watch["seen"] = place
+            else:
+                watch.pop("seen", None)
         await asyncio.sleep(min(HANDOFF_WAIT_STEP_S, max(0.0, deadline - time.monotonic())))
         item = handoff.get(hid) or item
+    if item.get("status") != "pending":
+        _handoff_pages.pop(hid, None)
+        moved = None
     data = handoff.public(item)
-    data["message"] = {
+    if moved:
+        data["page_moved_to"] = moved
+    data["message"] = (
+        f"The person has not said they are done, but the page they work in moved to {moved}. Look with "
+        f"browser_snapshot: if what you asked for is there, go on (box_focus release); if they are halfway "
+        f"(another step, a code), call again with wait: 90."
+    ) if moved else {
         "pending": "The person has not answered yet. Call again with wait: 90; do not repeat the request.",
         "approved": "Approved: go ahead with what you asked.",
         "denied": "Denied: do not do it. Tell the person what you will do instead, or stop.",
@@ -1855,6 +1930,22 @@ def _site_notes(session: "Session", result: dict, urls: list[str]) -> None:
             _add_text(result, f"Site note for {site} (box memory, written by the person or an earlier agent):\n{text}")
 
 
+def _saved_password_note(session: "Session", result: dict, urls: list[str]) -> None:
+    """The first time a session lands on a site the box's browser has a saved password for, say so: an agent
+    that cannot tell reads an empty form as "nothing saved" and sends for the person, or probes the form."""
+    hosts = [h for h in dict.fromkeys(memory.host_of(u) for u in urls if isinstance(u, str)) if h]
+    if not hosts:
+        return
+    saved = logins.password_hosts(session.box)
+    shown = session.__dict__.setdefault("password_hosts_shown", set())
+    for host in hosts:
+        if host in saved and host not in shown:
+            shown.add(host)
+            _add_text(result, f"TrumanBox: this box's browser has a saved password for {host} (you never see "
+                              f"it). It fills on the sign-in form; if the form stays empty, a real click on "
+                              f"it (screen_click) makes the browser fill or offer it.")
+
+
 def _note_page_site(session: "Session", name: str, args: dict, result: dict) -> None:
     """Remember the site of the page the session is on, for pacing browser_navigate_back. Never fails."""
     try:
@@ -1880,6 +1971,7 @@ def _after_browser(session: "Session", name: str, args: dict, result: dict) -> d
         for url in urls:
             memory.record_visit(session.box, url)
         _site_notes(session, result, urls)
+        _saved_password_note(session, result, urls)
         mine = len(session.windows())
         if name == "browser_tabs":
             _add_text(result, f"Your tabs in box '{session.box.name}': {mine}. Other sessions' tabs are not "
@@ -1923,7 +2015,9 @@ focus_held means somebody is holding it: keep working with browser_*, or try aga
 - The person signs in through the box's viewer_url (boxes_list, box_info). Logins, verification steps \
 and captchas are part of the work: use browser_*, and screen_* for a real mouse and keyboard. If stuck or you \
 need a code or decision only the person has, call box_view, give them the link, say what you \
-need and wait. Browser-saved passwords fill on their login page; the password manager is closed to you.
+need and wait. Browser-saved passwords fill on their login page (a result tells you when the \
+site you opened has one); the password manager is closed to you.
+{work_rules}
 - If a browser_* tool fails or hangs: box_revive, then look with browser_snapshot before repeating an \
 action.
 - A box nobody uses is asleep (so is a new one until its first use): logins and open pages are kept and \
@@ -1967,7 +2061,7 @@ def hub_instructions(cfg: config.Config, scope: frozenset | None = None) -> str:
             f"{b.name} ({b.purpose or 'no purpose set'}, autonomy {b.autonomy}{_memory_listing(b)})"
             for b in boxes) + ". "
             if boxes else "None of the boxes this connection's token was made for exists right now. ")
-        return (_HUB_INSTRUCTIONS.format(boxes=_MEMORY_RULES_HUB + listing + _SCOPED_NOTE)
+        return (_HUB_INSTRUCTIONS.format(boxes=_MEMORY_RULES_HUB + listing + _SCOPED_NOTE, work_rules=_WORK_RULES)
                 + "\n" + link_rule() + _secrets_rule(boxes) + "\n\n" + pace.section(boxes))
     if not boxes:
         listing = ("There are no boxes yet: call box_create (name, purpose) to make the first one. Until then "
@@ -1977,7 +2071,7 @@ def hub_instructions(cfg: config.Config, scope: frozenset | None = None) -> str:
         listing = _MEMORY_RULES_HUB + "Boxes right now (boxes_list has the current state): " + "; ".join(
             f"{b.name} ({b.purpose or 'no purpose set'}, autonomy {b.autonomy}{_memory_listing(b)})"
             for b in boxes) + "."
-    return (_HUB_INSTRUCTIONS.format(boxes=listing) + "\n" + link_rule() + _secrets_rule(boxes) + "\n\n"
+    return (_HUB_INSTRUCTIONS.format(boxes=listing, work_rules=_WORK_RULES) + "\n" + link_rule() + _secrets_rule(boxes) + "\n\n"
             + pace.section(boxes))
 
 
