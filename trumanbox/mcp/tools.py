@@ -1942,8 +1942,9 @@ def _saved_password_note(session: "Session", result: dict, urls: list[str]) -> N
         if host in saved and host not in shown:
             shown.add(host)
             _add_text(result, f"TrumanBox: this box's browser has a saved password for {host} (you never see "
-                              f"it). It fills on the sign-in form; if the form stays empty, a real click on "
-                              f"it (screen_click) makes the browser fill or offer it.")
+                              f"it). If the sign-in form stays empty, the browser is waiting to be asked: "
+                              f"screen_click the user field, screen_capture, and screen_click the suggestion "
+                              f"that drops down under it.")
 
 
 def _note_page_site(session: "Session", name: str, args: dict, result: dict) -> None:
