@@ -6,6 +6,75 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-21
+
+### Fixed
+
+- **The viewer no longer hangs on phones whose video decoder does not answer.** noVNC tests the device's
+  H.264 decoder while it loads, and where that test never finishes the viewer stayed on a black screen. A
+  box's screen does not use H.264, so the viewer now skips the test.
+- **A viewer that never connects says so.** A connection that hung without failing left the viewer on its
+  spinner over a black screen, for good and with no trace anywhere. The viewer now gives a connection 12 s,
+  tries once more on its own, and then shows what happened with **Reconnect now**, **Open in the browser**
+  (Android) and **Copy the link**. It also tells the server where it stopped (`state`, `novnc` or `screen`),
+  which is logged with the browser's name; the log has a line too when a person opens the viewer, when they
+  leave, and when a viewer is refused or cannot reach the screen.
+- **`box_view` from an agent that works in lanes.** It answered "this session has no window yet" when the page
+  was in a lane, so the agent opened a second window to show. `box_view`, `box_focus` and the `screen_*` tools
+  now take `lane`: the screen stays the session's and the window put on top is that lane's. Without `lane`, a
+  session with no window of its own shows the lane it used last. A lane is no longer ended for being idle
+  while its session waits for the person.
+- **The window the person was asked into stays on top until they answer.** A session that called
+  `box_view {ask}` held the screen for the box's `focus_minutes`; after that, any other session's new window
+  covered the page the person was about to open. The hold now lasts while the request is unanswered, and when
+  the person arrives the screen becomes theirs with that same window kept on top. If they leave before
+  answering (a closed tab, a phone that slept), the screen goes back to the session that waits.
+- **Who has the screen is in the log.** One line each time a box's screen changes hands (which session or
+  person, why, and why it ended), so "the windows stepped on each other" can be read afterwards. The hold of a
+  single `screen_*` call is not logged.
+
+### Changed
+
+- **A password goes on the screen, not through a form.** The instructions sent an agent that needed a password
+  to `box_request_secret`, a panel form that stores it in the box: more steps than typing it once. They now
+  say: hand the person the screen (`box_view` with ask `takeover`) and they type it there; `box_request_secret`
+  only when the person asks to store it or the agent will need it again without them; and `code` is for short
+  one-time codes, never a password.
+- `box_handoff_status` suggests `wait: 90` (it was 120): several clients cut a tool call at exactly 120 s and
+  moved it to the background.
+- **A wait for the person ends when their page moves on.** People sign in and tell the agent in the chat, or
+  just leave, without tapping **Done**: the agent stayed in `box_handoff_status {wait}` until its seconds ran
+  out, again and again. For a `takeover` or a `code`, the wait now watches the page the person was asked to
+  work in and comes back, still `pending`, with `page_moved_to` (origin and path, no query string) once that
+  page has settled somewhere else; the agent looks and goes on, or waits again.
+- **An agent is told when the browser has a saved password for a site.** An empty sign-in form reads the same
+  whether or not the box's browser has a password for it, so agents probed the form or sent for the person.
+  The first time a session opens such a site, the result says so. Only which sites: user names and passwords
+  are never read.
+- **Less waiting for nothing.** The instructions and `browser_wait_for` now say that `browser_navigate` and
+  `browser_click` already wait for the page, so a pause of a fixed number of seconds after them is wasted
+  (measured in a real session: 18 such pauses, two and a half minutes), and that a task with several sign-ins
+  should ask the person for all of theirs in one message.
+- **`--remote tailscale` serves the panel over HTTPS.** The panel, the viewer and MCP were forwarded as raw TCP,
+  so their address started with `http://`. Tailscale encrypts that traffic between devices, but some browsers
+  refuse a plain `http` address on a private name (the one inside the Claude desktop app answered
+  `ERR_BLOCKED_BY_CLIENT`) and others warn. When the tailnet issues a certificate for the machine's MagicDNS
+  name (HTTPS Certificates on in its DNS settings), the installer now runs `tailscale serve --https` for the
+  panel port and sets `TRUMANBOX_PUBLIC_SCHEME=https`, so every link and command reads
+  `https://<machine>.<tailnet>.ts.net:6900`. Without a certificate it keeps the TCP forward. RDP stays raw TCP.
+  Running the installer again with `--remote tailscale` switches an existing install, replacing its own TCP
+  forward (and back, if HTTPS is turned off); `--uninstall` removes either kind, and only its own.
+
+### Added
+
+- **Every agent of a box, not only the one on top.** A box has one screen, so its picture in the panel and on the
+  Wall only showed the window on top: when two agents worked in the same box, the other one worked out of sight.
+  When a box has two or more sessions with a window, its card and its Wall tile now show one small picture per
+  session under the screen, labeled with the client, whether it is working and whether it has the screen. The
+  pictures are captured from Chromium (the tab each session used last), so they show a window that sits under
+  another one or under a person in the viewer, and they raise nothing. They refresh every 4 seconds while the
+  panel is open. New route for the panel only: `GET /api/boxes/<box>/sessions/<id>/screenshot.jpg`.
+
 ## [0.3.1] - 2026-12-14
 
 ### Added
@@ -517,6 +586,7 @@ The first public version.
 - Chromium's sandbox is off under Docker's default seccomp profile (plain `docker run`).
 - RDP passwords are 8 characters (VNC authentication).
 
-[Unreleased]: https://github.com/NicolasCarrasco/trumanbox/compare/v0.3.1...main
+[Unreleased]: https://github.com/NicolasCarrasco/trumanbox/compare/v0.3.2...main
+[0.3.2]: https://github.com/NicolasCarrasco/trumanbox/releases/tag/v0.3.2
 [0.3.1]: https://github.com/NicolasCarrasco/trumanbox/releases/tag/v0.3.1
 [0.3.0]: https://github.com/NicolasCarrasco/trumanbox/releases/tag/v0.3.0

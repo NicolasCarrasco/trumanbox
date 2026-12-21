@@ -34,6 +34,7 @@ log = logging.getLogger("trumanbox.api")
 
 VERSION = __version__
 COOKIE = "trumanbox_session"
+VIEWER_UP_TIMEOUT_S = 60  # the longest a viewer waits for its box to wake before it is told it failed
 WEB_DIR = Path(__file__).parent / "web"
 MAX_BOXES = int(os.environ.get("TRUMANBOX_MAX_BOXES", "10"))  # the image publishes RDP ports 3390-3399
 # Where the project is published: github.com/<REPO>, and the image at ghcr.io/<lowercase REPO>.
@@ -732,6 +733,8 @@ async def reset_box(box: Box) -> list[str]:
             log.exception("mcp.box_reset(%s) failed", box.name)
     for key in [k for k in _shots if k[0] == box.name]:
         _shots.pop(key, None)
+    for key in [k for k in _session_shots if k[0] == box.name]:
+        _session_shots.pop(key, None)
     kept = memory.load(box)  # the person's notes and sites say what the box is for: they survive the wipe
     await runtime.reset(box)
     memory.save(box, kept)
@@ -839,6 +842,41 @@ async def screenshot(request: web.Request) -> web.Response:
             _shots.clear()
         _shots[(box.name, width)] = (time.monotonic(), png)
     return web.Response(body=png, content_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+_session_shots: dict[tuple[str, str, int], tuple[float, bytes]] = {}
+SESSION_SHOT_TTL = 2.0  # seconds: several panels asking for the same session's thumbnail share one capture
+
+
+async def session_screenshot(request: web.Request) -> web.Response:
+    """A JPEG of the tab an MCP session worked in last, captured from Chromium and not from the screen: it
+    works while another window (or a person) has the box's screen, and it raises nothing. The person only
+    (panel cookie): it is how the panel shows every agent of a box, not only the one on top."""
+    _need(request)
+    box = _box(request, config.load())
+    sid = request.match_info["sid"]
+    try:
+        width = int(request.query.get("w", "0") or 0)
+    except ValueError:
+        return _error(400, "w is a number of pixels")
+    width = max(120, min(width or 480, 1600))
+    key = (box.name, sid, width)
+    cached = _session_shots.get(key)
+    if cached and time.monotonic() - cached[0] < SESSION_SHOT_TTL:
+        return web.Response(body=cached[1], content_type="image/jpeg", headers={"Cache-Control": "no-store"})
+    mcp = _mcp()
+    tab = mcp.session_tab(box.name, sid) if mcp is not None and hasattr(mcp, "session_tab") else None
+    if not tab:
+        return _error(404, f"session {sid} has no window in box {box.name}", code="no_window")
+    from .mcp import windows
+    try:
+        jpeg, _ = await windows.capture(box.cdp_port, tab, edge=width, jpeg=70)
+    except windows.BoxError as exc:
+        return _error(409, exc.message, code=exc.code)
+    if len(_session_shots) > 64:
+        _session_shots.clear()
+    _session_shots[key] = (time.monotonic(), jpeg)
+    return web.Response(body=jpeg, content_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 async def box_secrets_route(request: web.Request) -> web.Response:
@@ -1184,15 +1222,43 @@ class _WsReader:
         return data
 
 
-async def vnc_websocket(request: web.Request) -> web.StreamResponse:
+def _browser(request: web.Request) -> str:
+    """The client's browser in a few words, for the log (never trusted for anything)."""
+    return " ".join(request.headers.get("User-Agent", "?").split())[:160]
+
+
+async def viewer_stuck(request: web.Request) -> web.Response:
+    """``POST /api/boxes/<box>/viewer/stuck`` ``{stage, attempt}``: a viewer page says it could not connect and
+    where it stopped (``state``, ``novnc`` or ``screen``). Only logged: it is how a hang that happened in
+    somebody's phone can be read afterwards."""
     _need(request, mutate=True)
+    box = _box(request, config.load())
+    body = await _body(request)
+    stage = body.get("stage") if body.get("stage") in ("state", "novnc", "screen") else "?"
+    attempt = body.get("attempt") if isinstance(body.get("attempt"), int) else 0
+    log.warning("%s: a viewer could not connect (stopped at: %s, attempt %s) [%s]", box.name, stage, attempt,
+                _browser(request))
+    return _json({"ok": True})
+
+
+async def vnc_websocket(request: web.Request) -> web.StreamResponse:
+    try:
+        _need(request, mutate=True)
+    except web.HTTPException as exc:
+        log.warning("viewer of %s refused (%s; origin %s, host %s) [%s]", request.match_info.get("box"),
+                    exc.status, request.headers.get("Origin"), request.headers.get("Host"), _browser(request))
+        raise
     cfg = config.load()
     box = _box(request, cfg)
-    await runtime.ensure_up(box)  # a person opening the viewer counts as using the box: it wakes it
-    runtime.touch(box, person=True)
+    opened = time.monotonic()
     try:
+        # a person opening the viewer counts as using the box: it wakes it
+        await asyncio.wait_for(runtime.ensure_up(box), VIEWER_UP_TIMEOUT_S)
+        runtime.touch(box, person=True)
         reader, writer = await runtime.vnc_connect(box)
     except (OSError, ConnectionError, asyncio.TimeoutError) as exc:
+        log.warning("%s: a viewer could not reach the screen: %s [%s]", box.name, exc or type(exc).__name__,
+                    _browser(request))
         return _error(502, f"could not reach the screen of box {box.name}: {exc}")
 
     protocols = ("binary",) if "binary" in request.headers.get("Sec-WebSocket-Protocol", "") else ()
@@ -1208,6 +1274,7 @@ async def vnc_websocket(request: web.Request) -> web.StreamResponse:
 
     await viewer_focus(cfg.focus_minutes)
     renewed = time.monotonic()
+    log.info("%s: a person opened the viewer [%s]", box.name, _browser(request))
 
     async def screen_to_viewer():
         while True:
@@ -1248,6 +1315,7 @@ async def vnc_websocket(request: web.Request) -> web.StreamResponse:
         if box.name not in ws_box.values():
             await viewer_focus(0)  # if somebody is still there over RDP, the idle loop takes it again
         await ws.close()
+        log.info("%s: a viewer closed after %d s", box.name, time.monotonic() - opened)
     return ws
 
 
@@ -1434,6 +1502,7 @@ def setup(app: web.Application) -> None:
         web.post("/api/tokens", create_token),
         web.delete("/api/tokens/{id:[0-9a-f]{8}}", revoke_token),
         web.get(f"/api/boxes/{box}/screenshot.png", screenshot),
+        web.get(f"/api/boxes/{box}/sessions/{{sid:[0-9a-f]{{8}}}}/screenshot.jpg", session_screenshot),
         web.get(f"/api/boxes/{box}/secrets", box_secrets_route),
         web.get(f"/api/boxes/{box}/vault", list_vault),
         web.get(f"/api/boxes/{box}/events", box_events),
@@ -1456,6 +1525,7 @@ def setup(app: web.Application) -> None:
         web.get("/api/activity.jsonl", download_activity),
         web.delete("/api/activity", clear_activity),
         web.get(f"/api/boxes/{box}/vnc", vnc_websocket),
+        web.post(f"/api/boxes/{box}/viewer/stuck", viewer_stuck),
         web.get(f"/viewer/{box}", viewer_page),
         web.get("/api/handoff", list_handoffs),
         web.get("/api/handoff/{id:[a-z2-9]{10}}", get_handoff),

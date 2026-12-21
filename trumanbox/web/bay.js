@@ -11,6 +11,7 @@ function askHelp(key) {
 import { openConnectSheet, clientTabs } from "./connect.js";
 import { openVaultDialog, openUnlockDialog, openEventsDialog, alertText } from "./vault.js";
 import { starNudge } from "./feedback.js";
+import { sessionStrip } from "./sessionshots.js";
 
 const STATE_EVERY_MS = 3000;
 const SHOT_EVERY_MS = 2000;
@@ -111,8 +112,10 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
     const screen = h("a", { class: "screen", href: api.viewerPath(name) }, off, live, badge);
     const bar = h("header", { class: "card-bar" });
     const info = h("div", { class: "card-info" });
-    const el = h("article", { class: "box-card" }, bar, screen, info);
-    const card = { el, name, box: null, key: "", img: null, shotBusy: false, shotFailed: false, badgeKey: "" };
+    // every agent of the box, not only the one whose window is on top of the screen
+    const strip = sessionStrip({ name, onUnauthed });
+    const el = h("article", { class: "box-card" }, bar, screen, strip.el, info);
+    const card = { el, name, box: null, key: "", img: null, shotBusy: false, shotFailed: false, badgeKey: "", strip };
 
     /** Puts an already decoded image on the screen; the previous one stays under it until the fade ends. */
     function setThumb(next, fade) {
@@ -464,6 +467,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
       el.classList.toggle("needs-person", live && Boolean(focus) && focus.needsPerson);
       el.classList.toggle("is-working", live && box.sessions.some(isWorking));
       paintScreen();
+      strip.update(box);
       const key = JSON.stringify([box, requestsOf(name), (state.handoffs || []).filter((r) => r.box === name), pending[name] || "", box.sessions.map(isWorking), Math.floor(Date.now() / 60000)]);
       if (force || key !== card.key) {
         card.key = key;
@@ -478,6 +482,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
     }
 
     card.shot = async () => {
+      strip.tick();
       const box = card.box;
       if (card.shotBusy || !box || !box.status.display || box.health === "asleep") return;
       card.shotBusy = true;
@@ -574,6 +579,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
       gridKey = key;
       for (const name of [...cards.keys()]) {
         if (!names.includes(name)) {
+          cards.get(name)?.strip.destroy();
           cards.delete(name);
           delete pending[name];
           const url = thumbs.get(name);
@@ -582,7 +588,10 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
           secretsCache.delete(name);
         }
       }
-      if (force) cards.clear();
+      if (force) {
+        for (const card of cards.values()) card.strip.destroy();
+        cards.clear();
+      }
       for (const name of names) if (!cards.has(name)) cards.set(name, createCard(name));
       clear(grid);
       grid.classList.toggle("is-empty", names.length === 0);
@@ -1245,6 +1254,7 @@ export function mountBay(main, { state: firstState, onUnauthed }) {
       document.querySelectorAll("dialog[open]").forEach((d) => d.close());
       for (const url of thumbs.values()) URL.revokeObjectURL(url);
       thumbs.clear();
+      for (const card of cards.values()) card.strip.destroy();
       secretsCache.clear();
     },
   };

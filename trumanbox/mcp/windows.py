@@ -22,7 +22,9 @@ import asyncio
 import base64
 import contextlib
 import itertools
+import contextvars
 import json
+import logging
 import math
 import os
 import time
@@ -38,6 +40,15 @@ SCREEN_FOCUS_SECONDS = int(os.environ.get("TRUMANBOX_SCREEN_FOCUS_SECONDS", "120
 SCREEN_GRACE_SECONDS = float(os.environ.get("TRUMANBOX_SCREEN_GRACE_SECONDS", "5"))
 # ...and another session's screen_* call waits this long for such a hold to end before giving up.
 SCREEN_WAIT_SECONDS = float(os.environ.get("TRUMANBOX_SCREEN_WAIT_SECONDS", "20"))
+# A session whose request to the person is unanswered keeps the screen; its hold is renewed by this much.
+WAITING_HOLD_SECONDS = 60
+
+
+log = logging.getLogger("trumanbox.mcp")
+
+# The lane whose window a box_view, box_focus or screen_* call is about (tools.call sets it for the length of
+# the call): the screen stays the client session's, the window put on top is that lane's.
+VIEW_LANE: contextvars.ContextVar = contextvars.ContextVar("trumanbox_view_lane", default=None)
 
 
 class BoxError(Exception):
@@ -67,10 +78,12 @@ def _read_json(path: Path) -> Any:
 class BoxState:
     """Registry, focus and exclusive lock of one box."""
 
-    def __init__(self, name: str, state_dir: Path, is_live: Callable[[str], bool] = lambda sid: True):
+    def __init__(self, name: str, state_dir: Path, is_live: Callable[[str], bool] = lambda sid: True,
+                 waits: Callable[[str], bool] = lambda sid: False):
         self.name = name
         self.dir = Path(state_dir)
         self.is_live = is_live  # is this session id still an open MCP session?
+        self.waits = waits      # does this session have a request to the person (a handoff) still unanswered?
         self.windows: dict[str, dict] = {}  # target id -> {"session", "since"}
         self._focus: dict | None = None
         self._lock: dict | None = None
@@ -154,11 +167,46 @@ class BoxState:
         f = self._focus
         if not f:
             return None
-        if time.time() > f.get("until", 0) or (f.get("session") and not self.is_live(f["session"])):
+        gone = bool(f.get("session")) and not self.is_live(f["session"])
+        if not gone and time.time() > f.get("until", 0):
+            # A session that asked for the person keeps the screen while its request is unanswered: the
+            # person may open the link minutes later, and must find that window, not another agent's.
+            if f.get("session") and f.get("needs_person") and self._waits(f["session"]):
+                f["until"] = time.time() + WAITING_HOLD_SECONDS
+                self._save("focus.json", f)
+                return f
+            gone = True
+        if gone:
+            self._note(f, None, "its session ended" if f.get("session") and not self.is_live(f["session"])
+                       else "time ran out")
             self._focus = None
             self._save("focus.json", None)
             return None
         return f
+
+    def _waits(self, session_id: str) -> bool:
+        try:
+            return bool(self.waits(session_id))
+        except Exception:  # noqa: BLE001 - bookkeeping must never take the screen away from everybody
+            log.exception("%s: could not tell whether session %s waits for the person", self.name, session_id)
+            return False
+
+    def _note(self, old: dict | None, new: dict | None, why: str = "") -> None:
+        """One log line when the screen changes hands: who had it, who has it now and why. The hold of a single
+        screen_* call comes and goes all the time, so that one is logged for debugging only."""
+        def holder(f: dict | None) -> str:
+            if not f:
+                return "nobody"
+            return (f.get("who") or f"session {f['session']}") if f.get("session") else \
+                f"a person ({f.get('who') or 'viewer'})"
+        if old and new and old.get("session") == new.get("session") and \
+                bool(old.get("needs_person")) == bool(new.get("needs_person")) and \
+                bool(old.get("implicit")) == bool(new.get("implicit")):
+            return  # the same holder renewing its hold
+        quiet = (new or old or {}).get("implicit") and not (old and new)
+        log.log(logging.DEBUG if quiet else logging.INFO, "%s: screen: %s -> %s%s%s", self.name, holder(old),
+                holder(new), f" ({new.get('reason')}" + (", waits for the person)" if new.get("needs_person") else ")")
+                if new else "", f" [{why}]" if why else "")
 
     def focus_of_other(self, session_id: str | None) -> dict | None:
         """The focus if somebody else holds it; None if it is free or mine."""
@@ -197,7 +245,10 @@ class BoxState:
         kept = {}
         if force and session_id is None and other and not other.get("session"):
             # A person's hold renewed (the viewer does it while it is used): the window an agent showed them stays.
-            kept = {k: other[k] for k in ("target", "shown_for") if other.get(k)}
+            kept = {k: other[k] for k in ("target", "shown_for", "shown_who") if other.get(k)}
+        elif force and session_id is None and other and other.get("needs_person") and other.get("target"):
+            # The person arrives while a session waits for them: the window it put up is the one they came for.
+            kept = {"target": other["target"], "shown_for": other["session"], "shown_who": other.get("who")}
         if implicit and mine and not mine.get("implicit"):
             if target:
                 mine["target"] = target
@@ -211,6 +262,7 @@ class BoxState:
             self._focus["implicit"] = True
         if needs_person or (mine and mine.get("needs_person") and not force):
             self._focus["needs_person"] = True  # the session called box_view and waits for somebody
+        self._note(other or mine, self._focus)
         self._save("focus.json", self._focus)
         return self._focus
 
@@ -237,7 +289,21 @@ class BoxState:
         f = self._focus
         if not f:
             return False
-        if force or f.get("session") == session_id or not self.focus():
+        if not self.focus():
+            return True  # it had ended already (focus() said why)
+        if force or f.get("session") == session_id:
+            back = f.get("shown_for") if not f.get("session") and not force else None
+            if back and f.get("target") and self.is_live(back) and self._waits(back):
+                # The person left before answering (a closed tab, a phone that slept): the session that
+                # waits for them has the screen again, so its window is still there when they come back.
+                self._focus = {"session": back, "who": f.get("shown_who") or f"session {back}",
+                               "target": f["target"], "reason": "the session asked for a person",
+                               "since": time.time(), "until": time.time() + WAITING_HOLD_SECONDS,
+                               "needs_person": True}
+                self._note(f, self._focus, "the person left before answering")
+                self._save("focus.json", self._focus)
+                return True
+            self._note(f, None, "released")
             self._focus = None
             self._save("focus.json", None)
             return True

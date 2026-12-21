@@ -3,7 +3,7 @@
   "name": "io.github.NicolasCarrasco/trumanbox",
   "title": "TrumanBox",
   "description": "Self-hosted Chromium desktops for AI agents: persistent logins, one MCP endpoint, human takeover.",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "repository": {
     "url": "https://github.com/NicolasCarrasco/trumanbox",
     "source": "github"
@@ -12,7 +12,7 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/nicolascarrasco/trumanbox:0.3.1",
+      "identifier": "ghcr.io/nicolascarrasco/trumanbox:0.3.2",
       "runtimeHint": "docker",
       "runtimeArguments": [
         {

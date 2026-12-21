@@ -28,7 +28,9 @@ contraseña, se envía una vez y no se vuelve a mostrar, ni ahí ni en ningún l
 
 ## Cuando el agente necesita un secreto que no has guardado
 
-El agente nunca te pide que pegues una contraseña en el chat. Llama a `box_request_secret` y te da un enlace:
+El agente nunca te pide que pegues una contraseña en el chat. Para entrar una vez te pasa la pantalla de la box
+(`box_view`) y la escribes ahí. Cuando quieres que el secreto quede guardado en la box, o el agente lo va a
+necesitar de nuevo sin ti, llama a `box_request_secret` y te da un enlace:
 
 ```
 box_request_secret {box: "work", name: "clave-tienda", site: "https://tienda.example.com",

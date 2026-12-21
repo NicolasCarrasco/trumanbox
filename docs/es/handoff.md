@@ -21,7 +21,8 @@ un "avísame cuando termines", el agente puede pedir justo eso, y tú respondes 
      el paso ahí y toca **Listo, que siga el agente**; te quedas en la pantalla.
 4. El agente lee tu respuesta con `box_handoff_status {id, wait}`: la llamada te espera hasta dos minutos, así
    el agente sigue apenas respondes. `pending`, `approved`, `denied`, `done` o `expired` (nadie respondió en 30
-   minutos), más tu nota. Mientras el pedido está abierto, la ventana del agente sigue abierta y la box no se
+   minutos), más tu nota. Si haces el paso y se te olvida tocar Listo, el agente nota que la página avanzó y
+   mira por su cuenta. Mientras el pedido está abierto, la ventana del agente sigue abierta y la box no se
    duerme, por mucho que el agente lleve esperando.
 5. Un paso que viene en partes (una verificación y después una contraseña) usa **un solo enlace**: el agente
    reabre el mismo pedido con la parte siguiente (`box_view {handoff_id}`) y la pantalla o página que tienes

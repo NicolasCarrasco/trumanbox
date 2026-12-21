@@ -231,6 +231,23 @@ async def test_a_session_with_nothing_open_ends_after_15_minutes(rig):
     assert await recent.delete() == 200
 
 
+async def test_session_tab_is_the_tab_the_panel_pictures(rig):
+    a, b = McpClient(rig.http, "a"), McpClient(rig.http, "b")
+    await a.initialize(), await b.initialize()
+    assert rig.gateway.session_tab(BOX, a.public_id()) is None, "no window, no picture"
+    rig.state.register("T-a1", a.public_id())
+    rig.state.register("T-a2", a.public_id())
+    rig.state.register("T-b", b.public_id())
+    rig.session(a).filter.use("T-a2")
+    assert rig.gateway.session_tab(BOX, a.public_id()) == "T-a2", "the tab it worked in last"
+    assert rig.gateway.session_tab(BOX, b.public_id()) == "T-b"
+    assert rig.gateway.session_tab("other-box", a.public_id()) is None
+    assert rig.gateway.session_tab(BOX, "ffffffff") is None
+    rig.state.forget(["T-a1", "T-a2", "T-b"])
+    assert await a.delete() == 200 and await b.delete() == 200
+    assert rig.gateway.session_tab(BOX, a.public_id()) is None
+
+
 async def test_only_a_call_that_needs_the_browser_wakes_a_sleeping_box(rig, monkeypatch):
     calls: list[str] = []
     asleep = {"now": True}

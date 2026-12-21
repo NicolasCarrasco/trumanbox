@@ -352,6 +352,44 @@ async def test_screenshot_for_a_token_is_refused_while_a_credentials_page_is_ope
 
 
 @pytest.mark.asyncio
+async def test_session_screenshot_shows_each_agent_window_to_the_person_only(client, fake, monkeypatch):
+    from types import SimpleNamespace
+
+    from trumanbox import api as api_mod
+    from trumanbox.mcp import windows
+
+    tabs = {("work", "a1b2c3d4"): "TARGET-1"}
+    gateway = SimpleNamespace(session_tab=lambda box, sid: tabs.get((box, sid)))
+    monkeypatch.setattr(api_mod, "_mcp", lambda: gateway)
+    captured = []
+
+    async def capture(port, target, region=None, edge=None, jpeg=None):
+        captured.append((target, edge, jpeg))
+        if target == "GONE":
+            raise windows.BoxError("no_such_tab", "that tab is gone")
+        return b"\xff\xd8JPEG", {}
+
+    monkeypatch.setattr(windows, "capture", capture)
+    api_mod._session_shots.clear()
+    await do_setup(client)
+    url = "/api/boxes/work/sessions/a1b2c3d4/screenshot.jpg?w=320"
+    async with await anonymous(client) as anon:
+        assert (await anon.get(url)).status == 401
+        assert (await anon.get(url, headers=bearer())).status == 401  # agents have their own screenshots
+    r = await client.get(url)
+    assert r.status == 200 and r.content_type == "image/jpeg" and await r.read() == b"\xff\xd8JPEG"
+    assert captured == [("TARGET-1", 320, 70)]
+    assert (await client.get(url)).status == 200 and len(captured) == 1  # two panels share one capture
+    r = await client.get("/api/boxes/work/sessions/ffffffff/screenshot.jpg")
+    assert r.status == 404 and (await r.json())["code"] == "no_window"
+    tabs[("work", "0000beef")] = "GONE"
+    r = await client.get("/api/boxes/work/sessions/0000beef/screenshot.jpg")
+    assert r.status == 409 and (await r.json())["code"] == "no_such_tab"
+    assert (await client.get("/api/boxes/work/sessions/not-an-id/screenshot.jpg")).status == 404
+    assert (await client.get("/api/boxes/nope/sessions/a1b2c3d4/screenshot.jpg")).status == 404
+
+
+@pytest.mark.asyncio
 async def test_secrets_gives_what_a_person_needs_to_reach_the_screen(client):
     await do_setup(client)
     r = await client.get("/api/boxes/work/secrets")
@@ -531,6 +569,24 @@ async def test_vnc_websocket_authenticates_for_the_browser(client, fake, monkeyp
         await asyncio.sleep(0.05)
         assert focus[-1] == ("work", "viewer", 0), "the last viewer left: the screen goes back to the agents"
         assert ("ensure_up", "work") in fake.calls           # opening the viewer starts the box
+
+
+@pytest.mark.asyncio
+async def test_a_viewer_that_cannot_connect_leaves_a_trace(client, fake, caplog):
+    """A viewer stuck "connecting" in somebody's phone says so to the server: it is the only record of it."""
+    await do_setup(client)
+    async with await anonymous(client) as anon:
+        assert (await anon.post("/api/boxes/work/viewer/stuck", json={"stage": "screen"})).status == 401
+    r = await client.post("/api/boxes/work/viewer/stuck", json={"stage": "x"}, headers={"Origin": "http://evil.example"})
+    assert r.status == 403
+    assert (await client.post("/api/boxes/nope/viewer/stuck", json={"stage": "screen"})).status == 404
+    with caplog.at_level("WARNING", logger="trumanbox.api"):
+        r = await client.post("/api/boxes/work/viewer/stuck", json={"stage": "screen", "attempt": 2},
+                              headers={"User-Agent": "Phone/1"})
+        assert r.status == 200
+        await client.post("/api/boxes/work/viewer/stuck", json={"stage": "<script>", "attempt": "x"})
+    assert "work: a viewer could not connect (stopped at: screen, attempt 2) [Phone/1]" in caplog.text
+    assert "stopped at: ?, attempt 0" in caplog.text and "<script>" not in caplog.text
 
 
 @pytest.mark.asyncio

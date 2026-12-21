@@ -4,6 +4,7 @@
 import { api, ApiError, isWorking } from "./api.js";
 import { t } from "./i18n.js";
 import { h, clear, icon, spinner } from "./ui.js";
+import { sessionStrip } from "./sessionshots.js";
 
 const STATE_EVERY_MS = 3000;
 const SHOT_EVERY_MS = 1000;
@@ -23,7 +24,7 @@ export function mountWall(main, { state: firstState, onUnauthed }) {
   let state = firstState;
   let destroyed = false;
   let cols = readCols();
-  const tiles = new Map(); // box name -> {el, img, url, busy, pill, badge}
+  const tiles = new Map(); // box name -> {el, link, img, url, busy, pill, badge, strip}
 
   const title = h("h1");
   const back = h("a", { class: "btn ghost small", href: "#" });
@@ -62,16 +63,20 @@ export function mountWall(main, { state: firstState, onUnauthed }) {
     let tile = tiles.get(box.name);
     if (!tile) {
       tile = { img: h("img", { alt: "" }), pill: h("span"), badge: h("span", { class: "badge by-agent", hidden: true }), url: "", busy: false };
-      tile.el = h(
+      tile.strip = sessionStrip({ name: box.name, onUnauthed });
+      tile.link = h(
         "a",
-        { class: "wall-tile", href: api.viewerPath(box.name) },
+        { class: "wall-link", href: api.viewerPath(box.name) },
         h("span", { class: "wall-screen" }, tile.img, tile.badge),
         h("span", { class: "wall-info" }, h("b", { class: "mono" }, box.name), tile.pill),
       );
+      // every agent of the box under its screen: the screen itself only shows the window on top
+      tile.el = h("div", { class: "wall-tile" }, tile.link, tile.strip.el);
       tiles.set(box.name, tile);
     }
     const working = box.sessions.find(isWorking);
-    tile.el.title = t("card.screenOf", { name: box.name });
+    tile.link.title = t("card.screenOf", { name: box.name });
+    tile.strip.update(awake(box) ? box : null);
     tile.el.classList.toggle("is-working", awake(box) && Boolean(working));
     tile.pill.className = `pill ${box.health}`;
     clear(tile.pill).append(box.health === "starting" ? spinner() : h("i", { "aria-hidden": "true" }), t(`status.${box.health}`));
@@ -96,6 +101,7 @@ export function mountWall(main, { state: firstState, onUnauthed }) {
     for (const name of [...tiles.keys()]) {
       if (state.boxes.some((b) => b.name === name)) continue;
       if (tiles.get(name).url) URL.revokeObjectURL(tiles.get(name).url);
+      tiles.get(name).strip.destroy();
       tiles.delete(name);
     }
     const place = (host, boxes) => {
@@ -126,7 +132,13 @@ export function mountWall(main, { state: firstState, onUnauthed }) {
     }
   }
 
-  const shots = () => !document.hidden && state.boxes.filter(awake).forEach(shot);
+  const shots = () => {
+    if (document.hidden) return;
+    for (const box of state.boxes.filter(awake)) {
+      shot(box);
+      tiles.get(box.name)?.strip.tick();
+    }
+  };
 
   async function refresh() {
     if (document.hidden) return;
@@ -151,7 +163,10 @@ export function mountWall(main, { state: firstState, onUnauthed }) {
       destroyed = true;
       window.clearInterval(stateTimer);
       window.clearInterval(shotTimer);
-      for (const tile of tiles.values()) if (tile.url) URL.revokeObjectURL(tile.url);
+      for (const tile of tiles.values()) {
+        if (tile.url) URL.revokeObjectURL(tile.url);
+        tile.strip.destroy();
+      }
       tiles.clear();
     },
   };

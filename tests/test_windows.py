@@ -270,3 +270,63 @@ async def test_the_pointer_is_skipped_silently_and_the_action_goes_on(state, tmp
     monkeypatch.setattr(sessions, "SHOW_POINTER", False)
     assert not await show("browser_click", {"target": "e7"}), "TRUMANBOX_SHOW_POINTER=0"
     assert len(glides) == 3
+
+
+def test_a_session_waiting_for_the_person_keeps_the_screen_past_its_minutes(tmp_path, live, caplog):
+    """box_view {ask}: the person may open the link long after the hold's minutes. Until the request is answered
+    (or the session ends) the screen stays that session's, so another agent cannot put its window there."""
+    waiting = {"a"}
+    state = BoxState("work", tmp_path / "state", lambda sid: sid in live, lambda sid: sid in waiting)
+    with caplog.at_level("INFO", logger="trumanbox.mcp"):
+        state.take_focus("a", "agent a", "T1", 0.05, "the session asked for a person", needs_person=True)
+    assert "screen: nobody -> agent a (the session asked for a person, waits for the person)" in caplog.text
+    time.sleep(0.1)
+    assert state.focus()["session"] == "a" and state.focus()["until"] > time.time(), "renewed while it waits"
+    assert code(state.take_focus, "b", "agent b", "T2", 60, "requested by the session") == "focus_held"
+    waiting.clear()  # answered
+    state.focus()["until"] = time.time() - 1
+    with caplog.at_level("INFO", logger="trumanbox.mcp"):
+        assert state.focus() is None, "answered: the hold ends when its time does"
+    assert "screen: agent a -> nobody [time ran out]" in caplog.text
+    # A hold that never asked for a person runs out as always, whatever the handoffs say.
+    waiting.add("b")
+    state.take_focus("b", "agent b", "T2", 0.05, "requested by the session")
+    time.sleep(0.1)
+    assert state.focus() is None
+
+
+def test_the_person_who_arrives_gets_the_window_of_the_session_that_waits(state):
+    state.take_focus("a", "agent a", "T1", 600, "the session asked for a person", needs_person=True)
+    person = state.take_focus(None, "viewer", None, 600, "person in the viewer", force=True)
+    assert person["session"] is None and person["target"] == "T1" and person["shown_for"] == "a"
+    again = state.take_focus(None, "viewer", None, 600, "person in the viewer", force=True)
+    assert again["target"] == "T1", "their renewals keep it"
+    # A hold that waits for nobody leaves the person no window to keep on top.
+    state.release_focus(None)
+    assert state.focus() is None, "nobody waits (no handoff): the screen is free when the person leaves"
+    state.take_focus("b", "agent b", "T2", 600, "requested by the session")
+    assert "target" not in {k: v for k, v in state.take_focus(None, "viewer", None, 600, "x", force=True).items() if v}
+
+
+def test_one_screen_call_is_not_worth_a_log_line(state, caplog):
+    with caplog.at_level("INFO", logger="trumanbox.mcp"):
+        state.take_focus("a", "agent a", "T1", 120, "screen tools", implicit=True)
+        state.end_implicit("a", 0)
+        time.sleep(0.01)
+        assert state.focus() is None
+    assert "screen:" not in caplog.text
+
+
+def test_the_person_leaves_before_answering_and_the_screen_goes_back_to_who_waits(tmp_path, live):
+    waiting = {"a"}
+    state = BoxState("work", tmp_path / "state", lambda sid: sid in live, lambda sid: sid in waiting)
+    state.take_focus("a", "agent a", "T1", 600, "the session asked for a person", needs_person=True)
+    state.take_focus(None, "viewer", None, 600, "person in the viewer", force=True)
+    assert state.release_focus(None), "the viewer closed"
+    f = state.focus()
+    assert f["session"] == "a" and f["who"] == "agent a" and f["target"] == "T1" and f["needs_person"]
+    assert code(state.take_focus, "b", "agent b", "T2", 60, "requested by the session") == "focus_held"
+    # They come back, answer and leave: now it is free.
+    state.take_focus(None, "viewer", None, 600, "person in the viewer", force=True)
+    waiting.clear()
+    assert state.release_focus(None) and state.focus() is None

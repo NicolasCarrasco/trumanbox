@@ -91,11 +91,12 @@ password. **Save the password now**: it is shown once.
 From your laptop or phone, with Tailscale on:
 
 ```
-http://box-server.tailnet-name.ts.net:6900
+https://box-server.tailnet-name.ts.net:6900
 ```
 
-(Replace it with the address the installer printed.) Sign in, open a box, and sign in to your sites. Plain
-`http` is fine: Tailscale encrypts the traffic between your devices.
+(Replace it with the address the installer printed.) Sign in, open a box, and sign in to your sites. It is
+`https` when the tailnet has HTTPS Certificates on, and `http` otherwise; both are encrypted by Tailscale between
+your devices (see [Remote access](remote-access.md#tailscale-recommended)).
 
 ### 6. Connect your agent
 
@@ -104,7 +105,7 @@ your laptop: in the panel, open **Connect your agent** and copy the command for 
 the server's address. For Claude Code it looks like:
 
 ```bash
-claude mcp add --transport http -s user trumanbox http://box-server.tailnet-name.ts.net:6900/mcp --header "Authorization: Bearer tb_..."
+claude mcp add --transport http -s user trumanbox https://box-server.tailnet-name.ts.net:6900/mcp --header "Authorization: Bearer tb_..."
 ```
 
 For Codex and other MCP clients, the same URL and header: see [Connect your agent](connect-your-agent.md).
