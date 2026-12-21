@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-21
+
 ### Fixed
 
 - **The viewer no longer hangs on phones whose video decoder does not answer.** noVNC tests the device's
@@ -53,9 +55,6 @@ versions follow [Semantic Versioning](https://semver.org/). Before 1.0, minor ve
   `browser_click` already wait for the page, so a pause of a fixed number of seconds after them is wasted
   (measured in a real session: 18 such pauses, two and a half minutes), and that a task with several sign-ins
   should ask the person for all of theirs in one message.
-
-### Changed
-
 - **`--remote tailscale` serves the panel over HTTPS.** The panel, the viewer and MCP were forwarded as raw TCP,
   so their address started with `http://`. Tailscale encrypts that traffic between devices, but some browsers
   refuse a plain `http` address on a private name (the one inside the Claude desktop app answered
@@ -587,6 +586,7 @@ The first public version.
 - Chromium's sandbox is off under Docker's default seccomp profile (plain `docker run`).
 - RDP passwords are 8 characters (VNC authentication).
 
-[Unreleased]: https://github.com/NicolasCarrasco/trumanbox/compare/v0.3.1...main
+[Unreleased]: https://github.com/NicolasCarrasco/trumanbox/compare/v0.3.2...main
+[0.3.2]: https://github.com/NicolasCarrasco/trumanbox/releases/tag/v0.3.2
 [0.3.1]: https://github.com/NicolasCarrasco/trumanbox/releases/tag/v0.3.1
 [0.3.0]: https://github.com/NicolasCarrasco/trumanbox/releases/tag/v0.3.0

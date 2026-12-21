@@ -68,10 +68,10 @@ contenedor). **Buscar actualizaciones**, abajo en el panel, sigue preguntándole
 El instalador usa `:latest`. Para quedarte en una versión, nómbrala:
 
 ```bash
-TRUMANBOX_IMAGE=ghcr.io/nicolascarrasco/trumanbox:0.3.1 sh install.sh
+TRUMANBOX_IMAGE=ghcr.io/nicolascarrasco/trumanbox:0.3.2 sh install.sh
 ```
 
-(PowerShell: `$env:TRUMANBOX_IMAGE = "ghcr.io/nicolascarrasco/trumanbox:0.3.1"` antes de la línea.)
+(PowerShell: `$env:TRUMANBOX_IMAGE = "ghcr.io/nicolascarrasco/trumanbox:0.3.2"` antes de la línea.)
 
 ## Volver a la versión anterior
 
