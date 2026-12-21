@@ -93,11 +93,12 @@ contraseña de administrador. **Guárdala ahora**: se muestra una sola vez.
 Desde tu notebook o tu teléfono, con Tailscale encendido:
 
 ```
-http://box-server.tailnet-name.ts.net:6900
+https://box-server.tailnet-name.ts.net:6900
 ```
 
-(Cámbiala por la dirección que mostró el instalador.) Entra, abre una box e inicia sesión en tus sitios. `http` a
-secas está bien: Tailscale cifra el tráfico entre tus dispositivos.
+(Cámbiala por la dirección que mostró el instalador.) Entra, abre una box e inicia sesión en tus sitios. Es
+`https` cuando la tailnet tiene HTTPS Certificates activado, y `http` si no; en los dos casos Tailscale cifra el
+tráfico entre tus dispositivos (ver [Acceso remoto](remote-access.md#tailscale-recomendado)).
 
 ### 6. Conecta tu agente
 
@@ -106,7 +107,7 @@ probablemente corre en tu notebook: en el panel, abre **Conecta tu agente** y co
 trae la dirección del servidor. Para Claude Code se ve así:
 
 ```bash
-claude mcp add --transport http -s user trumanbox http://box-server.tailnet-name.ts.net:6900/mcp --header "Authorization: Bearer tb_..."
+claude mcp add --transport http -s user trumanbox https://box-server.tailnet-name.ts.net:6900/mcp --header "Authorization: Bearer tb_..."
 ```
 
 Para Codex y otros clientes MCP, la misma dirección y el mismo encabezado: ver

@@ -7,12 +7,13 @@ Environment (all optional):
     TRUMANBOX_TEST_DISPLAY   X display number for the test browser (default 61)
     TRUMANBOX_TEST_CDP_PORT  CDP port of the test browser (default 9461); the box index is port - 9200
     TRUMANBOX_TEST_PORT      port of the test HTTP server (default 16961)
-    TRUMANBOX_TEST_DIR       scratch directory (default: a temp dir)
+    TRUMANBOX_TEST_DIR       scratch directory (default: a temp dir, removed when the run ends)
     TRUMANBOX_TEST_BROWSER   browser binary (default: google-chrome, chromium, chromium-browser)
 """
 from __future__ import annotations
 
 import asyncio
+import atexit
 import json
 import os
 import shutil
@@ -36,6 +37,9 @@ TOKEN = "test-agent-token"
 BOX = "work"
 ROOT = Path(__file__).resolve().parent.parent
 SCRATCH = Path(os.environ.get("TRUMANBOX_TEST_DIR") or tempfile.mkdtemp(prefix="trumanbox-mcp-test-"))
+if not os.environ.get("TRUMANBOX_TEST_DIR"):
+    # A browser profile per run: left behind, they piled up to gigabytes in /tmp.
+    atexit.register(shutil.rmtree, SCRATCH, ignore_errors=True)
 
 os.environ["TRUMANBOX_DATA"] = str(SCRATCH / "data")
 # Natural pace would add seconds of pauses to every browser test; tests/test_pace.py turns it back on.
@@ -373,6 +377,10 @@ class Rig:
 async def rig():
     """The gateway on a real HTTP port, with the fake runtime. The browser starts on first use."""
     box = write_config()
+    if await windows.debugger_url(CDP_PORT) is not None:
+        # The tests would drive that browser instead of their own, and fail far from the cause.
+        pytest.fail(f"another browser already listens on CDP port {CDP_PORT} (left by a test run that did not "
+                    "finish?): stop it, or set TRUMANBOX_TEST_CDP_PORT and TRUMANBOX_TEST_DISPLAY")
     runtime = FakeRuntime()
     seen: list[dict] = []
 

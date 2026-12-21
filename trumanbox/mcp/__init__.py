@@ -2,6 +2,7 @@
 
     mcp.setup(app)                              # mount the routes on the daemon's aiohttp app
     mcp.sessions("work")                        # [{"id", "client", "windows", "busy", "last_used", "has_focus"}]
+    mcp.session_tab("work", "a1b2c3d4")         # CDP target id of the tab that session used last, or None
     mcp.focus("work")                           # {"who", "kind", "reason", "until", "session"} or None
     mcp.usage("work")                           # {"tokens", "calls", "top"}: estimated tokens agents spent today
     await mcp.take_focus("work", "viewer", 10)  # a person entered the viewer; 0 minutes gives it back
@@ -18,7 +19,7 @@ from . import http as _http, tally as _tally
 from .session import Gateway
 from .windows import BoxError
 
-__all__ = ["setup", "sessions", "take_focus", "focus", "box_slept", "box_reset", "retire_idle", "usage", "Gateway",
+__all__ = ["setup", "sessions", "session_tab", "take_focus", "focus", "box_slept", "box_reset", "retire_idle", "usage", "Gateway",
            "BoxError"]
 
 _gateway: Gateway | None = None
@@ -39,6 +40,11 @@ def setup(app: web.Application, *, runtime: Any = None, secrets: Any = None, man
 def sessions(box_name: str) -> list[dict]:
     """Open MCP sessions of a box, most recently used first."""
     return _gateway.list_sessions(box_name) if _gateway else []
+
+
+def session_tab(box_name: str, session_id: str) -> str | None:
+    """The CDP target id of the tab a session of that box worked in last, or None."""
+    return _gateway.session_tab(box_name, session_id) if _gateway else None
 
 
 async def take_focus(box_name: str, who: str, minutes: float) -> dict | None:

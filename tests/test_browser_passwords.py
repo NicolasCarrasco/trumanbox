@@ -253,3 +253,40 @@ async def test_screen_tools_close_a_credential_page_they_bring_up(browser_rig, m
     assert r["code"] == "page_not_allowed" and "clipboard emptied" in r["text"], r["text"]
     assert set(cleared) == {rig.box.name}, "the clipboard was emptied"
     assert not any("password-manager" in p["url"] for p in (await browser_pages()).values())
+
+
+# ---------------------------------------------------------------------- which sites have one
+
+def _login_data(path, rows):
+    import sqlite3
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE IF NOT EXISTS logins (signon_realm TEXT, username_value TEXT, password_value BLOB, "
+                "blacklisted_by_user INTEGER)")
+    con.executemany("INSERT INTO logins VALUES (?, 'someone', x'00', ?)", rows)
+    con.commit()
+    con.close()
+
+
+def test_an_agent_is_told_once_that_a_site_has_a_saved_password(monkeypatch, tmp_path):
+    """Only which sites: the device's and the account's stores, never the ones the person said never to save
+    for, never a user name or a password. A session hears it the first time it lands on such a site."""
+    from types import SimpleNamespace
+    from trumanbox import config, logins
+    from trumanbox.mcp import tools
+    monkeypatch.setenv("TRUMANBOX_DATA", str(tmp_path))
+    box = config.Box(name="bank", index=1, chrome_profile="Default")
+    folder = box.profile_dir / "Default"
+    assert logins.password_hosts(box) == frozenset(), "a profile with no passwords yet"
+    _login_data(folder / "Login Data", [("https://login.bank.example.com/", 0), ("https://never.example.com/", 1)])
+    _login_data(folder / "Login Data For Account", [("https://www.shop.example.com/", 0),
+                                                    ("android://hash@com.example.app/", 0)])
+    assert logins.password_hosts(box) == {"login.bank.example.com", "shop.example.com"}
+
+    session = SimpleNamespace(box=box)
+    result: dict = {"content": []}
+    tools._saved_password_note(session, result, ["https://login.bank.example.com/auth?x=1", "https://other.example.com/"])
+    (note,) = [c["text"] for c in result["content"]]
+    assert "saved password for login.bank.example.com" in note and "someone" not in note
+    tools._saved_password_note(session, result, ["https://login.bank.example.com/again"])
+    assert len(result["content"]) == 1, "once per session and site"

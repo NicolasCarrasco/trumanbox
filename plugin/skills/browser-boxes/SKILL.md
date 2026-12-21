@@ -24,7 +24,7 @@ If the service has its own API, CLI or MCP server available to you, use that fir
 - Read the box's notes (`box_notes` in `box_info`) before you start there: earlier sessions and the person wrote them for you.
 - After a handoff or a discovery (the person signed in for you, the site asks for a code by SMS, a setting hides somewhere), save one short line with `box_note`; add the site with `box_note` `site` once a sign-in there works. Never write passwords, codes or tokens in a note: they are refused (`note_refused`).
 - `logins` says per site `ok`, `expiring` (within 48 h), `signed_out` or `unknown`, from cookies, without visiting anything. If a site you need is `signed_out` or `expiring`, tell the person before you start, with the `viewer_url`.
-- `secrets` (in `box_info`, or `box_secrets`) names values the person stored for that box: an ID number, a password. Fill one with `box_fill_secret` (`name`, `target`: the field's ref). Never ask the person to type or paste a password, ID number or code into the chat: if the secret you need is not listed, call `box_request_secret` (`name`, `site`, `note`) and give them the link it returns; they store it in the TrumanBox panel and you fill it by name. You never see the value: results show `[secret:<name>]` (and `[password]` for password fields) where it is.
+- `secrets` (in `box_info`, or `box_secrets`) names values the person stored for that box: an ID number, a password. Fill one with `box_fill_secret` (`name`, `target`: the field's ref). Never ask the person to type or paste a password, ID number or code into the chat: if the secret you need is not listed, hand them the screen (`box_view {ask: "takeover"}`) so they type it there; `box_request_secret` (`name`, `site`, `note`) gives a link to store it in the TrumanBox panel instead, for when they want it kept or you will need it again. You never see the value: results show `[secret:<name>]` (and `[password]` for password fields) where it is.
 
 ## Share it
 
@@ -51,9 +51,9 @@ If you are stuck, or a step needs something only the person can do (a code sent 
 2. Give the person that link and say what you need from them, in one line.
 3. Wait for them to say it is done, then continue with a fresh `browser_snapshot`.
 
-If the person is likely on their phone, call `box_view` with `ask`: `approve` (`question`: a yes/no), `code` (click the field first; they type an SMS or app code that goes straight into it) or `takeover` (a step on the screen). Put `handoff_url` in your reply to them and wait for the answer with `box_handoff_status {id, wait: 120}` (call again while pending). If the step has another part (a check, then a password), call `box_view` again with `handoff_id`: same link, next part. A password stored as a box secret goes in with `box_fill_secret`, not through the person.
+If the person is likely on their phone, call `box_view` with `ask`: `approve` (`question`: a yes/no), `code` (click the field first; they type an SMS or app code that goes straight into it) or `takeover` (a step on the screen: a sign-in, a password, a captcha). Put `handoff_url` in your reply to them and wait for the answer with `box_handoff_status {id, wait: 90}` (call again while pending). If the step has another part (a check, then a password), call `box_view` again with `handoff_id`: same link, next part. A password stored as a box secret goes in with `box_fill_secret`, not through the person.
 
-A password or ID number the box does not have yet is different: never ask for it in the chat. Call `box_request_secret` and give the person the link; once they store it, `box_fill_secret` types it.
+A password the box does not have yet: never ask for it in the chat, and do not send it through `code` (that is for short one-time codes). Hand the person the screen with `box_view {ask: "takeover"}`: they type it in the box. `box_request_secret` (a form that stores it in the box, then `box_fill_secret` types it) is for when the person asks to store it, or you will need it again without them. If you work in lanes, pass `lane` to `box_view` so the person gets that lane's window.
 
 ## When something is down
 

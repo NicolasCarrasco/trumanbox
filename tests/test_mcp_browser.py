@@ -16,7 +16,7 @@ import pytest
 
 from mcp_support import (CDP_PORT, HTTP_PORT, BOX, McpClient, browser_pages, browser_rig, child_pids, page, ref,  # noqa: F401
                          rig, until)
-from trumanbox import logins, mcp, memory
+from trumanbox import handoff, logins, mcp, memory
 from trumanbox.mcp import session as session_mod
 from trumanbox.mcp import tools, windows
 
@@ -782,3 +782,82 @@ async def test_lanes_on_the_single_endpoint(browser_rig):
     finally:
         assert await hub.delete() == 200
     assert not rig.gateway.list_sessions(BOX), "ending the session ends its lanes"
+
+
+async def test_box_view_shows_the_window_of_a_lane_and_keeps_it_on_top_while_it_waits(browser_rig, monkeypatch):
+    """What went wrong on 2026-12-17: an agent signed in from a lane, asked for the person, and was told it had no
+    window; meanwhile another agent kept opening windows in the same box."""
+    rig = browser_rig
+    a, c = await rig.client("agent-a"), await rig.client("agent-c")
+    listed = {t["name"]: t for t in (await a.post("tools/list"))[1]["result"]["tools"]}
+    assert all("lane" in listed[n]["inputSchema"]["properties"] for n in
+               ("box_view", "box_focus", "screen_capture", "screen_click", "screen_type", "screen_key", "screen_scroll"))
+    await a.tool("browser_navigate", {"url": page("LOGIN"), "lane": "login"})
+    await a.tool("browser_navigate", {"url": page("OTHER"), "lane": "other"})
+    await c.tool("browser_navigate", {"url": page("C")})
+    assert await until(lambda: (rig.runtime.top_window() or "").startswith("C:"))
+
+    # No window of its own: the lane used last stands in, and no warning is due.
+    view = await a.tool("box_view")
+    assert not view["isError"] and "warning" not in view["structuredContent"], view["text"]
+    assert await until(lambda: (rig.runtime.top_window() or "").startswith("OTHER:"))
+    # Named, the lane decides.
+    view = await a.tool("box_view", {"ask": "takeover", "question": "Sign in, please", "lane": "login"})
+    assert not view["isError"] and "warning" not in view["structuredContent"], view["text"]
+    assert await until(lambda: (rig.runtime.top_window() or "").startswith("LOGIN:"))
+    assert (await a.tool("box_view", {"lane": "nope"}))["code"] == "unknown_lane"
+    assert (await a.tool("box_view", {"lane": 7}))["code"] == "invalid_arguments"
+
+    # The hold's minutes run out; the request is still unanswered, so the screen is still A's.
+    rig.state.focus()["until"] = time.time() - 1
+    assert (await c.tool("box_focus", {"action": "acquire"}))["code"] == "focus_held"
+    assert not (await c.tool("browser_tabs", {"action": "new", "url": page("C2")}))["isError"]
+    await asyncio.sleep(0.8)
+    assert (rig.runtime.top_window() or "").startswith("LOGIN:"), "C opens a window and the one A showed stays on top"
+    # A lane of the waiting session is not ended for being idle: the person may be typing in its window.
+    parent = rig.session(a)
+    assert "waits for the person" in (rig.gateway.keep_open(parent.lanes["login"]) or "")
+
+    # Answered: the hold ends with its time, and the screen is free again.
+    handoff.answer(view["structuredContent"]["handoff_id"], "done")
+    rig.state.focus()["until"] = time.time() - 1
+    assert not (await c.tool("box_focus", {"action": "acquire"}))["isError"]
+    assert rig.gateway.keep_open(parent.lanes["login"]) is None
+
+    # screen_* take a lane the same way.
+    await c.tool("box_focus", {"action": "release"})
+    assert not (await a.tool("screen_capture", {"lane": "other"}))["isError"]
+    assert (rig.runtime.top_window() or "").startswith("OTHER:")
+
+
+async def test_a_handoff_wait_ends_when_the_persons_page_moves_on(browser_rig, monkeypatch):
+    """The person signs in on the page the agent left and says so in the chat, or just leaves, without tapping
+    Done (seen live: an agent held for minutes on a sign-in that was over). A wait that sees that page settle
+    somewhere else comes back, still pending, and says where, without the query string."""
+    from trumanbox.mcp import tools
+    rig = browser_rig
+    a = await rig.client("agent-a")
+    base = f"http://127.0.0.1:{HTTP_PORT}"
+    await a.tool("browser_navigate", {"url": base + "/login?step=1"})
+    view = await a.tool("box_view", {"ask": "takeover", "question": "Sign in"})
+    assert not view["isError"], view["text"]
+    hid = view["structuredContent"]["handoff_id"]
+    monkeypatch.setattr(tools, "HANDOFF_PAGE_STEP_S", 0.2)
+    monkeypatch.setattr(tools, "HANDOFF_WAIT_STEP_S", 0.2)
+
+    still = (await a.tool("box_handoff_status", {"id": hid, "wait": 1}))["structuredContent"]
+    assert still["status"] == "pending" and "page_moved_to" not in still, "the page is where the agent left it"
+
+    await a.tool("browser_navigate", {"url": base + "/home?session=secret"})  # what the person's sign-in does
+    began = time.monotonic()
+    moved = await a.tool("box_handoff_status", {"id": hid, "wait": 30})
+    data = moved["structuredContent"]
+    assert data["status"] == "pending" and data["page_moved_to"] == base + "/home", moved["text"]
+    assert "secret" not in moved["text"] and time.monotonic() - began < 10
+
+    again = (await a.tool("box_handoff_status", {"id": hid, "wait": 1}))["structuredContent"]
+    assert again["status"] == "pending" and "page_moved_to" not in again, "said once per place"
+
+    handoff.answer(hid, "done")
+    done = (await a.tool("box_handoff_status", {"id": hid, "wait": 1}))["structuredContent"]
+    assert done["status"] == "done" and hid not in tools._handoff_pages

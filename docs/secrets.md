@@ -28,7 +28,9 @@ again, there or anywhere.
 
 ## When the agent needs a secret you have not stored
 
-The agent never asks you to paste a password into the chat. It calls `box_request_secret` and gives you a link:
+The agent never asks you to paste a password into the chat. To sign in once it hands you the box's screen
+(`box_view`) and you type it there. When you want the secret kept in the box, or the agent will need it again
+without you, it calls `box_request_secret` and gives you a link:
 
 ```
 box_request_secret {box: "work", name: "shop-password", site: "https://shop.example.com",

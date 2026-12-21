@@ -85,6 +85,7 @@ TS_STUB = """#!/bin/sh
 echo "$*" >>"$FAKE_DIR/tailscale.log"
 case "$*" in
   "serve status --json") cat "$FAKE_DIR/status.json" ;;
+  "status --json") cat "$FAKE_DIR/ts-status.json" 2>/dev/null || echo '{}' ;;
   "ip -4") echo 100.64.0.1 ;;
 esac
 exit 0
@@ -102,15 +103,19 @@ exit 0
 """
 
 
-def status_json(forwards: dict[int, str]) -> str:
+def status_json(forwards: dict[int, str], https: dict[int, str] | None = None) -> str:
     # The shape `tailscale serve status --json` prints, with the ports another service of the machine keeps.
+    # ``https``: ports served over HTTPS (the tailnet's certificate), each proxied to the given http:// target.
     tcp = {str(p): {"TCPForward": target} for p, target in forwards.items()}
     tcp["443"] = {"HTTPS": True}
-    return json.dumps({"TCP": tcp, "Web": {"host.example.ts.net:443": {"Handlers": {"/": {
-        "Proxy": "http://127.0.0.1:8796"}}}}}, indent=2)
+    web = {"host.example.ts.net:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8796"}}}}
+    for p, target in (https or {}).items():
+        tcp[str(p)] = {"HTTPS": True}
+        web[f"host.example.ts.net:{p}"] = {"Handlers": {"/": {"Proxy": target}}}
+    return json.dumps({"TCP": tcp, "Web": web}, indent=2)
 
 
-def sandbox(tmp_path: Path, forwards: dict[int, str], bindings: str) -> dict:
+def sandbox(tmp_path: Path, forwards: dict[int, str], bindings: str, https: dict[int, str] | None = None) -> dict:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for tool in TOOLS:
@@ -120,7 +125,7 @@ def sandbox(tmp_path: Path, forwards: dict[int, str], bindings: str) -> dict:
     for name, body in (("tailscale", TS_STUB), ("docker", DOCKER_STUB)):
         (bin_dir / name).write_text(body)
         (bin_dir / name).chmod(0o755)
-    (tmp_path / "status.json").write_text(status_json(forwards))
+    (tmp_path / "status.json").write_text(status_json(forwards, https))
     (tmp_path / "bindings").write_text(bindings)
     home = tmp_path / "home"
     home.mkdir()
@@ -191,19 +196,85 @@ def test_uninstall_without_a_record_names_the_rdp_ports_the_container_published(
         assert f"tailscale serve --tcp={p} off" in result.stdout
 
 
+def run_funcs(env: dict, setup: str, body: str) -> subprocess.CompletedProcess:
+    """The installer's Tailscale functions on their own (the install path needs Docker), after ``setup``."""
+    text = SCRIPT.read_text()
+    funcs = text.split("# ---------------------------------------------------------------------------- private networks", 1)[1]
+    funcs = funcs.split("# Linux keeps TrumanBox up after a reboot", 1)[0]
+    script = ("set -eu\nL=en\nTS_SUDO=0\nNAME=tb-test\n" + setup +
+              "say() { printf '%s\\n' \"$1\"; }\nhave() { command -v \"$1\" >/dev/null 2>&1; }\n" + funcs + body)
+    return subprocess.run([shutil.which("sh"), "-c", script], capture_output=True, text=True, env=env, timeout=30)
+
+
 def test_serve_records_what_it_forwards_and_drops_its_own_stale_forwards(tmp_path):
     # tailscale_serve on its own (the install path needs Docker): a run with --port 16901 --no-rdp after one
     # with 16900 removes 16900 (still pointing at itself), records 16901, and never touches the daily ports.
     env = sandbox(tmp_path, {**DAILY, 16900: "127.0.0.1:16900"}, "")
     rec = record(tmp_path, "tb-test", [16900])
-    text = SCRIPT.read_text()
-    funcs = text.split("# ---------------------------------------------------------------------------- private networks", 1)[1]
-    funcs = funcs.split("# Linux keeps TrumanBox up after a reboot", 1)[0]
-    script = ("set -eu\nL=en\nTS_SUDO=0\nNAME=tb-test\nPORT=16901\nNO_RDP=1\n" +
-              "say() { printf '%s\\n' \"$1\"; }\nhave() { command -v \"$1\" >/dev/null 2>&1; }\n" + funcs + "tailscale_serve\necho TS_OK=$TS_OK\n")
-    out = subprocess.run([shutil.which("sh"), "-c", script], capture_output=True, text=True, env=env, timeout=30)
+    out = run_funcs(env, "PORT=16901\nNO_RDP=1\nPUBLIC_SCHEME=http\n", "tailscale_serve\necho TS_OK=$TS_OK\n")
     assert out.returncode == 0, out
     assert "TS_OK=1" in out.stdout
     assert removed(tmp_path) == ["serve --tcp=16900 off"]
     assert "serve --bg --yes --tcp 16901 tcp://127.0.0.1:16901" in (tmp_path / "tailscale.log").read_text()
     assert rec.read_text() == "16901\n"
+
+
+def test_serve_puts_the_panel_on_https_and_replaces_its_own_tcp_forward(tmp_path):
+    # An install made with the TCP forward, run again where the tailnet has a certificate: the panel's TCP
+    # forward goes, the panel comes back over HTTPS on the same port, RDP stays raw TCP.
+    env = sandbox(tmp_path, {**DAILY, 16901: "127.0.0.1:16901"}, "")
+    record(tmp_path, "tb-test", [16901])
+    out = run_funcs(env, "PORT=16901\nNO_RDP=0\nPUBLIC_SCHEME=https\n", "tailscale_serve\necho TS_OK=$TS_OK\n")
+    assert out.returncode == 0, out
+    assert "TS_OK=1" in out.stdout
+    log = (tmp_path / "tailscale.log").read_text()
+    assert removed(tmp_path) == ["serve --tcp=16901 off"]
+    assert "serve --bg --yes --https=16901 http://127.0.0.1:16901" in log
+    assert "serve --bg --yes --tcp 3390 tcp://127.0.0.1:3390" in log
+    assert "--https=3390" not in log
+
+
+def test_serve_back_to_tcp_drops_its_own_https_forward(tmp_path):
+    # HTTPS turned off in the tailnet since the last run: the panel goes back to the raw TCP forward.
+    env = sandbox(tmp_path, {}, "", https={16901: "http://127.0.0.1:16901"})
+    out = run_funcs(env, "PORT=16901\nNO_RDP=1\nPUBLIC_SCHEME=http\n", "tailscale_serve\necho TS_OK=$TS_OK\n")
+    assert out.returncode == 0, out
+    assert removed(tmp_path) == ["serve --https=16901 off"]
+    assert "serve --bg --yes --tcp 16901 tcp://127.0.0.1:16901" in (tmp_path / "tailscale.log").read_text()
+
+
+def test_uninstall_removes_its_https_forward(tmp_path):
+    env = sandbox(tmp_path, DAILY, "6900/tcp=16900\n", https={16900: "http://127.0.0.1:16900"})
+    rec = record(tmp_path, "tb-test", [16900])
+    result = uninstall(tmp_path, env, "tb-test")
+    assert result.returncode == 0, result
+    assert removed(tmp_path) == ["serve --https=16900 off"]
+    assert not rec.exists()
+
+
+def test_uninstall_leaves_an_https_forward_to_somewhere_else(tmp_path):
+    # 16900 is served over HTTPS but to another backend: not this install's, it stays.
+    env = sandbox(tmp_path, DAILY, "6900/tcp=16900\n", https={16900: "http://127.0.0.1:8080"})
+    record(tmp_path, "tb-test", [16900])
+    result = uninstall(tmp_path, env, "tb-test")
+    assert result.returncode == 0, result
+    assert removed(tmp_path) == []
+
+
+@pytest.mark.parametrize("domains, name, ok", [
+    (["box.tail1.ts.net"], "box.tail1.ts.net", True),
+    (["Box.Tail1.ts.net"], "box.tail1.ts.net", True),
+    ([], "box.tail1.ts.net", False),
+    (["other.tail1.ts.net"], "box.tail1.ts.net", False),
+    (["box.tail1.ts.net"], "100.64.0.1", False),
+    (None, "box.tail1.ts.net", False),
+])
+def test_https_only_with_a_certificate_for_this_name(tmp_path, domains, name, ok):
+    env = sandbox(tmp_path, {}, "")
+    status = {"Self": {"DNSName": name + "."}}
+    if domains is not None:
+        status["CertDomains"] = domains
+    (tmp_path / "ts-status.json").write_text(json.dumps(status, indent=2))
+    out = run_funcs(env, "", f"if ts_https_ok '{name}'; then echo YES; else echo NO; fi\n")
+    assert out.returncode == 0, out
+    assert out.stdout.strip().splitlines()[-1] == ("YES" if ok else "NO")
